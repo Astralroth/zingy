@@ -228,6 +228,7 @@ async fn treats_special_characters_as_text(app: &App) {
 }
 
 async fn requires_signing_in(app: &App) {
+    assert_eq!(visit(app, "/health", "").await, StatusCode::OK);
     let expired = session(&app.db, Duration::ZERO).await;
     for cookie in ["", "__Host-session=", "__Host-session=0000", &expired] {
         for url in ["/", "/customers", "/customers/1", "/components"] {

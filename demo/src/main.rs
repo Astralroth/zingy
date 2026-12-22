@@ -5,9 +5,14 @@ mod data;
 mod tests;
 mod users;
 
-use axum::{Extension, Router, extract::State, middleware, response::Redirect, routing::get};
+use axum::{
+    Extension, Router, extract::State, http::StatusCode, middleware, response::Redirect,
+    routing::get,
+};
 use data::{Database, Role, Settings, User};
 use std::{sync::Arc, time::Duration};
+use tracing::level_filters::LevelFilter;
+use tracing_subscriber::{filter::Targets, prelude::*};
 use zingy::{auth, prelude::*};
 
 #[derive(Clone)]
@@ -58,11 +63,27 @@ fn routes(state: AppState) -> Router {
         // Only the routes above this line require signing in.
         .route_layer(login)
         .merge(account::public_routes())
+        .route("/health", get(health))
         .with_state(state)
+}
+
+/// The libraries only log errors: the database driver is very detailed.
+fn start_log() {
+    let ours = Targets::new()
+        .with_default(LevelFilter::ERROR)
+        .with_targets([("zingy", LevelFilter::INFO), ("demo", LevelFilter::INFO)]);
+    let output = tracing_subscriber::fmt::layer()
+        .with_target(false)
+        .with_writer(std::io::stderr);
+    tracing_subscriber::registry()
+        .with(output)
+        .with(ours)
+        .init();
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    start_log();
     // The file is optional, but one with mistakes must not be ignored.
     if let Err(error) = dotenvy::dotenv()
         && !error.not_found()
@@ -71,14 +92,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let db = match Settings::from_env()? {
         Some(settings) => {
-            println!(
+            tracing::info!(
                 "Using SQL Server: {} on {}",
-                settings.database, settings.host
+                settings.database,
+                settings.host
             );
             Database::connect(&settings).await?
         }
         None => {
-            println!("Using sample data in memory. Set DB_HOST to use SQL Server.");
+            tracing::info!("Using sample data in memory. Set DB_HOST to use SQL Server.");
             Database::in_memory()
         }
     };
@@ -113,6 +135,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     zingy::serve(routes(state), &format!("127.0.0.1:{port}")).await?;
     Ok(())
+}
+
+/// For whatever watches the application: fails if the database doesn't respond.
+async fn health(State(state): State<AppState>) -> (StatusCode, &'static str) {
+    match state.db.ping().await {
+        Ok(()) => (StatusCode::OK, "ok"),
+        Err(error) => {
+            tracing::error!("health check: {error}");
+            (StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
+        }
+    }
 }
 
 /// Showcase of every component.

@@ -67,6 +67,10 @@ impl Store {
         self.0.lock().map_err(|e| WebError::Internal(e.to_string()))
     }
 
+    pub fn ping(&self) -> Result<(), WebError> {
+        self.data().map(drop)
+    }
+
     pub fn search(&self, text: &str, page: usize) -> Result<Page, WebError> {
         let text = text.to_lowercase();
         let data = self.data()?;

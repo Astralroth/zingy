@@ -63,6 +63,12 @@ address.
 The cookie is only sent over HTTPS, except on `localhost`. In development, open the
 application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
 
+## Operation
+
+`/health` returns 200, or 503 if the database doesn't respond. Requests and errors are logged
+to the standard error output, without what follows `?` in the address, since it can hold
+secrets. A proxy in front of the application should leave it out of its logs too.
+
 ## Creating a component
 
 Implement `ToHtml` and you can insert it in `html!` with `(Greeting("Ana".into()))`:

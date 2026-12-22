@@ -181,6 +181,10 @@ impl Store {
         }
     }
 
+    pub async fn ping(&self) -> Result<(), WebError> {
+        self.rows("SELECT 1 AS n", &[]).await.map(drop)
+    }
+
     pub async fn search(&self, text: &str, page: usize) -> Result<Page, WebError> {
         let pattern = like_pattern(text);
         let count = self

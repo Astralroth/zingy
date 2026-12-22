@@ -19,7 +19,7 @@ impl IntoResponse for WebError {
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found").into_response(),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Not allowed").into_response(),
             Self::Internal(detail) => {
-                eprintln!("internal error: {detail}");
+                tracing::error!("internal error: {detail}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Internal error").into_response()
             }
         }

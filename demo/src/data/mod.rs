@@ -112,6 +112,11 @@ impl Database {
         sql::Store::drop_database(settings).await
     }
 
+    /// Checks that the data is available.
+    pub async fn ping(&self) -> Result<(), WebError> {
+        forward!(self.ping())
+    }
+
     pub async fn search_customers(&self, text: &str, page: usize) -> Result<Page, WebError> {
         forward!(self.search(text.trim(), page))
     }
