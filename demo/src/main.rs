@@ -4,20 +4,21 @@ mod data;
 mod tests;
 
 use axum::{Router, extract::State, response::Redirect, routing::get};
+use data::{Customers, Settings};
 use zingy::prelude::*;
 
 #[derive(Clone)]
 struct AppState {
     site: Site,
-    customers: data::Customers,
+    customers: Customers,
 }
 
-fn routes() -> Router {
+fn routes(customers: Customers) -> Router {
     let state = AppState {
         site: Site::new("Zingy")
             .link("Customers", "/customers")
             .link("Components", "/components"),
-        customers: data::Customers::sample(),
+        customers,
     };
     Router::new()
         .route("/", get(async || Redirect::to("/customers")))
@@ -27,9 +28,29 @@ fn routes() -> Router {
 }
 
 #[tokio::main]
-async fn main() -> std::io::Result<()> {
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // The file is optional, but one with mistakes must not be ignored.
+    if let Err(error) = dotenvy::dotenv()
+        && !error.not_found()
+    {
+        return Err(format!("can't read .env: {error}").into());
+    }
+    let customers = match Settings::from_env()? {
+        Some(settings) => {
+            println!(
+                "Using SQL Server: {} on {}",
+                settings.database, settings.host
+            );
+            Customers::connect(&settings).await?
+        }
+        None => {
+            println!("Using sample data in memory. Set DB_HOST to use SQL Server.");
+            Customers::in_memory()
+        }
+    };
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
-    zingy::serve(routes(), &format!("127.0.0.1:{port}")).await
+    zingy::serve(routes(customers), &format!("127.0.0.1:{port}")).await?;
+    Ok(())
 }
 
 /// Showcase of every component.

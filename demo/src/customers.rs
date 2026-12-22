@@ -138,7 +138,7 @@ fn list_view(q: &str, page: &Page) -> Html {
     }
 }
 
-fn form_view(id: Option<u32>, input: &Input, errors: Errors) -> Html {
+fn form_view(id: Option<i32>, input: &Input, errors: Errors) -> Html {
     let (title, hx) = match id {
         Some(id) => ("Edit customer", Hx::put(format!("/customers/{id}"))),
         None => ("New customer", Hx::post("/customers")),
@@ -151,7 +151,7 @@ fn form_view(id: Option<u32>, input: &Input, errors: Errors) -> Html {
     Modal::new(title, HxForm::new(hx.target("#modal"), fields).to_html()).to_html()
 }
 
-fn with_errors(id: Option<u32>, input: &Input, errors: Errors) -> Response {
+fn with_errors(id: Option<i32>, input: &Input, errors: Errors) -> Response {
     (
         StatusCode::UNPROCESSABLE_ENTITY,
         form_view(id, input, errors),
@@ -193,7 +193,7 @@ async fn create(
     Ok(done(format!("{} was added.", input.name)))
 }
 
-async fn edit(State(state): State<AppState>, Path(id): Path<u32>) -> Result<Html, WebError> {
+async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html, WebError> {
     let Customer {
         name,
         email,
@@ -213,7 +213,7 @@ async fn edit(State(state): State<AppState>, Path(id): Path<u32>) -> Result<Html
 
 async fn update(
     State(state): State<AppState>,
-    Path(id): Path<u32>,
+    Path(id): Path<i32>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
     if let Err(errors) = input.validate() {
@@ -237,7 +237,7 @@ async fn update(
     Ok(done(message))
 }
 
-async fn delete(State(state): State<AppState>, Path(id): Path<u32>) -> Result<Response, WebError> {
+async fn delete(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Response, WebError> {
     let customer = state.customers.get(id).await?;
     state.customers.delete(id).await?;
     Ok(done(format!("{} was deleted.", customer.name)))

@@ -3,7 +3,7 @@
 Server-rendered web components with Axum, Maud and htmx. No WebAssembly.
 
 - `zingy/`: the library.
-- `demo/`: a sample customer manager that keeps its data in memory.
+- `demo/`: a sample customer manager, with its data in memory or in SQL Server.
 
 ```sh
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
@@ -23,6 +23,25 @@ html! {
     (Button::new("New").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal")))
 }
 ```
+
+## SQL Server
+
+The demo uses Microsoft's `mssql-rs` driver. Copy `.env.example` to `.env`, adjust it and
+run `cargo run -p demo` from this folder. The tables are created on startup, from
+`demo/migrations/`.
+
+| Variable | Use | Default |
+|---|---|---|
+| `DB_HOST` | `server`, `server\Instance`, `.\Instance` (this computer, by shared memory; its name works too) or `(localdb)\Instance` | None: data in memory |
+| `DB_PORT` | TCP port. On this computer, setting it uses the network | `1433` |
+| `DB_NAME` | Database. Created automatically only on this computer (shared memory or LocalDB) | `zingy_demo` |
+| `DB_USER`, `DB_PASSWORD` | SQL Server login | The Windows account |
+| `DB_TRUST_CERT` | `true` accepts an unverified certificate. Development only | `false` |
+
+`cargo test -p demo -- --ignored` runs the checks in a temporary database, on LocalDB or on
+the server in `TEST_DB_HOST`.
+
+If the build runs out of memory, limit it with `cargo build -j 2`.
 
 ## Creating a component
 
