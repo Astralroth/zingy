@@ -3,7 +3,8 @@
 mod requests;
 
 use super::{
-    Attachment, Category, Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds,
+    Attachment, Category, Customer, Entry, PER_PAGE, Page, Role, User, UserSaved, WorkRequest,
+    bounds,
 };
 use std::{
     collections::HashMap,
@@ -172,6 +173,7 @@ impl Store {
             role: Role::Admin,
             active: true,
             emails: true,
+            version: 1,
         };
         data.users.push((user, hash.into()));
         Ok(true)
@@ -196,6 +198,7 @@ impl Store {
             role,
             active: true,
             emails: true,
+            version: 1,
         };
         data.users.push((user, String::new()));
         Ok(Some(id))
@@ -211,19 +214,32 @@ impl Store {
         self.data()?.user(id).cloned().ok_or(WebError::NotFound)
     }
 
-    pub fn update_user(&self, user: &User) -> Result<bool, WebError> {
+    pub fn update_user(&self, user: &User) -> Result<UserSaved, WebError> {
         let mut data = self.data()?;
         let admin = |u: &User| u.role == Role::Admin && u.active;
-        if !admin(user) && !data.users.iter().any(|(u, _)| u.id != user.id && admin(u)) {
-            return Ok(false);
+        let current = data.user(user.id).ok_or(WebError::NotFound)?;
+        if current.version != user.version {
+            return Ok(UserSaved::Outdated);
         }
+        let mut others = data.users.iter().filter(|(u, _)| u.id != user.id);
+        if others.clone().any(|(u, _)| same(&u.email, &user.email)) {
+            return Ok(UserSaved::EmailTaken);
+        }
+        if !admin(user) && !others.any(|(u, _)| admin(u)) {
+            return Ok(UserSaved::LastAdmin);
+        }
+        let changed = User {
+            emails: current.emails,
+            version: user.version + 1,
+            ..user.clone()
+        };
         let row = data.users.iter_mut().find(|(u, _)| u.id == user.id);
-        row.ok_or(WebError::NotFound)?.0 = user.clone();
+        row.ok_or(WebError::NotFound)?.0 = changed;
         if !user.active {
             data.sessions.retain(|_, (id, _)| *id != user.id);
             data.links.remove(&user.id);
         }
-        Ok(true)
+        Ok(UserSaved::Yes)
     }
 
     pub fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {

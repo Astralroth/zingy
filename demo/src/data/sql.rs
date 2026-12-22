@@ -2,7 +2,7 @@
 
 mod requests;
 
-use super::{Customer, PER_PAGE, Page, Role, User, bounds};
+use super::{Customer, PER_PAGE, Page, Role, User, UserSaved, bounds};
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
 };
@@ -10,7 +10,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 9] = [
+const MIGRATIONS: [(&str, &str); 10] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -43,6 +43,10 @@ const MIGRATIONS: [(&str, &str); 9] = [
     (
         "009_reminders",
         include_str!("../../migrations/009_reminders.sql"),
+    ),
+    (
+        "010_user_version",
+        include_str!("../../migrations/010_user_version.sql"),
     ),
 ];
 
@@ -345,12 +349,13 @@ impl Store {
     }
 
     pub async fn list_users(&self) -> Result<Vec<User>, WebError> {
-        let sql = "SELECT id, name, email, role, active, emails FROM users ORDER BY name, id";
+        let sql =
+            "SELECT id, name, email, role, active, emails, version FROM users ORDER BY name, id";
         self.rows(sql, &[]).await?.iter().map(user).collect()
     }
 
     pub async fn get_user(&self, id: i32) -> Result<User, WebError> {
-        let sql = "SELECT id, name, email, role, active, emails FROM users WHERE id = @P1";
+        let sql = "SELECT id, name, email, role, active, emails, version FROM users WHERE id = @P1";
         user(
             self.rows(sql, &[&id])
                 .await?
@@ -359,23 +364,51 @@ impl Store {
         )
     }
 
-    pub async fn update_user(&self, user: &User) -> Result<bool, WebError> {
+    pub async fn update_user(&self, user: &User) -> Result<UserSaved, WebError> {
         // The lock keeps two administrators from removing each other at once.
-        let sql = "UPDATE users SET name = @P2, role = @P3, active = @P4
-                   WHERE id = @P1 AND (
-                       (@P3 = 'admin' AND @P4 = 1)
-                       OR EXISTS (SELECT 1 FROM users WITH (TABLOCKX, HOLDLOCK)
-                                  WHERE id <> @P1 AND role = 'admin' AND active = 1))";
-        let params: [&dyn ToSql; 4] = [&user.id, &user.name, &user.role.name(), &user.active];
-        if self.execute(sql, &params).await? == 0 {
-            return Ok(false);
+        let sql = "SET NOCOUNT, XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   DECLARE @version INT, @taken BIT, @admins INT;
+                   SELECT @version = MAX(CASE WHEN id = @P1 THEN version END),
+                          @taken = MAX(CASE WHEN id <> @P1 AND email = @P3 THEN 1 ELSE 0 END),
+                          @admins = SUM(CASE WHEN id <> @P1 AND role = 'admin' AND active = 1 THEN 1 ELSE 0 END)
+                   FROM users WITH (TABLOCKX, HOLDLOCK);
+                   DECLARE @result NVARCHAR(10) = CASE
+                       WHEN @version IS NULL THEN 'missing'
+                       WHEN @version <> @P6 THEN 'outdated'
+                       WHEN @taken = 1 THEN 'taken'
+                       WHEN @admins = 0 AND (@P4 <> 'admin' OR @P5 = 0) THEN 'last'
+                       ELSE 'yes' END;
+                   IF @result = 'yes'
+                   BEGIN
+                       UPDATE users SET name = @P2, email = @P3, role = @P4, active = @P5, version += 1
+                       WHERE id = @P1;
+                       IF @P5 = 0
+                       BEGIN
+                           DELETE FROM sessions WHERE user_id = @P1;
+                           DELETE FROM password_links WHERE user_id = @P1;
+                       END;
+                   END;
+                   COMMIT;
+                   SELECT @result AS result;";
+        let role = user.role.name();
+        let params: [&dyn ToSql; 6] = [
+            &user.id,
+            &user.name,
+            &user.email,
+            &role,
+            &user.active,
+            &user.version,
+        ];
+        let rows = self.rows(sql, &params).await?;
+        let result: String = column(rows.first().ok_or(WebError::NotFound)?, "result")?;
+        match result.as_str() {
+            "yes" => Ok(UserSaved::Yes),
+            "outdated" => Ok(UserSaved::Outdated),
+            "taken" => Ok(UserSaved::EmailTaken),
+            "last" => Ok(UserSaved::LastAdmin),
+            _ => Err(WebError::NotFound),
         }
-        if !user.active {
-            let sql = "DELETE FROM sessions WHERE user_id = @P1;
-                       DELETE FROM password_links WHERE user_id = @P1;";
-            self.execute(sql, &[&user.id]).await?;
-        }
-        Ok(true)
     }
 
     pub async fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
@@ -384,7 +417,7 @@ impl Store {
     }
 
     pub async fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
-        let sql = "SELECT id, name, email, role, active, emails, password_hash FROM users WHERE email = @P1";
+        let sql = "SELECT id, name, email, role, active, emails, version, password_hash FROM users WHERE email = @P1";
         let rows = self.rows(sql, &[&email]).await?;
         rows.first()
             .map(|row| Ok((user(row)?, column(row, "password_hash")?)))
@@ -425,7 +458,7 @@ impl Store {
     }
 
     pub async fn password_link_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
-        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
                    FROM password_links l JOIN users u ON u.id = l.user_id
                    WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -437,7 +470,7 @@ impl Store {
 
     pub async fn use_password_link(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
         // Deleting it is what decides who used it, if there are two at once.
-        let sql = "DELETE l OUTPUT u.id, u.name, u.email, u.role, u.active, u.emails
+        let sql = "DELETE l OUTPUT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
                    FROM password_links l JOIN users u ON u.id = l.user_id
                    WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -462,7 +495,7 @@ impl Store {
     }
 
     pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
-        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
                    FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.digest = @P1 AND s.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -508,6 +541,7 @@ fn user(row: &Row) -> Result<User, WebError> {
         role: Role::from_name(&role).ok_or_else(|| internal(format!("unknown role {role}")))?,
         active: column(row, "active")?,
         emails: column(row, "emails")?,
+        version: column(row, "version")?,
     })
 }
 

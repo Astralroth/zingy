@@ -106,14 +106,21 @@ pub async fn require_login(
 
 /// Sign-in page that then opens the one requested, such as the link in an email.
 fn login_url(request: &Request) -> String {
-    let url = request
-        .uri()
-        .path_and_query()
-        .map_or("/", |url| url.as_str());
-    let is_page = request.method() == Method::GET && !request.headers().contains_key("hx-request");
-    if !is_page || url == "/" || !is_local(url) {
+    let headers = request.headers();
+    let url = if headers.contains_key("hx-request") {
+        // The page where they were. Only what follows the server's name matters.
+        let page = headers
+            .get("hx-current-url")
+            .and_then(|url| url.to_str().ok());
+        let page = page.and_then(|url| url.split_once("://")?.1.split_once('/'));
+        page.map(|(_, path)| format!("/{path}"))
+    } else {
+        let is_page = request.method() == Method::GET;
+        is_page.then(|| request.uri().to_string())
+    };
+    let Some(url) = url.filter(|url| url != "/" && is_local(url)) else {
         return "/login".into();
-    }
+    };
     let query = serde_urlencoded::to_string([("next", url)]);
     format!("/login?{}", query.expect("text always encodes"))
 }

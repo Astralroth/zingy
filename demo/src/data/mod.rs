@@ -43,6 +43,19 @@ pub struct User {
     pub active: bool,
     /// Whether they want emails about requests.
     pub emails: bool,
+    /// Goes up with every change by an administrator.
+    pub version: i32,
+}
+
+/// What happened when saving a user. Only the first one saves anything.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UserSaved {
+    Yes,
+    /// Someone else changed it since that version.
+    Outdated,
+    EmailTaken,
+    /// It would leave no active administrator.
+    LastAdmin,
 }
 
 impl User {
@@ -291,9 +304,8 @@ impl Database {
     pub async fn get_user(&self, id: i32) -> Result<User, WebError> {
         forward!(self.get_user(id))
     }
-    /// Saves everything but the email. Returns `false`, without saving, if it
-    /// would leave no active administrator. Deactivating closes their sessions.
-    pub async fn update_user(&self, user: &User) -> Result<bool, WebError> {
+    /// Saves what administrators can change. Deactivating closes their sessions.
+    pub async fn update_user(&self, user: &User) -> Result<UserSaved, WebError> {
         forward!(self.update_user(user))
     }
     /// Finds a user by email, active or not, along with their password hash. It

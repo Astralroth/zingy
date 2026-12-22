@@ -4,7 +4,7 @@ use crate::{
     AppState,
     account::{name_error, password_link},
     customers::valid_email,
-    data::{Role, User},
+    data::{Role, User, UserSaved},
 };
 use axum::{
     Extension, Form, Router,
@@ -18,6 +18,7 @@ use zingy::prelude::*;
 
 /// Event that makes the list reload.
 const CHANGED: &str = "users-changed";
+const TAKEN: &str = "There is already a user with this email.";
 
 pub fn routes() -> Router<AppState> {
     Router::new()
@@ -80,6 +81,9 @@ fn list_view(users: &[User]) -> Html {
 
 #[derive(Default, Deserialize)]
 struct Input {
+    /// The one being edited, to notice if someone else changes it meanwhile.
+    #[serde(default)]
+    version: i32,
     #[serde(default)]
     name: String,
     #[serde(default)]
@@ -90,8 +94,32 @@ struct Input {
     active: bool,
 }
 
+impl Input {
+    fn of(user: &User) -> Self {
+        Self {
+            version: user.version,
+            name: user.name.clone(),
+            email: user.email.clone(),
+            role: user.role.name().into(),
+            active: user.active,
+        }
+    }
+
+    fn errors(&self) -> Errors {
+        let role = Role::from_name(&self.role);
+        Errors {
+            warning: None,
+            name: name_error(&self.name),
+            email: (!valid_email(&self.email)).then_some("Enter a valid email."),
+            role: role.is_none().then_some("Choose a role."),
+        }
+    }
+}
+
 #[derive(Default)]
 struct Errors {
+    /// About the whole form.
+    warning: Option<&'static str>,
     name: Option<&'static str>,
     email: Option<&'static str>,
     role: Option<&'static str>,
@@ -109,12 +137,10 @@ fn form_view(existing: Option<&User>, input: &Input, errors: Errors) -> Html {
         role = role.option(r.name(), format!("{}: {}", r.label(), r.description()));
     }
     let fields = html! {
+        @if let Some(warning) = errors.warning { (Alert::new(warning, Tone::Warning)) }
+        input type="hidden" name="version" value=(input.version);
         (Field::new("name", "Name").value(&input.name).required().max_length(80).error(errors.name))
-        @if let Some(user) = existing {
-            p { (user.email) }
-        } @else {
-            (Field::new("email", "Email").kind("email").value(&input.email).required().error(errors.email))
-        }
+        (Field::new("email", "Email").kind("email").value(&input.email).required().error(errors.email))
         (role)
         @if existing.is_some() { (Checkbox::new("active", "Can sign in").checked(input.active)) }
     };
@@ -158,11 +184,7 @@ async fn create(
     input.name = input.name.trim().into();
     input.email = input.email.trim().into();
     let role = Role::from_name(&input.role);
-    let errors = Errors {
-        name: name_error(&input.name),
-        email: (!valid_email(&input.email)).then_some("Enter a valid email."),
-        role: role.is_none().then_some("Choose a role."),
-    };
+    let errors = input.errors();
     let (Some(role), None, None) = (role, errors.name, errors.email) else {
         return Ok(with_errors(None, &input, errors));
     };
@@ -171,7 +193,7 @@ async fn create(
         .create_user(&input.name, &input.email, role)
         .await?
     else {
-        let email = Some("There is already a user with this email.");
+        let email = Some(TAKEN);
         return Ok(with_errors(
             None,
             &input,
@@ -194,13 +216,7 @@ async fn create(
 
 async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html, WebError> {
     let user = state.db.get_user(id).await?;
-    let input = Input {
-        name: user.name.clone(),
-        role: user.role.name().into(),
-        active: user.active,
-        ..Input::default()
-    };
-    Ok(form_view(Some(&user), &input, Errors::default()))
+    Ok(form_view(Some(&user), &Input::of(&user), Errors::default()))
 }
 
 async fn update(
@@ -211,31 +227,41 @@ async fn update(
 ) -> Result<Response, WebError> {
     let user = state.db.get_user(id).await?;
     input.name = input.name.trim().into();
+    input.email = input.email.trim().into();
     let role = Role::from_name(&input.role);
-    let errors = Errors {
-        name: name_error(&input.name),
-        email: None,
-        role: role.is_none().then_some("Choose a role."),
-    };
-    let (Some(role), None) = (role, errors.name) else {
+    let mut errors = input.errors();
+    let (Some(role), None, None) = (role, errors.name, errors.email) else {
         return Ok(with_errors(Some(&user), &input, errors));
     };
     let changed = User {
         name: input.name.clone(),
+        email: input.email.clone(),
         role,
         active: input.active,
+        version: input.version,
         ..user.clone()
     };
-    if !state.db.update_user(&changed).await? {
-        let role = Some("There must be at least one active administrator.");
-        return Ok(with_errors(
-            Some(&user),
-            &input,
-            Errors {
-                role,
-                ..Errors::default()
-            },
-        ));
+    match state.db.update_user(&changed).await? {
+        UserSaved::Yes => {}
+        UserSaved::EmailTaken => {
+            errors.email = Some(TAKEN);
+            return Ok(with_errors(Some(&user), &input, errors));
+        }
+        UserSaved::LastAdmin => {
+            errors.role = Some("There must be at least one active administrator.");
+            return Ok(with_errors(Some(&user), &input, errors));
+        }
+        UserSaved::Outdated => {
+            // Not what was typed: it could undo what the other person did.
+            errors.warning = Some(
+                "Someone else changed this user. This is how it is now: nothing of yours was saved.",
+            );
+            let user = state.db.get_user(id).await?;
+            return Ok(with_errors(Some(&user), &Input::of(&user), errors));
+        }
+    }
+    if changed.email != user.email {
+        tracing::info!("{} changed the email of {}", me.actor().0, user.actor().0);
     }
     let (role, active) = (changed.role.name(), changed.active);
     tracing::info!(
@@ -251,10 +277,20 @@ async fn update(
         .into_response())
 }
 
-async fn link(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html, WebError> {
+async fn link(
+    State(state): State<AppState>,
+    Extension(me): Extension<User>,
+    Path(id): Path<i32>,
+) -> Result<Html, WebError> {
     let user = state.db.get_user(id).await?;
     if !user.active {
         return Err(WebError::NotFound);
     }
-    Ok(link_view(&user, &password_link(&state, id).await?))
+    let link = password_link(&state, id).await?;
+    tracing::info!(
+        "{} created a password link for {}",
+        me.actor().0,
+        user.actor().0
+    );
+    Ok(link_view(&user, &link))
 }

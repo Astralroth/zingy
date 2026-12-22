@@ -106,6 +106,8 @@ fn start_log() -> Result<(), Box<dyn std::error::Error>> {
         }
         None => log.with(layer.with_writer(std::io::stderr)).init(),
     }
+    // By default they only go to the console, which a service doesn't have.
+    std::panic::set_hook(Box::new(|panic| tracing::error!("{panic}")));
     Ok(())
 }
 

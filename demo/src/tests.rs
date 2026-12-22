@@ -1,6 +1,6 @@
 use crate::{
     account::SESSION,
-    data::{Database, Role, Settings, User},
+    data::{Database, Role, Settings, User, UserSaved},
 };
 use axum::{
     Router,
@@ -834,6 +834,22 @@ async fn returns_after_signing_in(app: &App) {
     let r = call(&app.router, request).await;
     let login = header(&r, "location");
     assert_eq!(login, "/login?next=%2Fcustomers%3Fq%3Da%2526b%26page%3D2");
+    // With a session that expired while working, the page they were on.
+    for (page, login) in [
+        (
+            "https://zingy.test/requests/7?a=b",
+            "/login?next=%2Frequests%2F7%3Fa%3Db",
+        ),
+        ("https://zingy.test//evil.test", "/login"),
+        ("https://zingy.test/", "/login"),
+        ("nonsense", "/login"),
+    ] {
+        let request = form("POST", "/requests/7/comments")
+            .header("hx-request", "true")
+            .header("hx-current-url", page);
+        let r = call(&app.router, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(header(&r, "hx-redirect"), login);
+    }
     let html = text(
         call(
             &app.router,
@@ -1084,11 +1100,68 @@ async fn follows_requests(app: &App) {
     assert_eq!(app.db.request_entries(id).await.unwrap().len(), 3);
 }
 
+/// Saves a user as their form does, with what they have now.
+async fn save_user(app: &App, user: &User, cookie: &str, body: &str) -> Response {
+    let (email, version) = (&user.email, app.db.get_user(user.id).await.unwrap().version);
+    let body = format!("{body}&email={email}&version={version}");
+    submit(app, "PUT", &format!("/users/{}", user.id), cookie, &body).await
+}
+
+/// Two administrators with the same user open don't undo what the other does.
+async fn notices_simultaneous_user_edits(app: &App) {
+    let (user, cookie) = new_user(app, "edited.u@example.com", Role::Editor).await;
+    app.db.set_emails(user.id, false).await.unwrap();
+    let url = format!("/users/{}", user.id);
+    let save = async |body: &str| {
+        let r = submit(app, "PUT", &url, &app.cookie, body).await;
+        (r.status(), text(r).await)
+    };
+    let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
+    let deactivate = "name=Eva&email=edited.u@example.com&role=viewer&version=1";
+    assert_eq!(save(deactivate).await.0, ok);
+    let late = "name=Late&email=edited.u@example.com&role=admin&active=true&version=1";
+    let (status, html) = save(late).await;
+    assert!(status == invalid && html.contains("nothing of yours was saved"));
+    assert!(html.contains("value=\"Eva\"") && html.contains("name=\"version\" value=\"2\""));
+    let now = app.db.get_user(user.id).await.unwrap();
+    assert_eq!(
+        (now.active, now.role, now.emails),
+        (false, Role::Viewer, false)
+    );
+
+    // A wrong email can be corrected, but not to someone else's.
+    let body = |email: &str| format!("name=Eva&email={email}&role=viewer&active=true&version=2");
+    let (status, html) = save(&body("TEST@example.com")).await;
+    assert!(status == invalid && html.contains("already a user with this email"));
+    assert_eq!(save(&body("nonsense")).await.0, invalid);
+    assert_eq!(save(&body("right.u@example.com")).await.0, ok);
+    // Being active again doesn't bring back the sessions from before.
+    assert_eq!(
+        visit(app, "/customers", &cookie).await,
+        StatusCode::SEE_OTHER
+    );
+    assert!(
+        sign_in(app, "edited.u@example.com", "only+for+tests")
+            .await
+            .is_none()
+    );
+    assert!(
+        sign_in(app, "right.u@example.com", "only+for+tests")
+            .await
+            .is_some()
+    );
+    assert_eq!(
+        submit(app, "PUT", "/users/999999", &app.cookie, "")
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
 async fn keeps_an_administrator(app: &App) {
     let (me, _) = app.db.find_login(EMAIL).await.unwrap().unwrap();
-    let own = format!("/users/{}", me.id);
     for body in ["name=Test&role=viewer&active=true", "name=Test&role=admin"] {
-        let r = submit(app, "PUT", &own, &app.cookie, body).await;
+        let r = save_user(app, &me, &app.cookie, body).await;
         assert!(text(r).await.contains("at least one active administrator"));
     }
 
@@ -1097,21 +1170,21 @@ async fn keeps_an_administrator(app: &App) {
     let demote = "name=Demoted&role=viewer&active=true";
     let url = format!("/users/{}", other.id);
     tokio::join!(
-        submit(app, "PUT", &own, &cookie, demote),
-        submit(app, "PUT", &url, &app.cookie, demote)
+        save_user(app, &me, &cookie, demote),
+        save_user(app, &other, &app.cookie, demote)
     );
     let users = app.db.list_users().await.unwrap();
     assert!(users.iter().any(|u| u.role == Role::Admin && u.active));
-    app.db
-        .update_user(&User {
-            role: Role::Admin,
-            ..me
-        })
-        .await
-        .unwrap();
+    let version = app.db.get_user(me.id).await.unwrap().version;
+    let me = User {
+        role: Role::Admin,
+        version,
+        ..me
+    };
+    assert_eq!(app.db.update_user(&me).await.unwrap(), UserSaved::Yes);
 
     // Deactivating someone closes their session and doesn't let them back in.
-    let r = submit(app, "PUT", &url, &app.cookie, "name=Other&role=admin").await;
+    let r = save_user(app, &other, &app.cookie, "name=Other&role=admin").await;
     assert_eq!(r.status(), StatusCode::OK);
     assert_eq!(
         visit(app, "/customers", &cookie).await,
@@ -1256,6 +1329,7 @@ in_memory!(
     corrects_and_deletes_requests,
     attaches_files,
     returns_after_signing_in,
+    notices_simultaneous_user_edits,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
     follows_requests,
@@ -1475,7 +1549,11 @@ async fn sends_emails_about_requests() {
         handle(&app, 3, &due.replace("high", "low")).await,
         StatusCode::OK
     );
-    app.db.update_user(&editor).await.unwrap();
+    let restored = User {
+        version: 2,
+        ..editor
+    };
+    assert_eq!(app.db.update_user(&restored).await.unwrap(), UserSaved::Yes);
 
     // When closing, the ones waiting are sent and nothing else is left.
     submit(
@@ -1566,6 +1644,7 @@ async fn sql_server() {
         corrects_and_deletes_requests(app).await;
         attaches_files(app).await;
         returns_after_signing_in(app).await;
+        notices_simultaneous_user_edits(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
         follows_requests(app).await;

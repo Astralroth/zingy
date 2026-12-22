@@ -45,7 +45,7 @@ a { color: var(--primary); }
 .button:disabled, .button.htmx-request { opacity: .55; cursor: default; }
 
 .badge { padding: .1rem .6rem; font-size: .85rem; white-space: nowrap; color: var(--tone); border: 1px solid; border-radius: 99px; }
-.alert { padding: .75rem 1rem; margin-bottom: 1rem; background: color-mix(in srgb, var(--tone) 10%, var(--surface)); border: 1px solid var(--tone); border-radius: var(--radius); }
+.alert { white-space: pre-line; padding: .75rem 1rem; margin-bottom: 1rem; background: color-mix(in srgb, var(--tone) 10%, var(--surface)); border: 1px solid var(--tone); border-radius: var(--radius); }
 .card { padding: 1.25rem; margin-bottom: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
 .row .search { flex: 1 1 14rem; }

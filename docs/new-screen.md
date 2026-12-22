@@ -14,7 +14,7 @@ HTML that changes. There is no JavaScript to write.
 
 ## 1. The table
 
-Create `demo/migrations/010_notes.sql`:
+Create `demo/migrations/011_notes.sql`:
 
 ```sql
 CREATE TABLE notes (
@@ -24,10 +24,10 @@ CREATE TABLE notes (
 );
 ```
 
-Add it at the end of `MIGRATIONS` in `demo/src/data/sql.rs`, and change its size from 9 to 10:
+Add it at the end of `MIGRATIONS` in `demo/src/data/sql.rs`, and change its size from 10 to 11:
 
 ```rust
-    ("010_notes", include_str!("../../migrations/010_notes.sql")),
+    ("011_notes", include_str!("../../migrations/011_notes.sql")),
 ```
 
 It is applied on the next start. Once it has run anywhere, don't edit it: add another one.
