@@ -67,7 +67,8 @@ administrators manage users and the categories of the requests, and see in *Acti
 changed customers, categories, users and passwords, or deleted requests.
 
 *Summary* shows editors what is pending. The calendar has what is
-pending on the day it is needed. The list of requests can be saved as an Excel file, with
+pending on the day it is needed, and the board has a column for each state, where editors can
+move requests. The list of requests can be saved as an Excel file, with
 the filters in use and only what each person can see.
 
 If no administrator can sign in, whoever manages the server can create a link with
@@ -131,7 +132,7 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 

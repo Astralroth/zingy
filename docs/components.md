@@ -116,6 +116,17 @@ let calendar = Calendar::new(2026, 12)
     .links("#calendar", |year, month| format!("/calendar?month={year}-{month:02}"));
 ```
 
+`Board` has a column for each state, with cards in them:
+
+```rust
+use zingy::prelude::*;
+
+let board = Board::new()
+    .column("To do", [html! { "Order the laptops" }])
+    .column("Done", [html! { "Renew the licenses" }])
+    .more("50+", html! { a href="/tasks?state=done" { "See all" } });
+```
+
 ## Actions
 
 | To | Use |

@@ -1175,6 +1175,47 @@ async fn shows_a_calendar(app: &App) {
     }
 }
 
+async fn moves_requests_on_the_board(app: &App) {
+    let (_, viewer) = new_user(app, "board.v@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "board.o@example.com", Role::Viewer).await;
+    let (_, editor) = new_user(app, "board.e@example.com", Role::Editor).await;
+    let body = "title=On+the+board&description=x&priority=urgent";
+    let r = submit(app, "POST", "/requests", &viewer, body).await;
+    let id = header(&r, "hx-redirect").replace("/requests/", "");
+    let board = async |cookie: &str| {
+        let request = Request::get("/requests/board").header("cookie", cookie);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    let html = board(&viewer).await;
+    assert!(html.contains("On the board") && !html.contains("hx-put"));
+    assert!(!board(&other).await.contains("On the board"));
+    let html = board(&editor).await;
+    let start = html
+        .find(&format!("/requests/{id}/status/done?version="))
+        .unwrap();
+    let url = html[start..].split('"').next().unwrap();
+
+    let r = submit(app, "PUT", url, &viewer, "").await;
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let r = submit(app, "PUT", url, &editor, "").await;
+    let moved = header(&r, "hx-trigger");
+    assert!(
+        moved.contains("requests-changed") && moved.contains("success"),
+        "{moved}"
+    );
+    let status = async || {
+        let id = id.parse().unwrap();
+        app.db.get_request(id).await.unwrap().status
+    };
+    assert_eq!(status().await, crate::data::Status::Done);
+    // The same page, which doesn't know about it.
+    let r = submit(app, "PUT", &url.replace("done", "rejected"), &editor, "").await;
+    assert!(header(&r, "hx-trigger").contains("Someone else changed"));
+    assert_eq!(status().await, crate::data::Status::Done);
+    let r = submit(app, "PUT", &url.replace("done", "nonsense"), &editor, "").await;
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+}
+
 async fn tells_other_people_what_changed(app: &App) {
     let (_, viewer) = new_user(app, "live@example.com", Role::Viewer).await;
     assert_eq!(visit(app, "/live", "").await, StatusCode::SEE_OTHER);
@@ -1665,6 +1706,7 @@ in_memory!(
     keeps_field_ids_unique,
     tells_other_people_what_changed,
     shows_a_calendar,
+    moves_requests_on_the_board,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
     follows_requests,
@@ -2001,6 +2043,7 @@ async fn sql_server() {
         keeps_field_ids_unique(app).await;
         tells_other_people_what_changed(app).await;
         shows_a_calendar(app).await;
+        moves_requests_on_the_board(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
         follows_requests(app).await;

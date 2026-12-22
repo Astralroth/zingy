@@ -294,7 +294,7 @@
     const own = new Map();
     const pending = new Map();
     // Reloading now would lose what is being typed or chosen.
-    const isBusy = () => isChanged(document.querySelector("main")) || document.querySelector(".selection:not([hidden])");
+    const isBusy = () => isChanged(document.querySelector("main")) || document.querySelector(".selection:not([hidden]), .menu:popover-open");
     const reload = () => {
       timer = undefined;
       if (!pending.size) return;

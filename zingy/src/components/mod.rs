@@ -3,6 +3,7 @@
 
 mod autocomplete;
 mod basics;
+mod board;
 mod calendar;
 mod display;
 mod forms;
@@ -11,6 +12,7 @@ mod navigation;
 
 pub use autocomplete::{Autocomplete, Options};
 pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, ThemeButton, Tone};
+pub use board::Board;
 pub use calendar::Calendar;
 pub use display::{Avatar, Bars, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
 pub use forms::{Checkbox, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea};
@@ -37,6 +39,7 @@ insertable!(
     Alert,
     Avatar,
     Badge,
+    Board,
     Breadcrumbs,
     Button,
     Calendar,

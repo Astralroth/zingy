@@ -1,5 +1,6 @@
 //! Requests: everyone makes and follows theirs, and editors handle them all.
 
+mod board;
 mod calendar;
 mod export;
 mod files;
@@ -34,10 +35,12 @@ const LIST_CHANGED: &str = "requests-changed";
 pub fn routes() -> Router<AppState> {
     let handling = Router::new()
         .route("/requests/{id}", put(handle))
+        .route("/requests/{id}/status/{status}", put(board::change_status))
         .route("/summary", get(summary::summary));
     Router::new()
         .route("/requests", get(list).post(create))
         .route("/requests/new", get(new))
+        .route("/requests/board", get(board::board))
         .route("/requests/calendar", get(calendar::calendar))
         .route("/requests/export", get(export::export))
         .route("/requests/{id}", get(details).delete(delete))
@@ -148,6 +151,7 @@ async fn list(
     Ok(state.site(&user).page("Requests", "/requests", html! {
         div."row toolbar" {
             (filter_view(&filter, &categories))
+            a.button.neutral href="/requests/board" { "Board" }
             a.button.neutral href="/requests/calendar" { "Calendar" }
             (Button::new("New request").tone(Tone::Primary).hx(Hx::get("/requests/new").target("#modal")))
         }
