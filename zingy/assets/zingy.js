@@ -28,7 +28,17 @@
     dialog.addEventListener("close", () => dialog.remove());
     dialog.showModal();
     (dialog.querySelector("[aria-invalid=true]") ??
-      dialog.querySelector("input, select, textarea"))?.focus();
+      dialog.querySelector("input:not([type=hidden]), select, textarea"))?.focus();
+  });
+
+  // If what had the focus was replaced, the keyboard goes on from what replaced it
+  // instead of going back to the start of the page.
+  document.addEventListener("htmx:afterSettle", (e) => {
+    const { elt } = e.detail;
+    if (document.activeElement !== document.body || !elt.isConnected || !elt.children.length) return;
+    elt.dataset.focus = "";
+    elt.tabIndex = -1;
+    elt.focus({ preventScroll: true });
   });
 
   // Also when the page loads.

@@ -6,6 +6,8 @@
   --text: light-dark(#1b2028, #e8ebf0);
   --muted: light-dark(#5a6472, #a3adbb);
   --border: light-dark(#d5dae1, #39404b);
+  /* Of fields: they must stand out, since nothing else shows where they are. */
+  --field-border: light-dark(#7c8794, #707b8a);
   --primary: light-dark(#1a5fb4, #8fc0ff);
   --on-primary: light-dark(#fff, #10233b);
   --success: light-dark(#17693a, #7fd8a0);
@@ -51,7 +53,7 @@ a { color: var(--primary); }
 .row .search { flex: 1 1 14rem; }
 .toolbar { margin-bottom: 1rem; }
 
-input, select, textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+input, select, textarea { width: 100%; padding: .5rem .7rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--field-border); border-radius: var(--radius); }
 [aria-invalid=true] { border-color: var(--danger); }
 .field { margin-bottom: 1rem; }
 .field label { display: block; margin-bottom: .25rem; font-weight: 600; }
@@ -63,6 +65,7 @@ input, select, textarea { width: 100%; padding: .5rem .7rem; font: inherit; colo
 .table { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+thead td { padding: 0; }
 th { font-size: .9rem; color: var(--muted); }
 tbody tr:last-child td { border-bottom: 0; }
 td .row { flex-wrap: nowrap; justify-content: flex-end; gap: .5rem; }
@@ -111,3 +114,6 @@ time { white-space: nowrap; }
 .tiles a { padding: 1rem; color: var(--muted); text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .tiles a:hover { border-color: var(--primary); }
 .tiles strong { display: block; font-size: 1.75rem; color: var(--text); }
+
+/* Receives the focus only so that the keyboard goes on from there. */
+[data-focus]:focus { outline: none; }

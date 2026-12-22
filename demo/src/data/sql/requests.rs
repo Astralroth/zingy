@@ -190,7 +190,7 @@ impl Store {
 
     pub async fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
         let sql = "INSERT INTO request_entries (request_id, user_id, comment, text)
-                   VALUES (@P1, @P2, 1, @P3)";
+                   SELECT id, @P2, 1, @P3 FROM requests WITH (UPDLOCK, HOLDLOCK) WHERE id = @P1";
         self.change(sql, &[&id, &user_id, &text]).await
     }
 

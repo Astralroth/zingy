@@ -136,7 +136,11 @@ impl Store {
     }
 
     pub fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
-        self.data()?.add_entry(id, user_id, true, text);
+        let mut data = self.data()?;
+        if !data.requests.iter().any(|r| r.id == id) {
+            return Err(WebError::NotFound);
+        }
+        data.add_entry(id, user_id, true, text);
         Ok(())
     }
 

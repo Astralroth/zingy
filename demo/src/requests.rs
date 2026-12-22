@@ -677,13 +677,14 @@ async fn handle_view(state: &AppState, r: &WorkRequest) -> Result<Html, WebError
         hx,
         html! {
             input type="hidden" name="version" value=(r.version);
+            // The form to edit it, in a modal, has some of the same fields.
             div.columns {
                 (status)
                 (select("assigned_to", "Assigned to", "Nobody", r.assigned(), &handlers))
-                (priority_select(r.priority.name()))
-                (Field::new("due", "Needed by").kind("date").value(due))
+                (priority_select(r.priority.name()).id("handle-priority"))
+                (Field::new("due", "Needed by").id("handle-due").kind("date").value(due))
                 @if !categories.is_empty() || r.category.is_some() {
-                    (select("category", "Category", "None", r.categorized(), &categories))
+                    (select("category", "Category", "None", r.categorized(), &categories).id("handle-category"))
                 }
             }
         },

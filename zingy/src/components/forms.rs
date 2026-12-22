@@ -3,26 +3,27 @@ use crate::Hx;
 use maud::{Html, html};
 
 /// Label + control + error, with the ids that link them.
-fn wrap(name: &str, label: &str, error: Option<&str>, control: Html) -> Html {
+fn wrap(id: &str, label: &str, error: Option<&str>, control: Html) -> Html {
     html! {
         div.field {
-            label for={ "field-" (name) } { (label) }
+            label for={ "field-" (id) } { (label) }
             (control)
             @if let Some(error) = error {
-                p.error id={ "error-" (name) } { (error) }
+                p.error id={ "error-" (id) } { (error) }
             }
         }
     }
 }
 
-fn error_id(name: &str, error: &Option<String>) -> Option<String> {
-    error.as_ref().map(|_| format!("error-{name}"))
+fn error_id(id: &str, error: &Option<String>) -> Option<String> {
+    error.as_ref().map(|_| format!("error-{id}"))
 }
 
 /// Single-line field.
 #[derive(Clone, Debug)]
 pub struct Field {
     name: String,
+    id: Option<String>,
     label: String,
     kind: &'static str,
     value: String,
@@ -36,6 +37,7 @@ impl Field {
     pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            id: None,
             label: label.into(),
             kind: "text",
             value: String::new(),
@@ -48,6 +50,12 @@ impl Field {
     /// HTML type: `email`, `password`, `number`, `date`…
     pub fn kind(mut self, kind: &'static str) -> Self {
         self.kind = kind;
+        self
+    }
+    /// Needed when another field on the page has the same name, such as one behind a
+    /// modal. Otherwise, clicking the label could go to the wrong one.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
         self
     }
     pub fn value(mut self, value: impl Into<String>) -> Self {
@@ -73,17 +81,18 @@ impl Field {
     }
 
     pub(super) fn html(&self) -> Html {
+        let id = self.id.as_ref().unwrap_or(&self.name);
         // A password is never sent back to the browser.
         let value = (self.kind != "password").then_some(&self.value);
         wrap(
-            &self.name,
+            id,
             &self.label,
             self.error.as_deref(),
             html! {
-                input id={ "field-" (self.name) } name=(self.name) type=(self.kind)
+                input id={ "field-" (id) } name=(self.name) type=(self.kind)
                     value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(&self.name, &self.error)];
+                    aria-describedby=[error_id(id, &self.error)];
             },
         )
     }
@@ -93,6 +102,7 @@ impl Field {
 #[derive(Clone, Debug)]
 pub struct TextArea {
     name: String,
+    id: Option<String>,
     label: String,
     value: String,
     error: Option<String>,
@@ -102,10 +112,17 @@ impl TextArea {
     pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            id: None,
             label: label.into(),
             value: String::new(),
             error: None,
         }
+    }
+    /// Needed when another field on the page has the same name, such as one behind a
+    /// modal. Otherwise, clicking the label could go to the wrong one.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
     }
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.value = value.into();
@@ -117,14 +134,15 @@ impl TextArea {
     }
 
     pub(super) fn html(&self) -> Html {
+        let id = self.id.as_ref().unwrap_or(&self.name);
         wrap(
-            &self.name,
+            id,
             &self.label,
             self.error.as_deref(),
             html! {
-                textarea id={ "field-" (self.name) } name=(self.name) rows="4"
+                textarea id={ "field-" (id) } name=(self.name) rows="4"
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(&self.name, &self.error)]
+                    aria-describedby=[error_id(id, &self.error)]
                 // Browsers drop the first line break: this one protects the value's own.
                 { "\n" (self.value) }
             },
@@ -182,6 +200,7 @@ impl FileField {
 #[derive(Clone, Debug)]
 pub struct Select {
     name: String,
+    id: Option<String>,
     label: String,
     options: Vec<(String, String)>,
     value: String,
@@ -192,6 +211,7 @@ impl Select {
     pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             name: name.into(),
+            id: None,
             label: label.into(),
             options: Vec::new(),
             value: String::new(),
@@ -200,6 +220,12 @@ impl Select {
     }
     pub fn option(mut self, value: impl Into<String>, text: impl Into<String>) -> Self {
         self.options.push((value.into(), text.into()));
+        self
+    }
+    /// Needed when another field on the page has the same name, such as one behind a
+    /// modal. Otherwise, clicking the label could go to the wrong one.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
         self
     }
     pub fn value(mut self, value: impl Into<String>) -> Self {
@@ -212,14 +238,15 @@ impl Select {
     }
 
     pub(super) fn html(&self) -> Html {
+        let id = self.id.as_ref().unwrap_or(&self.name);
         wrap(
-            &self.name,
+            id,
             &self.label,
             self.error.as_deref(),
             html! {
-                select id={ "field-" (self.name) } name=(self.name)
+                select id={ "field-" (id) } name=(self.name)
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(&self.name, &self.error)]
+                    aria-describedby=[error_id(id, &self.error)]
                 {
                     @for (value, text) in &self.options {
                         option value=(value) selected[*value == self.value] { (text) }

@@ -30,7 +30,10 @@ impl Table {
         html! {
             div.table {
                 table {
-                    thead { tr { @for c in &self.columns { th scope="col" { (c) } } } }
+                    thead { tr { @for c in &self.columns {
+                        // An empty header would only confuse screen readers.
+                        @if c.is_empty() { td {} } @else { th scope="col" { (c) } }
+                    } } }
                     tbody {
                         @for row in &self.rows {
                             tr { @for cell in row { td { (cell) } } }
@@ -54,6 +57,7 @@ pub struct Pagination {
     next: Option<String>,
     target: String,
     texts: [String; 2],
+    label: String,
 }
 
 impl Pagination {
@@ -71,10 +75,17 @@ impl Pagination {
             next: (current < total).then(|| url(current + 1)),
             target: target.into(),
             texts: ["Previous".into(), "Next".into()],
+            label: "Pages".into(),
         }
     }
     pub fn texts(mut self, previous: impl Into<String>, next: impl Into<String>) -> Self {
         self.texts = [previous.into(), next.into()];
+        self
+    }
+
+    /// Name of this navigation for screen readers.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.label = text.into();
         self
     }
 
@@ -90,7 +101,7 @@ impl Pagination {
     pub(super) fn html(&self) -> Html {
         html! {
             @if self.total > 1 {
-                nav.pagination {
+                nav.pagination aria-label=(self.label) {
                     (self.link(&self.texts[0], &self.previous))
                     span { (self.current) " / " (self.total) }
                     (self.link(&self.texts[1], &self.next))

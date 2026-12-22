@@ -694,6 +694,9 @@ async fn corrects_and_deletes_requests(app: &App) {
     assert_eq!(delete(&url, &app.cookie).await, ok);
     assert_eq!(visit(app, &url, &app.cookie).await, missing);
     assert!(app.db.request_entries(id).await.unwrap().is_empty());
+    // Someone commenting at that very moment finds out that it is gone.
+    let late = app.db.comment_request(id, 1, "late").await;
+    assert!(matches!(late, Err(zingy::WebError::NotFound)));
 
     // Before that, they can delete it, and its number is not used again.
     let url = create().await;
@@ -983,6 +986,29 @@ async fn summarizes_and_exports_requests(app: &App) {
     let (_, other) = new_user(app, "other.s@example.com", Role::Viewer).await;
     let empty = get("/requests/export?q=qq", &other).await.into_body();
     assert!(to_bytes(empty, usize::MAX).await.unwrap().len() < file.len());
+}
+
+/// With a modal open, each label still leads to its own field.
+async fn keeps_field_ids_unique(app: &App) {
+    app.db.create_category("Unique").await.unwrap();
+    let body = "title=Ids&description=x&priority=low";
+    let r = submit(app, "POST", "/requests", &app.cookie, body).await;
+    let url = header(&r, "hx-redirect");
+    let mut ids = Vec::new();
+    for url in [&url, &format!("{url}/edit")] {
+        let (status, html) = view(app, url).await;
+        assert_eq!(status, StatusCode::OK);
+        let found = html.split(" id=\"").skip(1);
+        ids.extend(found.map(|rest| rest.split('"').next().unwrap().to_owned()));
+        for label in html.split("<label for=\"").skip(1) {
+            let label = label.split('"').next().unwrap();
+            assert!(html.contains(&format!("id=\"{label}\"")), "{label}");
+        }
+    }
+    let count = ids.len();
+    ids.sort();
+    ids.dedup();
+    assert!(count > 10 && ids.len() == count);
 }
 
 async fn follows_requests(app: &App) {
@@ -1330,6 +1356,7 @@ in_memory!(
     attaches_files,
     returns_after_signing_in,
     notices_simultaneous_user_edits,
+    keeps_field_ids_unique,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
     follows_requests,
@@ -1645,6 +1672,7 @@ async fn sql_server() {
         attaches_files(app).await;
         returns_after_signing_in(app).await;
         notices_simultaneous_user_edits(app).await;
+        keeps_field_ids_unique(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
         follows_requests(app).await;
