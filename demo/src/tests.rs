@@ -1191,7 +1191,7 @@ async fn shows_a_calendar(app: &App) {
 async fn moves_requests_on_the_board(app: &App) {
     let (_, viewer) = new_user(app, "board.v@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "board.o@example.com", Role::Viewer).await;
-    let (_, editor) = new_user(app, "board.e@example.com", Role::Editor).await;
+    let (me, editor) = new_user(app, "board.e@example.com", Role::Editor).await;
     let body = "title=On+the+board&description=x&priority=urgent";
     let r = submit(app, "POST", "/requests", &viewer, body).await;
     let id = header(&r, "hx-redirect").replace("/requests/", "");
@@ -1207,6 +1207,13 @@ async fn moves_requests_on_the_board(app: &App) {
         .find(&format!("/requests/{id}/status/done?version="))
         .unwrap();
     let url = html[start..].split('"').next().unwrap();
+    let mine = async |cookie: &str| {
+        let request = Request::get("/requests/board?mine=true").header("cookie", cookie);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    assert!(!mine(&editor).await.contains("On the board"));
+    // It means nothing for those who don't handle requests.
+    assert!(mine(&viewer).await.contains("On the board"));
 
     let r = submit(app, "PUT", url, &viewer, "").await;
     assert_eq!(r.status(), StatusCode::FORBIDDEN);
@@ -1227,6 +1234,26 @@ async fn moves_requests_on_the_board(app: &App) {
     assert_eq!(status().await, crate::data::Status::Done);
     let r = submit(app, "PUT", &url.replace("done", "nonsense"), &editor, "").await;
     assert_eq!(r.status(), StatusCode::NOT_FOUND);
+
+    let version = app
+        .db
+        .get_request(id.parse().unwrap())
+        .await
+        .unwrap()
+        .version;
+    let body = format!(
+        "status=done&priority=low&assigned_to={}&version={version}",
+        me.id
+    );
+    let r = submit(app, "PUT", &format!("/requests/{id}"), &editor, &body).await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert!(mine(&editor).await.contains("On the board"));
+    // It keeps showing the same when it reloads.
+    assert!(
+        mine(&editor)
+            .await
+            .contains("hx-get=\"/requests/board?mine=true\"")
+    );
 }
 
 async fn tells_other_people_what_changed(app: &App) {

@@ -3,7 +3,7 @@
 use super::{CHANGED, Filter, LIST_CHANGED, changes, due_view, find, notices, priority_badge};
 use crate::{
     AppState,
-    data::{Role, Status, User, WorkRequest},
+    data::{RequestFilter, Role, Status, User, WorkRequest},
 };
 use axum::{
     Extension,
@@ -16,12 +16,28 @@ use zingy::prelude::*;
 /// In each column. The list has them all.
 const MAX: usize = 30;
 
+#[derive(Deserialize)]
+pub struct Shown {
+    /// Only what whoever asks has assigned.
+    #[serde(default)]
+    mine: bool,
+}
+
 pub async fn board(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
     HtmxRequest(fragment): HtmxRequest,
+    Query(shown): Query<Shown>,
 ) -> Result<Html, WebError> {
     let handles = user.role >= Role::Editor;
+    let mine = shown.mine && handles;
+    let url = |mine| {
+        if mine {
+            "/requests/board?mine=true"
+        } else {
+            "/requests/board"
+        }
+    };
     let mut board = Board::new();
     for status in Status::ALL {
         let filter = Filter {
@@ -33,21 +49,35 @@ pub async fn board(
             },
             ..Filter::default()
         };
-        let requests = state
-            .db
-            .all_requests(&filter.wanted(&user), MAX + 1)
-            .await?;
+        let wanted = RequestFilter {
+            assigned_to: mine.then_some(user.id),
+            ..filter.wanted(&user)
+        };
+        let requests = state.db.all_requests(&wanted, MAX + 1).await?;
         let cards = requests.iter().take(MAX).map(|r| card(r, handles));
         board = board.column(status.label(), cards);
         if requests.len() > MAX {
-            let link = html! { a href=(filter.url()) { "See all" } };
-            board = board.more(format!("{MAX}+"), link);
+            // The list has no filter for the rest of someone's in one state.
+            let rest = html! {
+                @if mine { "Only " (MAX) " are shown." }
+                @else { a href=(filter.url()) { "See all" } }
+            };
+            board = board.more(format!("{MAX}+"), rest);
         }
     }
     let view = html! {
-        div id="board" hx-get="/requests/board" hx-trigger={ (LIST_CHANGED) " from:body" }
+        div id="board" hx-get=(url(mine)) hx-trigger={ (LIST_CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
-        { (board) }
+        {
+            @if handles {
+                nav.views aria-label="Filter" {
+                    @for (text, only) in [("Everyone's", false), ("Assigned to me", true)] {
+                        a href=(url(only)) aria-current=[(mine == only).then_some("true")] { (text) }
+                    }
+                }
+            }
+            (board)
+        }
     };
     if fragment {
         return Ok(view);
