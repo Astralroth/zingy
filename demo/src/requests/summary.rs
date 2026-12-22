@@ -84,6 +84,13 @@ pub async fn summary(
             };
             (name, found)
         });
+    let load =
+        group(&requests, |r| r.assigned())
+            .into_iter()
+            .fold(Bars::new(), |all, (key, found)| {
+                let name = key.map_or("Nobody".into(), |(name, _)| name);
+                all.bar(name, found.len() as u64)
+            });
     let by_person = group(&requests, |r| r.assigned())
         .into_iter()
         .map(|(key, found)| {
@@ -99,7 +106,7 @@ pub async fn summary(
             (stats)
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
-            (Card::new(table("Person", by_person)).title("By person"))
+            (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))
         },
     ))
 }

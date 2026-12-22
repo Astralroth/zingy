@@ -10,7 +10,7 @@ mod navigation;
 
 pub use autocomplete::{Autocomplete, Options};
 pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, ThemeButton, Tone};
-pub use display::{Avatar, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
+pub use display::{Avatar, Bars, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
 pub use forms::{Checkbox, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea};
 pub use lists::{Pagination, Table};
 pub use navigation::{Breadcrumbs, Details, Lazy, Menu};
@@ -27,6 +27,7 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Bars,
     ThemeButton,
     Autocomplete,
     CopyText,

@@ -12,6 +12,7 @@ pub struct Site {
     links: Vec<(String, String)>,
     account: Option<Html>,
     cancel: String,
+    menu: String,
 }
 
 impl Site {
@@ -22,6 +23,7 @@ impl Site {
             links: Vec::new(),
             account: None,
             cancel: "Cancel".into(),
+            menu: "Menu".into(),
         }
     }
 
@@ -39,6 +41,12 @@ impl Site {
     /// Content at the end of the top bar, such as the user's name and a sign-out button.
     pub fn account(mut self, content: Html) -> Self {
         self.account = Some(content);
+        self
+    }
+
+    /// Text of the button that opens the menu on small screens.
+    pub fn menu_text(mut self, text: impl Into<String>) -> Self {
+        self.menu = text.into();
         self
     }
 
@@ -70,12 +78,17 @@ impl Site {
                 body {
                     header.topbar {
                         a.brand href="/" { (self.name) }
-                        nav aria-label="Main" {
-                            @for (text, url) in &self.links {
-                                a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
-                            }
+                        @if !self.links.is_empty() {
+                            button.button.neutral.open-menu type="button" aria-controls="main-menu" aria-expanded="false" { (self.menu) }
                         }
-                        @if let Some(account) = &self.account { div.account { (account) } }
+                        div id="main-menu" {
+                            nav aria-label="Main" {
+                                @for (text, url) in &self.links {
+                                    a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
+                                }
+                            }
+                            @if let Some(account) = &self.account { div.account { (account) } }
+                        }
                     }
                     main { h1 { (title) } (content) }
                     div id="modal" {}

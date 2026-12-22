@@ -125,6 +125,7 @@ fn order() -> Html {
     html! {
         (Breadcrumbs::new("#7").link("Orders", "/orders"))
         (Stats::new().stat("Items", 3).link("Pending", 1, "/orders?view=pending"))
+        (Bars::new().bar("North", 12).link("South", 5, "/orders?area=south"))
         // From 0. With 3, the three of them are done.
         (Steps::new(["Order", "Payment", "Delivery"], 1))
         (Progress::new("Delivered", 1, 3))

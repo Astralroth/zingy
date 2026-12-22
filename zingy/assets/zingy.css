@@ -182,3 +182,25 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .options div { padding: .45rem .6rem; border-radius: 6px; }
 .options [data-value] { cursor: pointer; }
 .options [data-value]:hover, .options [aria-selected=true] { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+
+#main-menu { display: contents; }
+.open-menu { display: none; }
+@media (max-width: 40rem) {
+  .open-menu { display: block; margin-left: auto; }
+  #main-menu { display: none; width: 100%; }
+  .open-menu[aria-expanded=true] + #main-menu { display: block; }
+  .topbar nav { flex-direction: column; gap: .25rem; }
+  .topbar nav a { padding: .5rem 0; }
+  .topbar nav a[aria-current] { font-weight: 600; box-shadow: none; }
+  .topbar .account { margin-top: .5rem; padding-top: .75rem; border-top: 1px solid var(--border); }
+  .topbar .account > :last-child { margin-left: auto; }
+}
+
+.bars { display: grid; grid-template-columns: fit-content(40%) 1fr auto; gap: .5rem .9rem; margin: 0 0 1rem; padding: 0; list-style: none; }
+.bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.bars li > :first-child { overflow-wrap: anywhere; }
+.bars svg { width: 100%; height: 1rem; }
+/* Starts a little before, so that only the end is round. */
+.bars rect { x: -4px; rx: 4px; fill: var(--primary); }
+.bars .value { text-align: right; font-variant-numeric: tabular-nums; }
+@media (forced-colors: active) { .bars rect { fill: CanvasText; } }

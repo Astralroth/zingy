@@ -259,6 +259,8 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Steps::new(["Order", "Payment", "Delivery"], 1))
             (Progress::new("Files used", 7, 20))
         }).title("Steps and progress"))
+        (Card::new(Bars::new().bar("Santiago", 42).bar("Antofagasta", 17).link("Iquique", 8, "/customers").to_html())
+            .title("Bars"))
         (Card::new(html! {
             div.row {
                 (Menu::new("example-menu", "Actions")

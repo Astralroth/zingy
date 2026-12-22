@@ -23,6 +23,44 @@ impl Avatar {
     }
 }
 
+/// Horizontal bars to compare a few amounts. Each one says its number, so it is also
+/// read without seeing the bars.
+#[derive(Clone, Debug, Default)]
+pub struct Bars(Vec<(String, u64, Option<String>)>);
+
+impl Bars {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn bar(mut self, label: impl Into<String>, value: u64) -> Self {
+        self.0.push((label.into(), value, None));
+        self
+    }
+    pub fn link(mut self, label: impl Into<String>, value: u64, url: impl Into<String>) -> Self {
+        self.0.push((label.into(), value, Some(url.into())));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let max = self.0.iter().map(|(_, value, _)| *value).max();
+        let max = max.unwrap_or(0).max(1) as f64;
+        html! {
+            ul.bars {
+                @for (label, value, url) in &self.0 {
+                    li {
+                        @if let Some(url) = url { a href=(url) { (label) } } @else { span { (label) } }
+                        // The CSP doesn't allow a width in `style`.
+                        svg aria-hidden="true" {
+                            rect width=(format!("{:.1}%", *value as f64 * 100.0 / max)) height="100%" {}
+                        }
+                        span.value { (value) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Names and values, such as the details of an item.
 #[derive(Clone, Debug, Default)]
 pub struct DescriptionList(Vec<(String, Html)>);
@@ -216,6 +254,26 @@ mod tests {
         ] {
             assert_eq!(Avatar::new(name).initials(), initials, "{name}");
         }
+    }
+
+    #[test]
+    fn compares_with_the_largest() {
+        let html = Bars::new()
+            .bar("A", 4)
+            .bar("B", 1)
+            .bar("C", 0)
+            .html()
+            .into_string();
+        for width in ["100.0%", "25.0%", "0.0%"] {
+            assert!(html.contains(&format!("width=\"{width}\"")), "{width}");
+        }
+        assert!(
+            Bars::new()
+                .bar("A", 0)
+                .html()
+                .into_string()
+                .contains("\"0.0%\"")
+        );
     }
 
     #[test]

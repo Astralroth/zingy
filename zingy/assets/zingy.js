@@ -178,6 +178,8 @@
   document.addEventListener("click", (e) => {
     e.target.closest("[data-close-modal]")?.closest("dialog")?.close();
     e.target.closest(".menu .button")?.closest(".menu").hidePopover();
+    const openMenu = e.target.closest(".open-menu");
+    if (openMenu) openMenu.setAttribute("aria-expanded", openMenu.getAttribute("aria-expanded") !== "true");
     if (e.target.closest(".theme")) {
       const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       const { dataset } = document.documentElement;
