@@ -651,6 +651,54 @@ async fn organizes_requests(app: &App) {
     assert_eq!(found("").await, [soon, later, low]);
 }
 
+async fn corrects_and_deletes_requests(app: &App) {
+    let (_, mine) = new_user(app, "mine.c@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "other.c@example.com", Role::Viewer).await;
+    let (_, editor) = new_user(app, "editor.c@example.com", Role::Editor).await;
+    let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
+    let (forbidden, missing) = (StatusCode::FORBIDDEN, StatusCode::NOT_FOUND);
+    let create = async || {
+        let body = "title=Chair&description=Blue&priority=low";
+        let r = submit(app, "POST", "/requests", &mine, body).await;
+        header(&r, "hx-redirect")
+    };
+    let url = create().await;
+    let id: i32 = url.rsplit('/').next().unwrap().parse().unwrap();
+    let edit = async |cookie: &str, title: &str, version: i32| {
+        let body = format!("title={title}&description=Red&priority=low&version={version}");
+        let r = submit(app, "PUT", &format!("{url}/edit"), cookie, &body).await;
+        (r.status(), text(r).await)
+    };
+    assert_eq!(visit(app, &format!("{url}/edit"), &mine).await, ok);
+    assert_eq!(edit(&other, "Mine", 1).await.0, missing);
+    assert_eq!(edit(&mine, "+", 1).await.0, invalid);
+    assert_eq!(edit(&mine, "Desk", 1).await.0, ok);
+    let entries = app.db.request_entries(id).await.unwrap();
+    assert_eq!(entries[0].text, "Title: “Chair” → “Desk”. Details edited");
+    let (status, html) = edit(&editor, "Table", 1).await;
+    assert!(status == invalid && html.contains("“Desk”") && html.contains("value=\"Table\""));
+    assert_eq!(edit(&editor, "Table", 2).await.0, ok);
+
+    // Once someone handles it, whoever asked for it can only comment.
+    let body = "status=in_progress&assigned_to=&priority=low&version=3";
+    assert_eq!(submit(app, "PUT", &url, &editor, body).await.status(), ok);
+    assert_eq!(edit(&mine, "Late", 4).await.0, forbidden);
+    let delete =
+        async |url: &str, cookie: &str| submit(app, "DELETE", url, cookie, "").await.status();
+    assert_eq!(delete(&url, &mine).await, forbidden);
+    assert_eq!(delete(&url, &editor).await, forbidden);
+    assert!(!app.db.delete_request(id, true).await.unwrap());
+    assert_eq!(delete(&url, &app.cookie).await, ok);
+    assert_eq!(visit(app, &url, &app.cookie).await, missing);
+    assert!(app.db.request_entries(id).await.unwrap().is_empty());
+
+    // Before that, they can delete it, and its number is not used again.
+    let url = create().await;
+    assert_eq!(delete(&url, &other).await, missing);
+    assert_eq!(delete(&url, &mine).await, ok);
+    assert_ne!(create().await, url);
+}
+
 async fn follows_requests(app: &App) {
     let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
@@ -935,6 +983,7 @@ in_memory!(
     changes_own_password,
     identifies_who_acts,
     organizes_requests,
+    corrects_and_deletes_requests,
     follows_requests,
 );
 
@@ -1004,6 +1053,7 @@ async fn sql_server() {
         changes_own_password(app).await;
         identifies_who_acts(app).await;
         organizes_requests(app).await;
+        corrects_and_deletes_requests(app).await;
         follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

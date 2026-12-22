@@ -16,6 +16,7 @@ struct Data {
     rows: Vec<Customer>,
     /// The names of the people are filled in when reading them.
     requests: Vec<WorkRequest>,
+    last_request: i32,
     categories: Vec<Category>,
     /// Request and author of each entry.
     entries: Vec<(i32, i32, Entry)>,

@@ -185,15 +185,20 @@ impl Database {
     ) -> Result<i32, WebError> {
         forward!(self.create_request(user_id, request))
     }
-    /// Saves everything but what was asked for, and adds `change` to the
+    /// Saves what can change, and adds `change` to the
     /// history. Returns `false`, without saving, if it no longer has the same version.
-    pub async fn handle_request(
+    pub async fn save_request(
         &self,
         request: &WorkRequest,
         user_id: i32,
         change: &str,
     ) -> Result<bool, WebError> {
-        forward!(self.handle_request(request, user_id, change))
+        forward!(self.save_request(request, user_id, change))
+    }
+    /// Also deletes its history. With `only_open`, returns `false`, without deleting
+    /// it, if someone is already handling it.
+    pub async fn delete_request(&self, id: i32, only_open: bool) -> Result<bool, WebError> {
+        forward!(self.delete_request(id, only_open))
     }
     pub async fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
         forward!(self.comment_request(id, user_id, text))

@@ -26,7 +26,8 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/requests", get(list).post(create))
         .route("/requests/new", get(new))
-        .route("/requests/{id}", get(details))
+        .route("/requests/{id}", get(details).delete(delete))
+        .route("/requests/{id}/edit", get(edit).put(update))
         .route("/requests/{id}/comments", post(comment))
         .merge(only(Role::Editor, handling))
 }
@@ -208,6 +209,9 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
 
 #[derive(Default, Deserialize)]
 struct Input {
+    /// The one being edited, to notice if someone else changes it meanwhile.
+    #[serde(default)]
+    version: i32,
     #[serde(default)]
     title: String,
     #[serde(default)]
@@ -222,6 +226,8 @@ struct Input {
 
 #[derive(Default, PartialEq)]
 struct Errors {
+    /// About the whole form.
+    warning: Option<String>,
     title: Option<&'static str>,
     description: Option<&'static str>,
     priority: Option<&'static str>,
@@ -306,23 +312,83 @@ fn priority_select(value: &str) -> Select {
         .fold(select, |select, p| select.option(p.name(), p.label()))
 }
 
-fn form_view(input: &Input, categories: &[Named], errors: &Errors) -> Html {
-    let category = input.category.parse().ok();
-    let category = categories
-        .iter()
-        .find(|(id, _)| Some(*id) == category)
-        .cloned();
+fn form_view(
+    existing: Option<&WorkRequest>,
+    input: &Input,
+    offered: &[Named],
+    errors: &Errors,
+) -> Html {
+    let (title, hx, save) = match existing {
+        Some(r) => (
+            "Edit request",
+            Hx::put(format!("/requests/{}/edit", r.id)),
+            "Save",
+        ),
+        None => ("New request", Hx::post("/requests"), "Send"),
+    };
+    let current = existing.and_then(WorkRequest::categorized);
+    let category = chosen(&input.category, current, offered.to_vec()).flatten();
     let fields = html! {
+        @if let Some(warning) = &errors.warning { (Alert::new(warning, Tone::Warning)) }
+        input type="hidden" name="version" value=(input.version);
         (Field::new("title", "What do you need?").value(&input.title).required().max_length(120).error(errors.title))
         (TextArea::new("description", "Details").value(&input.description).error(errors.description))
         (priority_select(&input.priority).error(errors.priority))
-        @if !categories.is_empty() || errors.category.is_some() {
-            (select("category", "Category", "None", category, categories).error(errors.category))
+        @if !offered.is_empty() || category.is_some() || errors.category.is_some() {
+            (select("category", "Category", "None", category, offered).error(errors.category))
         }
         (Field::new("due", "Needed by (optional)").kind("date").value(&input.due).error(errors.due))
     };
-    let form = HxForm::new(Hx::post("/requests").target("#modal"), fields).save_text("Send");
-    Modal::new("New request", form.to_html()).to_html()
+    let form = HxForm::new(hx.target("#modal"), fields).save_text(save);
+    Modal::new(title, form.to_html()).to_html()
+}
+
+impl Input {
+    /// What was asked for and its category, or what is wrong with it.
+    fn check(
+        &self,
+        existing: Option<&WorkRequest>,
+        offered: &[Named],
+    ) -> Result<(NewRequest, Option<Named>), Errors> {
+        let (title, description) = (self.title.trim(), lines(&self.description));
+        let priority = Priority::from_name(&self.priority);
+        let current = existing.and_then(WorkRequest::categorized);
+        let category = chosen(&self.category, current, offered.to_vec());
+        let before = existing.and_then(|r| r.due);
+        let due = parse_due(&self.due).and_then(|due| match due {
+            Some(date) if date < today() && due != before => Err("Choose today or a later day."),
+            due => Ok(due),
+        });
+        let errors = Errors {
+            warning: None,
+            title: length_error(title, 120, "Write something, up to 120 characters."),
+            description: length_error(
+                &description,
+                2000,
+                "Write something, up to 2000 characters.",
+            ),
+            priority: priority.is_none().then_some("Choose a priority."),
+            category: category.is_none().then_some("Choose another category."),
+            due: due.err(),
+        };
+        match (priority, category, due) {
+            (Some(priority), Some(category), Ok(due)) if errors == Errors::default() => {
+                let category_id = category.as_ref().map(|(id, _)| *id);
+                let title = title.into();
+                Ok((
+                    NewRequest {
+                        title,
+                        description,
+                        priority,
+                        category_id,
+                        due,
+                    },
+                    category,
+                ))
+            }
+            _ => Err(errors),
+        }
+    }
 }
 
 async fn new(State(state): State<AppState>) -> Result<Html, WebError> {
@@ -331,6 +397,7 @@ async fn new(State(state): State<AppState>) -> Result<Html, WebError> {
         ..Input::default()
     };
     Ok(form_view(
+        None,
         &input,
         &categories(&state).await?,
         &Errors::default(),
@@ -343,39 +410,126 @@ async fn create(
     Form(input): Form<Input>,
 ) -> Result<Response, WebError> {
     let offered = categories(&state).await?;
-    let (title, description) = (input.title.trim(), lines(&input.description));
-    let priority = Priority::from_name(&input.priority);
-    let category = chosen(&input.category, None, offered.clone());
-    let due = parse_due(&input.due).and_then(|due| match due {
-        Some(date) if date < today() => Err("Choose today or a later day."),
-        due => Ok(due),
-    });
-    let errors = Errors {
-        title: length_error(title, 120, "Write something, up to 120 characters."),
-        description: length_error(
-            &description,
-            2000,
-            "Write something, up to 2000 characters.",
-        ),
-        priority: priority.is_none().then_some("Choose a priority."),
-        category: category.is_none().then_some("Choose another category."),
-        due: due.err(),
-    };
-    let (Some(priority), Some(category), Ok(due), true) =
-        (priority, category, due, errors == Errors::default())
-    else {
-        let form = form_view(&input, &offered, &errors);
-        return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
-    };
-    let request = NewRequest {
-        title: title.into(),
-        description,
-        priority,
-        category_id: category.map(|(id, _)| id),
-        due,
+    let request = match input.check(None, &offered) {
+        Ok((request, _)) => request,
+        Err(errors) => {
+            let form = form_view(None, &input, &offered, &errors);
+            return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
+        }
     };
     let id = state.db.create_request(user.id, &request).await?;
-    Ok([("hx-redirect", format!("/requests/{id}"))].into_response())
+    Ok(go_to(&format!("/requests/{id}")))
+}
+
+/// Makes the browser open a page.
+fn go_to(url: &str) -> Response {
+    [("hx-redirect", url)].into_response()
+}
+
+/// Whoever made it can correct it until someone starts handling it.
+fn can_edit(user: &User, r: &WorkRequest) -> bool {
+    user.role >= Role::Editor || is_untouched(user, r)
+}
+
+fn can_delete(user: &User, r: &WorkRequest) -> bool {
+    user.role >= Role::Admin || is_untouched(user, r)
+}
+
+fn is_untouched(user: &User, r: &WorkRequest) -> bool {
+    r.created_by == user.id && r.status == Status::Open
+}
+
+async fn edit(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(id): Path<i32>,
+) -> Result<Html, WebError> {
+    let r = find(&state, &user, id).await?;
+    if !can_edit(&user, &r) {
+        return Err(WebError::Forbidden);
+    }
+    let input = Input {
+        version: r.version,
+        title: r.title.clone(),
+        description: r.description.clone(),
+        priority: r.priority.name().into(),
+        category: r.category_id.map(|id| id.to_string()).unwrap_or_default(),
+        due: r.due.map(|due| due.to_string()).unwrap_or_default(),
+    };
+    Ok(form_view(
+        Some(&r),
+        &input,
+        &categories(&state).await?,
+        &Errors::default(),
+    ))
+}
+
+async fn update(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(id): Path<i32>,
+    Form(mut input): Form<Input>,
+) -> Result<Response, WebError> {
+    let before = find(&state, &user, id).await?;
+    if !can_edit(&user, &before) {
+        return Err(WebError::Forbidden);
+    }
+    let offered = categories(&state).await?;
+    let failed = |before: &WorkRequest, input: &Input, errors| {
+        let form = form_view(Some(before), input, &offered, &errors);
+        Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response())
+    };
+    let (new, category) = match input.check(Some(&before), &offered) {
+        Ok(checked) => checked,
+        Err(errors) => return failed(&before, &input, errors),
+    };
+    let after = WorkRequest {
+        version: input.version,
+        title: new.title,
+        description: new.description,
+        priority: new.priority,
+        category_id: new.category_id,
+        category: category.map(|(_, name)| name),
+        due: new.due,
+        ..before.clone()
+    };
+    let changes = changes(&before, &after);
+    if !changes.is_empty() && !state.db.save_request(&after, user.id, &changes).await? {
+        let current = find(&state, &user, id).await?;
+        input.version = current.version;
+        let warning = format!(
+            "Someone else changed this request. It is now called “{}” and says: {}\nSave again to replace it with yours.",
+            current.title, current.description
+        );
+        return failed(
+            &current,
+            &input,
+            Errors {
+                warning: Some(warning),
+                ..Errors::default()
+            },
+        );
+    }
+    Ok(go_to(&format!("/requests/{id}")))
+}
+
+async fn delete(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path(id): Path<i32>,
+) -> Result<Response, WebError> {
+    let request = find(&state, &user, id).await?;
+    if !can_delete(&user, &request) {
+        return Err(WebError::Forbidden);
+    }
+    // Someone may start handling it at this very moment.
+    if !state.db.delete_request(id, user.role < Role::Admin).await? {
+        let request = find(&state, &user, id).await?;
+        let warning = Some("It wasn't deleted: someone is already handling it.");
+        let view = details_view(&state, &user, request, warning).await?;
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, view).into_response());
+    }
+    Ok(go_to("/requests"))
 }
 
 /// Browsers send line breaks as two characters.
@@ -444,6 +598,18 @@ async fn details_view(
                     @if r.due.is_some() { span.muted { "Needed by " (due_view(&r)) } }
                 }
                 p.text { (r.description) }
+                @if can_edit(user, &r) || can_delete(user, &r) {
+                    div.actions {
+                        @if can_delete(user, &r) {
+                            (Button::new("Delete").tone(Tone::Danger).hx(
+                                Hx::delete(&url).target("#request").swap("outerHTML")
+                                    .confirm("Delete this request and its history? It can't be undone.")))
+                        }
+                        @if can_edit(user, &r) {
+                            (Button::new("Edit").hx(Hx::get(format!("{url}/edit")).target("#modal")))
+                        }
+                    }
+                }
             }))
             @if let Some(form) = handling { (Card::new(form).title("Handle")) }
             @if !entries.is_empty() { (Card::new(history_view(&entries)).title("History")) }
@@ -540,6 +706,12 @@ impl Handling {
 /// What changed, for the history. Empty if nothing did.
 fn changes(before: &WorkRequest, after: &WorkRequest) -> String {
     let mut changes = Vec::new();
+    if after.title != before.title {
+        changes.push(format!("Title: “{}” → “{}”", before.title, after.title));
+    }
+    if after.description != before.description {
+        changes.push("Details edited".into());
+    }
     if after.status != before.status {
         changes.push(format!(
             "Status: {} → {}",
@@ -596,7 +768,7 @@ async fn handle(
             .await?
             .into_response());
     }
-    if !state.db.handle_request(&after, user.id, &changes).await? {
+    if !state.db.save_request(&after, user.id, &changes).await? {
         return failed(find(&state, &user, id).await?, CHANGED_MEANWHILE).await;
     }
     let request = find(&state, &user, id).await?;

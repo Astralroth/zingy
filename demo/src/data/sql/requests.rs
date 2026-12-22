@@ -107,7 +107,7 @@ impl Store {
         )
     }
 
-    pub async fn handle_request(
+    pub async fn save_request(
         &self,
         r: &WorkRequest,
         user_id: i32,
@@ -117,7 +117,7 @@ impl Store {
                    BEGIN TRANSACTION;
                    UPDATE requests SET status = @P3, assigned_to = NULLIF(@P4, 0), priority = @P7,
                           category_id = NULLIF(@P8, 0), due = CONVERT(DATE, NULLIF(@P9, ''), 23),
-                          version += 1
+                          title = @P10, description = @P11, version += 1
                    WHERE id = @P1 AND version = @P2;
                    IF @@ROWCOUNT = 1
                        INSERT INTO request_entries (request_id, user_id, comment, text)
@@ -125,7 +125,7 @@ impl Store {
                    COMMIT;";
         let (assigned_to, category) = (r.assigned_to.unwrap_or(0), r.category_id.unwrap_or(0));
         let (status, priority, due) = (r.status.name(), r.priority as i32, day(r.due));
-        let params: [&dyn ToSql; 9] = [
+        let params: [&dyn ToSql; 11] = [
             &r.id,
             &r.version,
             &status,
@@ -135,9 +135,24 @@ impl Store {
             &priority,
             &category,
             &due,
+            &r.title,
+            &r.description,
         ];
         let changed = self.execute(sql, &params).await?;
         Ok(changed > 0)
+    }
+
+    pub async fn delete_request(&self, id: i32, only_open: bool) -> Result<bool, WebError> {
+        // The lock keeps anyone from handling it or commenting on it meanwhile.
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   DECLARE @id INT;
+                   SELECT @id = id FROM requests WITH (XLOCK, HOLDLOCK)
+                   WHERE id = @P1 AND (@P2 = 0 OR status = 'open');
+                   DELETE FROM request_entries WHERE request_id = @id;
+                   DELETE FROM requests WHERE id = @id;
+                   COMMIT;";
+        Ok(self.execute(sql, &[&id, &only_open]).await? > 0)
     }
 
     pub async fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {

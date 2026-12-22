@@ -59,8 +59,8 @@ impl Store {
 
     pub fn create_request(&self, user_id: i32, new: &NewRequest) -> Result<i32, WebError> {
         let mut data = self.data()?;
-        // Requests are never deleted, so the number can't repeat.
-        let id = data.requests.len() as i32 + 1;
+        data.last_request += 1;
+        let id = data.last_request;
         data.requests.push(WorkRequest {
             id,
             title: new.title.clone(),
@@ -80,7 +80,7 @@ impl Store {
         Ok(id)
     }
 
-    pub fn handle_request(
+    pub fn save_request(
         &self,
         request: &WorkRequest,
         user_id: i32,
@@ -94,8 +94,22 @@ impl Store {
         (row.status, row.assigned_to) = (request.status, request.assigned_to);
         (row.priority, row.category_id) = (request.priority, request.category_id);
         row.due = request.due;
+        row.title.clone_from(&request.title);
+        row.description.clone_from(&request.description);
         row.version += 1;
         data.add_entry(request.id, user_id, false, change);
+        Ok(true)
+    }
+
+    pub fn delete_request(&self, id: i32, only_open: bool) -> Result<bool, WebError> {
+        let mut data = self.data()?;
+        let position = data.requests.iter().position(|r| r.id == id);
+        let position = position.ok_or(WebError::NotFound)?;
+        if only_open && data.requests[position].status != Status::Open {
+            return Ok(false);
+        }
+        data.requests.remove(position);
+        data.entries.retain(|(request, _, _)| *request != id);
         Ok(true)
     }
 
