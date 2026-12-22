@@ -28,6 +28,7 @@ impl Tone {
 #[derive(Clone, Debug)]
 pub struct Button {
     text: String,
+    id: Option<String>,
     tone: Tone,
     hx: Hx,
     submit: bool,
@@ -40,6 +41,7 @@ impl Button {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
+            id: None,
             tone: Tone::Neutral,
             hx: Hx::default(),
             submit: false,
@@ -70,6 +72,12 @@ impl Button {
         self.disabled = disabled;
         self
     }
+    /// Without repeating it in the page. If it is in something that reloads, that way it
+    /// keeps the focus.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
     /// Text for screen readers when the visible one is ambiguous ("Edit").
     pub fn label(mut self, text: impl Into<String>) -> Self {
         self.label = Some(text.into());
@@ -85,7 +93,7 @@ impl Button {
     pub(super) fn html(&self) -> Html {
         let hx = &self.hx;
         html! {
-            button class={ "button " (self.tone.class()) }
+            button id=[&self.id] class={ "button " (self.tone.class()) }
                 type=(if self.submit { "submit" } else { "button" })
                 disabled[self.disabled]
                 data-close-modal[self.close]

@@ -56,7 +56,7 @@ fn list_view(categories: &[Category]) -> Html {
             Badge::new(status, tone).to_html(),
             html! {
                 div.row {
-                    (Button::new("Edit").label(format!("Edit {}", c.name))
+                    (Button::new("Edit").id(format!("edit-{}", c.id)).label(format!("Edit {}", c.name))
                         .hx(Hx::get(format!("/categories/{}", c.id)).target("#modal")))
                 }
             },

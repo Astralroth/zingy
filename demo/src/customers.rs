@@ -166,9 +166,9 @@ fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: b
             html! { (Badge::new(status, tone)) },
             html! {
                 @if can_edit { div.row {
-                    (Button::new("Edit").label(format!("Edit {}", c.name))
+                    (Button::new("Edit").id(format!("edit-{}", c.id)).label(format!("Edit {}", c.name))
                         .hx(Hx::get(&url).target("#modal")))
-                    (Button::new("Delete").label(format!("Delete {}", c.name)).tone(Tone::Danger)
+                    (Button::new("Delete").id(format!("delete-{}", c.id)).label(format!("Delete {}", c.name)).tone(Tone::Danger)
                         .hx(Hx::delete(&url).swap("none").confirm(format!("Delete {}?", c.name))))
                 } }
             },

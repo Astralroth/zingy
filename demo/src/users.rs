@@ -92,10 +92,10 @@ fn list_view(users: &[User], sort: &str) -> Html {
             html! { (Badge::new(status, tone)) },
             html! {
                 div.row {
-                    (Button::new("Edit").label(format!("Edit {}", u.name))
+                    (Button::new("Edit").id(format!("edit-{}", u.id)).label(format!("Edit {}", u.name))
                         .hx(Hx::get(&url).target("#modal")))
                     @if u.active {
-                        (Button::new("Password link").label(format!("Password link for {}", u.name))
+                        (Button::new("Password link").id(format!("link-{}", u.id)).label(format!("Password link for {}", u.name))
                             .hx(Hx::post(format!("{url}/link")).target("#modal")
                                 .confirm(format!("Create a link for {} to choose a new password?", u.name))))
                     }
