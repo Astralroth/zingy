@@ -250,10 +250,6 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
             html! { (r.assignee.as_deref().unwrap_or("—")) },
         ]);
     }
-    let tabs = Tabs::new("views").label("Filter").target("#list");
-    let tabs = views.into_iter().fold(tabs, |tabs, (text, view)| {
-        tabs.link(text, view_url(view), filter.view == view)
-    });
     html! {
         div id="list" hx-get=(filter.url()) hx-trigger={ (LIST_CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
@@ -261,7 +257,13 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
             // The search sends them too. They are here because they change with the list.
             input type="hidden" name="view" value=(filter.view);
             input type="hidden" name="sort" value=(filter.sort);
-            (tabs)
+            nav.views aria-label="Filter" {
+                @for (text, view) in views {
+                    @let url = view_url(view);
+                    a id={ "view-" (view) } href=(url) hx-get=(url) hx-target="#list" hx-swap="outerHTML"
+                        hx-push-url="true" aria-current=[(filter.view == view).then_some("true")] { (text) }
+                }
+            }
             (table)
             (Pagination::new(page.current, page.total, "#list", page_url))
             @if !page.rows.is_empty() {

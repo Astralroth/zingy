@@ -133,7 +133,7 @@ the tests.
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
-| Structure | `Card`, `Tabs` (loaded already or when chosen), `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
+| Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an

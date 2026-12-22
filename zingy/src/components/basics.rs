@@ -240,33 +240,11 @@ impl Modal {
     }
 }
 
-/// Tabs whose content is already loaded, with [`panel`](Self::panel), or that ask for it when
-/// chosen, with [`link`](Self::link). The `id` must be unique on the page.
-///
-/// With links, each one has its own address, and only `target` changes. Put the tabs inside
-/// it, so that the answer brings them with the new one marked:
-///
-/// ```
-/// use zingy::prelude::*;
-///
-/// fn list(state: &str) -> Html {
-///     html! {
-///         div id="list" {
-///             (Tabs::new("states").label("State").target("#list")
-///                 .link("All", "/orders", state.is_empty())
-///                 .link("Sent", "/orders?state=sent", state == "sent"))
-///             p { "The orders" }
-///         }
-///     }
-/// }
-/// ```
+/// Tabs whose content is already loaded. The `id` must be unique on the page.
 #[derive(Clone, Debug)]
 pub struct Tabs {
     id: String,
     panels: Vec<(String, Html)>,
-    links: Vec<(String, String, bool)>,
-    target: Option<String>,
-    label: Option<String>,
 }
 
 impl Tabs {
@@ -274,56 +252,17 @@ impl Tabs {
         Self {
             id: id.into(),
             panels: Vec::new(),
-            links: Vec::new(),
-            target: None,
-            label: None,
         }
-    }
-    /// Adds a tab that asks for its content. If there are any, the panels aren't shown.
-    pub fn link(mut self, title: impl Into<String>, url: impl Into<String>, current: bool) -> Self {
-        self.links.push((title.into(), url.into(), current));
-        self
-    }
-    /// CSS selector of what the links replace. Without it, they load the whole page.
-    pub fn target(mut self, selector: impl Into<String>) -> Self {
-        self.target = Some(selector.into());
-        self
-    }
-    /// What the tabs are for, for screen readers.
-    pub fn label(mut self, text: impl Into<String>) -> Self {
-        self.label = Some(text.into());
-        self
     }
     pub fn panel(mut self, title: impl Into<String>, content: Html) -> Self {
         self.panels.push((title.into(), content));
         self
     }
 
-    /// They change the address, so for screen readers they are links and not tabs.
-    fn links_html(&self) -> Html {
-        let swap = self.target.as_ref().map(|_| "outerHTML");
-        let push = self.target.as_ref().map(|_| "true");
-        html! {
-            nav.views aria-label=[&self.label] {
-                @for (i, (title, url, current)) in self.links.iter().enumerate() {
-                    // With an id, htmx gives it back the focus.
-                    a id={ (self.id) "-tab-" (i) } href=(url)
-                        hx-get=[self.target.as_ref().map(|_| url)] hx-target=[&self.target]
-                        hx-swap=[swap] hx-push-url=[push]
-                        aria-current=[current.then_some("true")]
-                    { (title) }
-                }
-            }
-        }
-    }
-
     pub(super) fn html(&self) -> Html {
-        if !self.links.is_empty() {
-            return self.links_html();
-        }
         html! {
             div.tabs {
-                div role="tablist" aria-label=[&self.label] {
+                div role="tablist" {
                     @for (i, (title, _)) in self.panels.iter().enumerate() {
                         button type="button" role="tab"
                             id={ (self.id) "-tab-" (i) } aria-controls={ (self.id) "-panel-" (i) }
@@ -381,27 +320,5 @@ impl LocalTime {
     pub(super) fn html(&self) -> Html {
         // Without JavaScript, it stays like this.
         html! { time datetime=(self.0) { (self.0.replace('T', " ").replace('Z', " UTC")) } }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn tabs_can_be_links() {
-        let tabs = Tabs::new("t")
-            .link("All", "/a", false)
-            .link("Some", "/a?b=1&c=2", true);
-        let whole = tabs.html().into_string();
-        assert!(!whole.contains("hx-") && !whole.contains("role=\"tab\""));
-        let html = tabs.target("#list").label("Filter").html().into_string();
-        assert!(html.contains("<nav class=\"views\" aria-label=\"Filter\">"));
-        assert!(html.contains("id=\"t-tab-0\" href=\"/a\" hx-get=\"/a\" hx-target=\"#list\""));
-        assert!(html.contains("hx-push-url=\"true\" aria-current=\"true\">Some</a>"));
-        assert_eq!(html.matches("aria-current").count(), 1);
-
-        let html = Tabs::new("t").panel("One", html! { "1" }).html();
-        assert!(html.into_string().contains("role=\"tabpanel\""));
     }
 }
