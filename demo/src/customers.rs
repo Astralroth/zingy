@@ -1,5 +1,7 @@
 //! Listing, creating, editing and deleting customers.
 
+mod import;
+
 use crate::{
     AppState,
     account::only,
@@ -23,6 +25,7 @@ pub fn routes() -> Router<AppState> {
         .route("/customers", post(create))
         .route("/customers/new", get(new))
         .route("/customers/delete", post(delete_several))
+        .route("/customers/import", get(import::new).post(import::create))
         .route("/customers/{id}", get(edit).put(update).delete(delete));
     Router::new()
         .route("/customers", get(list))
@@ -128,7 +131,10 @@ async fn list(
         div."row toolbar" {
             (SearchBox::new("/customers", "#list").value(&filter.q).label("Search by name or email")
                 .include("#list [name=sort]"))
-            @if can_edit { (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal"))) }
+            @if can_edit {
+                (Button::new("Import").hx(Hx::get("/customers/import").target("#modal")))
+                (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal")))
+            }
         }
         (list)
     }))

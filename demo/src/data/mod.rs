@@ -225,6 +225,11 @@ impl Database {
     ) -> Result<(), WebError> {
         forward!(self.create(name, email, active))
     }
+    /// Adds these, with their name and email, except the ones whose email is already there.
+    /// Returns how many. There can be up to 1000.
+    pub async fn import_customers(&self, all: &[(String, String)]) -> Result<usize, WebError> {
+        forward!(self.import(all))
+    }
     /// Returns `false`, without saving, if it no longer has the same version:
     /// someone else changed it or deleted it.
     pub async fn update_customer(&self, customer: Customer) -> Result<bool, WebError> {

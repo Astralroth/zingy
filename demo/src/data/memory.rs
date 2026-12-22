@@ -204,6 +204,27 @@ impl Store {
         }
     }
 
+    pub fn import(&self, all: &[(String, String)]) -> Result<usize, WebError> {
+        let mut data = self.data()?;
+        let mut added = 0;
+        for (name, email) in all {
+            if data.rows.iter().any(|c| same(&c.email, email)) {
+                continue;
+            }
+            data.last_id += 1;
+            let id = data.last_id;
+            data.rows.push(Customer {
+                id,
+                name: name.clone(),
+                email: email.clone(),
+                active: true,
+                version: 1,
+            });
+            added += 1;
+        }
+        Ok(added)
+    }
+
     pub fn delete_several(&self, ids: &[i32]) -> Result<Vec<String>, WebError> {
         let mut data = self.data()?;
         let deleted = data.rows.extract_if(.., |c| ids.contains(&c.id));

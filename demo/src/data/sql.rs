@@ -362,6 +362,25 @@ impl Store {
             .await
     }
 
+    pub async fn import(&self, all: &[(String, String)]) -> Result<usize, WebError> {
+        let places: Vec<_> = (0..all.len())
+            .map(|n| format!("(@P{}, @P{})", n * 2 + 1, n * 2 + 2))
+            .collect();
+        // The lock keeps two people from importing the same ones at once.
+        let sql = format!(
+            "INSERT INTO customers (name, email, active)
+             SELECT v.name, v.email, 1 FROM (VALUES {}) v (name, email)
+             WHERE NOT EXISTS (SELECT 1 FROM customers c WITH (TABLOCKX, HOLDLOCK)
+                               WHERE LOWER(c.email) = LOWER(v.email))",
+            places.join(", ")
+        );
+        let params: Vec<&dyn ToSql> = all
+            .iter()
+            .flat_map(|(name, email)| [name as &dyn ToSql, email as &dyn ToSql])
+            .collect();
+        Ok(self.execute(&sql, &params).await? as usize)
+    }
+
     pub async fn delete_several(&self, ids: &[i32]) -> Result<Vec<String>, WebError> {
         let places: Vec<_> = (1..=ids.len()).map(|n| format!("@P{n}")).collect();
         let sql = format!(

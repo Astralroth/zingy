@@ -268,6 +268,42 @@ async fn deletes_several_customers(app: &App) {
     }
 }
 
+async fn imports_customers(app: &App) {
+    let (_, viewer) = new_user(app, "imports.v@example.com", Role::Viewer).await;
+    let import = async |cookie: &str, text: &str| {
+        let body = serde_urlencoded::to_string([("text", text)]).unwrap();
+        submit(app, "POST", "/customers/import", cookie, &body).await
+    };
+    let found = async || {
+        let (_, html) = view(app, "/customers?q=Imported").await;
+        html.matches("name=\"id\"").count()
+    };
+    let wrong = "Imported A\timp.a@example.com\nImported B\tnothing";
+    let r = import(&app.cookie, wrong).await;
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let html = text(r).await;
+    assert!(html.contains("Line 2: Enter a valid email") && html.contains("imp.a@example.com"));
+    assert_eq!(found().await, 0);
+
+    let right = "Imported Ñ's\timp.a@example.com\nImported B\timp.b@example.com";
+    assert_eq!(import(&viewer, right).await.status(), StatusCode::FORBIDDEN);
+    let r = import(&app.cookie, right).await;
+    assert!(header(&r, "hx-trigger").contains("Customers added: 2."));
+    let more = "Imported B\tIMP.B@example.com\nImported C\timp.c@example.com";
+    let r = import(&app.cookie, more).await;
+    assert!(header(&r, "hx-trigger").contains("added: 1. Already in the list: 1."));
+    assert_eq!(found().await, 3);
+    let (_, html) = view(app, "/customers?q=Imported+%C3%91").await;
+    assert!(html.contains("Imported Ñ's") || html.contains("Imported Ñ&#39;s"));
+
+    // As many as it accepts.
+    let many = (0..500).map(|n| format!("Many {n}\tmany{n}@example.com\n"));
+    let r = import(&app.cookie, &many.collect::<String>()).await;
+    assert!(header(&r, "hx-trigger").contains("Customers added: 500."));
+    let (_, html) = view(app, "/customers?q=many499").await;
+    assert!(html.contains("Many 499"));
+}
+
 async fn notices_simultaneous_edits(app: &App) {
     let edit = async |name: &str, version: i32| {
         let body = format!("name={name}&email=n%40example.com&version={version}");
@@ -1554,6 +1590,7 @@ in_memory!(
     searches_and_paginates,
     creates_edits_and_deletes,
     deletes_several_customers,
+    imports_customers,
     notices_simultaneous_edits,
     returns_form_errors,
     rejects_cross_site_requests,
@@ -1886,6 +1923,7 @@ async fn sql_server() {
         searches_and_paginates(app).await;
         creates_edits_and_deletes(app).await;
         deletes_several_customers(app).await;
+        imports_customers(app).await;
         notices_simultaneous_edits(app).await;
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;
