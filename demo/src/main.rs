@@ -258,7 +258,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(html! {
             (Field::new("example", "Field with an error").value("abc").error(Some("Enter a number.")))
             (Select::new("region", "Region").option("rm", "Metropolitana").option("an", "Antofagasta").value("an"))
-            (TextArea::new("notes", "Notes").value("Text on\nseveral lines"))
+            (TextArea::new("notes", "Notes").value("Text on\nseveral lines").max_length(200))
             (Field::new("city", "City").hint("Type one or choose a suggestion.").suggestions(["Antofagasta", "Iquique", "Santiago"]))
             (Field::new("secret", "Password").kind("password").autocomplete("off"))
             (FileField::new("document", "Document").drop_area("Choose it or drop it here."))
@@ -296,6 +296,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
                     .link("See customers", "/customers")
                     .button(Button::new("Does nothing"))
                     .button(Button::new("Delete").tone(Tone::Danger)))
+                (Help::new("example-help", "About this menu", html! { p { "It explains something without taking up room." } }))
             }
             (Breadcrumbs::new("This page").link("Start", "/").link("Customers", "/customers"))
         }).title("Menu and breadcrumbs"))
@@ -318,7 +319,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .to_html()).title("Description list"))
         (Card::new(Timeline::new()
             .entry("Ana Rojas", LocalTime::new("2026-12-22T15:04:05Z").to_html(), html! { "Asked for a laptop." })
-            .entry("Luis Soto", LocalTime::new("2026-12-22T16:30:00Z").to_html(), html! { "Delivered it." })
+            .entry("Luis Soto", LocalTime::new(chrono::Utc::now().format("%FT%TZ").to_string()).relative().to_html(), html! { "Delivered it." })
             .to_html()).title("Timeline"))
         (Card::new(EmptyState::new("There are no orders yet").text("They will appear here.")
             .action(Button::new("New order").tone(Tone::Primary).to_html()).to_html()).title("Empty state"))

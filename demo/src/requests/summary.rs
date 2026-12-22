@@ -106,7 +106,15 @@ pub async fn summary(
             hx-target="this" hx-swap="outerHTML"
         {
             (stats)
-            (Card::new(weeks.to_html()).title("Requested each week"))
+            (Card::new(html! {
+                (weeks)
+                div.row {
+                    span.muted { "The last 8 weeks" }
+                    (Help::new("about-weeks", "About the weeks", html! {
+                        p { "Every request made, also the ones already finished. Weeks start on Monday, so this one isn't over yet." }
+                    }))
+                }
+            }).title("Requested each week"))
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
             (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))

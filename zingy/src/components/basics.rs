@@ -309,16 +309,30 @@ impl ThemeButton {
 /// Date, with or without time, shown in the format of whoever is looking. The time
 /// is shown in their time zone.
 #[derive(Clone, Debug)]
-pub struct LocalTime(String);
+pub struct LocalTime {
+    utc: String,
+    relative: bool,
+}
 
 impl LocalTime {
     /// Receives it in UTC, such as `2026-12-22T15:04:05Z`, or a day, such as `2026-12-22`.
     pub fn new(utc: impl Into<String>) -> Self {
-        Self(utc.into())
+        Self {
+            utc: utc.into(),
+            relative: false,
+        }
     }
 
     pub(super) fn html(&self) -> Html {
         // Without JavaScript, it stays like this.
-        html! { time datetime=(self.0) { (self.0.replace('T', " ").replace('Z', " UTC")) } }
+        let text = self.utc.replace('T', " ").replace('Z', " UTC");
+        html! { time datetime=(self.utc) data-relative[self.relative] { (text) } }
+    }
+
+    /// During the first week, says how long ago it was, such as "3 hours ago". The date is
+    /// seen on hover.
+    pub fn relative(mut self) -> Self {
+        self.relative = true;
+        self
     }
 }

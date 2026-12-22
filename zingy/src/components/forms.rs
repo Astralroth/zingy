@@ -148,6 +148,7 @@ pub struct TextArea {
     id: Option<String>,
     label: String,
     value: String,
+    max_length: Option<usize>,
     error: Option<String>,
 }
 
@@ -158,6 +159,7 @@ impl TextArea {
             id: None,
             label: label.into(),
             value: String::new(),
+            max_length: None,
             error: None,
         }
     }
@@ -171,6 +173,12 @@ impl TextArea {
         self.value = value.into();
         self
     }
+    /// Doesn't let anyone write more, and says how much has been used. Browsers count some
+    /// characters, such as emoji, as two. The server must check it too.
+    pub fn max_length(mut self, characters: usize) -> Self {
+        self.max_length = Some(characters);
+        self
+    }
     pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
         self.error = error.map(Into::into);
         self
@@ -178,16 +186,24 @@ impl TextArea {
 
     pub(super) fn html(&self) -> Html {
         let id = self.id.as_ref().unwrap_or(&self.name);
+        let counter = self.max_length.map(|_| format!("counter-{id}"));
+        let described = counter.iter().cloned().chain(error_id(id, &self.error));
+        let described: Vec<_> = described.collect();
+        // The same as browsers, which count each line break once.
+        let used = self.value.replace("\r\n", "\n").encode_utf16().count();
         wrap(
             id,
             &self.label,
             self.error.as_deref(),
             html! {
-                textarea id={ "field-" (id) } name=(self.name) rows="4"
+                textarea id={ "field-" (id) } name=(self.name) rows="4" maxlength=[self.max_length]
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(id, &self.error)]
+                    aria-describedby=[(!described.is_empty()).then(|| described.join(" "))]
                 // Browsers drop the first line break: this one protects the value's own.
                 { "\n" (self.value) }
+                @if let Some(max) = self.max_length {
+                    p."hint counter" id=[&counter] { (used) " / " (max) }
+                }
             },
         )
     }
@@ -580,6 +596,16 @@ impl SearchBox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn counts_like_browsers() {
+        let area = TextArea::new("a", "A").value("é\r\n😀").max_length(9);
+        let html = area.error(Some("No")).html().into_string();
+        assert!(html.contains(">4 / 9</p>") && html.contains("maxlength=\"9\""));
+        assert!(html.contains("aria-describedby=\"counter-a error-a\""));
+        let plain = TextArea::new("a", "A").html().into_string();
+        assert!(!plain.contains("counter") && !plain.contains("describedby"));
+    }
 
     #[test]
     fn describes_a_field_with_its_hint_and_error() {

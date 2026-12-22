@@ -149,6 +149,12 @@ details > div { padding: 0 1rem 1rem; }
 
 .menu-button::after { content: "▾" / ""; margin-left: .4rem; }
 .menu { position: fixed; inset: auto; min-width: 11rem; max-width: calc(100vw - 1rem); margin: 0; padding: .35rem; list-style: none; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+.explanation { max-width: min(20rem, calc(100vw - 1rem)); padding: .75rem 1rem; font-size: .95rem; }
+.explanation > :first-child { margin-top: 0; }
+.explanation > :last-child { margin-bottom: 0; }
+.help { width: 1.6rem; height: 1.6rem; padding: 0; font: inherit; font-size: .9rem; line-height: 1; cursor: pointer; color: var(--muted); background: none; border: 1px solid var(--field-border); border-radius: 50%; }
+.help:hover { color: var(--text); border-color: var(--text); }
+.counter { text-align: right; font-variant-numeric: tabular-nums; }
 .menu .button { width: 100%; text-align: left; border-color: transparent; }
 .menu .button:hover { background: color-mix(in srgb, var(--tone) 10%, var(--surface)); border-color: transparent; }
 

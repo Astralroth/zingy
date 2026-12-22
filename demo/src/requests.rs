@@ -29,6 +29,8 @@ use zingy::prelude::*;
 
 /// Event that makes the details reload.
 const CHANGED: &str = "request-changed";
+/// Characters of the details and of each comment.
+const MAX_TEXT: usize = 2000;
 /// Event that makes the list reload.
 const LIST_CHANGED: &str = "requests-changed";
 
@@ -398,7 +400,7 @@ fn form_view(
         @if let Some(warning) = &errors.warning { (Alert::new(warning, Tone::Warning)) }
         input type="hidden" name="version" value=(input.version);
         (Field::new("title", "What do you need?").value(&input.title).required().max_length(120).error(errors.title))
-        (TextArea::new("description", "Details").value(&input.description).error(errors.description))
+        (TextArea::new("description", "Details").value(&input.description).max_length(MAX_TEXT).error(errors.description))
         (priority_select(&input.priority).error(errors.priority))
         @if !offered.is_empty() || category.is_some() || errors.category.is_some() {
             (select("category", "Category", "None", category, offered).error(errors.category))
@@ -430,7 +432,7 @@ impl Input {
             title: length_error(title, 120, "Write something, up to 120 characters."),
             description: length_error(
                 &description,
-                2000,
+                MAX_TEXT,
                 "Write something, up to 2000 characters.",
             ),
             priority: priority.is_none().then_some("Choose a priority."),
@@ -715,7 +717,7 @@ async fn details_view(
 fn history_view(entries: &[Entry]) -> Html {
     let entry = |all: Timeline, e: &Entry| {
         let class = if e.comment { "text" } else { "muted" };
-        let when = LocalTime::new(&e.created_at).to_html();
+        let when = LocalTime::new(&e.created_at).relative().to_html();
         all.entry(&e.author, when, html! { div class=(class) { (e.text) } })
     };
     entries.iter().fold(Timeline::new(), entry).to_html()
@@ -884,6 +886,7 @@ struct Comment {
 
 fn comment_view(id: i32, text: &str, error: Option<&str>) -> Html {
     let field = TextArea::new("comment", "Add a comment")
+        .max_length(MAX_TEXT)
         .value(text)
         .error(error);
     own_form(
@@ -901,7 +904,7 @@ async fn comment(
 ) -> Result<Response, WebError> {
     find(&state, &user, id).await?;
     let text = lines(&input.comment);
-    if let Some(error) = length_error(&text, 2000, "Write something, up to 2000 characters.") {
+    if let Some(error) = length_error(&text, MAX_TEXT, "Write something, up to 2000 characters.") {
         let form = comment_view(id, &input.comment, Some(error));
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
     }

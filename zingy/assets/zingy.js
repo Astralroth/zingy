@@ -232,14 +232,41 @@
   document.addEventListener("htmx:responseError", showFailed);
   document.addEventListener("htmx:sendError", showFailed);
 
+  // How long ago, in the language of whoever is looking. Nothing after a week.
+  const ago = (date) => {
+    const minutes = Math.round((date - Date.now()) / 60000);
+    if (minutes > 1 || minutes < -7 * 24 * 60) return;
+    const format = new Intl.RelativeTimeFormat([], { numeric: "auto" });
+    if (minutes > -1) return format.format(0, "second");
+    if (minutes > -60) return format.format(minutes, "minute");
+    if (minutes > -24 * 60) return format.format(Math.trunc(minutes / 60), "hour");
+    // By the calendar: "yesterday" is the day before today.
+    const days = new Date(date).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0);
+    return format.format(Math.round(days / 86400000), "day");
+  };
+  const showTime = (time) => {
+    // A day is the same in every time zone.
+    const hasTime = time.dateTime.includes("T");
+    const date = new Date(hasTime ? time.dateTime : `${time.dateTime}T00:00`);
+    const text = hasTime
+      ? date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+      : date.toLocaleDateString([], { dateStyle: "medium" });
+    const relative = hasTime && "relative" in time.dataset && ago(date);
+    time.textContent = relative || text;
+    if (relative) time.title = text;
+  };
   // Also when the page loads.
-  document.addEventListener("htmx:load", (e) => {
-    for (const time of e.detail.elt.querySelectorAll("time[datetime]")) {
-      // A day is the same in every time zone.
-      time.textContent = time.dateTime.includes("T")
-        ? new Date(time.dateTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
-        : new Date(`${time.dateTime}T00:00`).toLocaleDateString([], { dateStyle: "medium" });
-    }
+  document.addEventListener("htmx:load", (e) => e.detail.elt.querySelectorAll("time[datetime]").forEach(showTime));
+  setInterval(() => document.querySelectorAll("time[data-relative]").forEach(showTime), 60000);
+  // On paper, how long ago it was means nothing.
+  addEventListener("beforeprint", () => {
+    for (const time of document.querySelectorAll("time[data-relative][title]")) time.textContent = time.title;
+  });
+  addEventListener("afterprint", () => document.querySelectorAll("time[data-relative]").forEach(showTime));
+
+  document.addEventListener("input", (e) => {
+    const counter = e.target.matches("textarea[maxlength]") && e.target.parentElement.querySelector(".counter");
+    if (counter) counter.textContent = `${e.target.value.length} / ${e.target.maxLength}`;
   });
 
   // The button has the text of what it will do next.

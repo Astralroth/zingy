@@ -31,7 +31,7 @@ fn form(name: &str, error: Option<&str>) -> Html {
         (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("fri", "Friday", false))
         (Checkbox::new("active", "Active").checked(true))
         (Checkbox::new("alerts", "Alerts").switch())
-        (TextArea::new("notes", "Notes"))
+        (TextArea::new("notes", "Notes").max_length(500))
     };
     let hx = Hx::post("/items").target("this").swap("outerHTML");
     HxForm::new(hx, fields).without_cancel().to_html()
@@ -135,6 +135,7 @@ let board = Board::new()
 |---|---|
 | Ask first | `Hx::confirm("Delete it?")`. The button to accept repeats the text of the one pressed |
 | Group several | `Menu::new("id", "Actions").button(…).link(…)` |
+| Explain something | `Help::new("id", "About sizes", html! { p { "…" } })`, a button with a question mark |
 | Open a window | Answer a `Modal` to a request with `target("#modal")`. With `.side()`, at the side |
 | Say what happened | `Actions::new().toast(Tone::Success, "Saved.")`, next to the content |
 | Make a list reload | `Actions::new().event("items-changed")`, and `hx-trigger="items-changed from:body"` in it |
@@ -181,7 +182,8 @@ fn order() -> Html {
 }
 ```
 
-`LocalTime` receives UTC, and shows it in the time zone and format of whoever is looking.
+`LocalTime` receives UTC, and shows it in the time zone and format of whoever is looking. With
+`relative`, it says how long ago it was during the first week.
 
 ## Appearance
 

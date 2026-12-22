@@ -131,10 +131,10 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
-| Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
+| Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
 example of each kind. `Lazy` requests a slow part of a page once the rest

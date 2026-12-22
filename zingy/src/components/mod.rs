@@ -21,7 +21,7 @@ pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
 pub use lists::{Pagination, Selection, Table};
-pub use navigation::{Breadcrumbs, Details, Lazy, Menu};
+pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu};
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -56,6 +56,7 @@ insertable!(
     EmptyState,
     Field,
     FileField,
+    Help,
     HxForm,
     Lazy,
     LocalTime,

@@ -49,7 +49,7 @@ pub fn list_view(request: i32, user: &User, files: &[Attachment]) -> Html {
                 @let url = format!("/requests/{request}/files/{}", f.id);
                 li.row {
                     a href=(url) { (f.name) }
-                    span.muted { (size(f.size)) " · " (f.author) " · " (LocalTime::new(&f.created_at)) }
+                    span.muted { (size(f.size)) " · " (f.author) " · " (LocalTime::new(&f.created_at).relative()) }
                     @if can_delete(user, f) {
                         (Button::new("Delete").label(format!("Delete {}", f.name)).tone(Tone::Danger)
                             .hx(Hx::delete(url).swap("none").confirm(format!("Delete {}?", f.name))))

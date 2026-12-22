@@ -43,6 +43,34 @@ impl Breadcrumbs {
     }
 }
 
+/// Button with a question mark that explains something next to it. It also works by touch
+/// and with the keyboard, unlike what only appears on hover. The `id` must be unique on
+/// the page.
+#[derive(Clone, Debug)]
+pub struct Help {
+    id: String,
+    label: String,
+    content: Html,
+}
+
+impl Help {
+    /// `label` is what screen readers say, such as "About priorities".
+    pub fn new(id: impl Into<String>, label: impl Into<String>, content: Html) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            content,
+        }
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            button.help id={ "button-" (self.id) } type="button" popovertarget=(self.id) aria-label=(self.label) { "?" }
+            div."menu explanation" id=(self.id) popover { (self.content) }
+        }
+    }
+}
+
 /// Content that opens and closes. Works without JavaScript.
 #[derive(Clone, Debug)]
 pub struct Details {
