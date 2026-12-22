@@ -1,0 +1,3 @@
+[alias]
+# Builds, starts the demo and does it again after each change.
+dev = "run -q -p dev --"

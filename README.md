@@ -3,12 +3,18 @@
 Server-rendered web components with Axum, Maud and htmx. No WebAssembly.
 
 - `zingy/`: the library.
+- `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: an application to handle requests and customers, with its data in memory or in SQL Server.
 
 ```sh
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
+cargo dev                  # the same, and starts again after each change
 cargo test --workspace
 ```
+
+With `cargo dev`, the pages that are open reload on their own. If something doesn't build,
+the previous version goes on. With the data in memory, every restart begins from scratch,
+accounts included: use a database to stay signed in.
 
 If this folder is synced (OneDrive, Dropbox) or Windows reports `LNK1104` because the
 path is too long, set `CARGO_TARGET_DIR` to a short folder outside it.

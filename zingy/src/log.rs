@@ -1,4 +1,4 @@
-use crate::ClientIp;
+use crate::{ClientIp, assets::STARTED_PATH};
 use axum::{extract::Request, middleware::Next, response::Response};
 use std::time::Instant;
 
@@ -10,6 +10,10 @@ pub struct Actor(pub String);
 /// Records each request. Only the path: what follows `?` can hold secrets,
 /// such as password links, or what people search for.
 pub async fn requests(request: Request, next: Next) -> Response {
+    // Every page asks for it all the time with `cargo dev`.
+    if request.uri().path() == STARTED_PATH {
+        return next.run(request).await;
+    }
     let method = request.method().clone();
     let path = request.uri().path().to_owned();
     let client = ClientIp::find(request.headers(), request.extensions());

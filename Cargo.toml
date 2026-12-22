@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["zingy", "demo"]
+members = ["zingy", "demo", "dev"]
+default-members = ["zingy", "demo"]
 
 [workspace.dependencies]
 axum = "0.8"
@@ -8,6 +9,10 @@ maud = { version = "0.28", features = ["axum"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
 tower = { version = "0.5", features = ["util"] }
+
+# Errors still say the line. For a debugger that shows variables, change it to `true`.
+[profile.dev]
+debug = "line-tables-only"
 
 # Dependencies without debug information: less memory and disk when building.
 [profile.dev.package."*"]

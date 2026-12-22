@@ -1,4 +1,4 @@
-use crate::assets::VERSION;
+use crate::assets::{STARTED, VERSION};
 use maud::{DOCTYPE, Html, html};
 
 // No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
@@ -65,6 +65,7 @@ impl Site {
                     link rel="stylesheet" href={ "/_zingy/zingy.css?v=" (v) };
                     script src={ "/_zingy/htmx.js?v=" (v) } defer {}
                     script src={ "/_zingy/zingy.js?v=" (v) } defer {}
+                    @if STARTED.is_some() { script src={ "/_zingy/reload.js?v=" (v) } defer {} }
                 }
                 body {
                     header.topbar {
