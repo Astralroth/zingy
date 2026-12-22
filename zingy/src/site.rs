@@ -39,6 +39,7 @@ pub struct Site {
     links: Vec<(String, String)>,
     account: Option<Html>,
     cancel: String,
+    discard: [String; 2],
     menu: String,
     errors: ErrorTexts,
 }
@@ -51,6 +52,10 @@ impl Site {
             links: Vec::new(),
             account: None,
             cancel: "Cancel".into(),
+            discard: [
+                "What you typed will be lost.".into(),
+                "Close without saving".into(),
+            ],
             menu: "Menu".into(),
             errors: ErrorTexts::default(),
         }
@@ -82,6 +87,12 @@ impl Site {
     /// Text of the button that cancels what [`Hx::confirm`](crate::Hx::confirm) asks.
     pub fn cancel_text(mut self, text: impl Into<String>) -> Self {
         self.cancel = text.into();
+        self
+    }
+
+    /// What is asked before closing a modal with changes, and the button to go on.
+    pub fn discard_texts(mut self, text: impl Into<String>, button: impl Into<String>) -> Self {
+        self.discard = [text.into(), button.into()];
         self
     }
 
@@ -127,7 +138,8 @@ impl Site {
                     }
                     main { h1 { (title) } (content) }
                     div id="modal" {}
-                    dialog id="confirm" role="alertdialog" aria-labelledby="confirm-question" {
+                    dialog id="confirm" role="alertdialog" aria-labelledby="confirm-question"
+                        data-discard=(self.discard[0]) data-discard-button=(self.discard[1]) {
                         p id="confirm-question" {}
                         form.actions method="dialog" {
                             button.button.neutral value="" { (self.cancel) }

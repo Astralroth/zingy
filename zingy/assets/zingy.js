@@ -22,10 +22,44 @@
     }
   };
 
+  // Asks in its own window, instead of in one of the browser.
+  const ask = (question, button, tone, accepted) => {
+    const dialog = document.getElementById("confirm");
+    const accept = dialog.querySelector("[value=ok]");
+    dialog.querySelector("p").textContent = question;
+    accept.textContent = button;
+    accept.className = `button ${tone}`;
+    dialog.returnValue = "";
+    dialog.onclose = () => {
+      if (dialog.returnValue === "ok") accepted();
+    };
+    dialog.showModal();
+  };
+
+  // Compared with what the server sent.
+  const isChanged = (dialog) => "changed" in dialog.dataset ||
+    [...dialog.querySelectorAll("form :is(input, textarea, select)")].some((field) =>
+      field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
+        : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
+          : field.value !== field.defaultValue);
+  const closeModal = (dialog) => {
+    if (!isChanged(dialog)) return dialog.close();
+    const { discard, discardButton } = document.getElementById("confirm").dataset;
+    ask(discard, discardButton, "danger", () => dialog.close());
+  };
+
   document.addEventListener("htmx:afterSwap", (e) => {
     if (e.detail.target.id !== "modal") return;
     const dialog = e.detail.target.querySelector("dialog");
     if (!dialog) return;
+    // It came back with errors: what it has is still to be saved.
+    if (e.detail.xhr.status === 422) dialog.dataset.changed = "";
+    // Escape. Fields for files have an event with the same name.
+    dialog.addEventListener("cancel", (event) => {
+      if (event.target !== dialog || !isChanged(dialog)) return;
+      event.preventDefault();
+      closeModal(dialog);
+    });
     dialog.addEventListener("close", () => dialog.remove());
     dialog.showModal();
     // A group of options can't have the focus itself.
@@ -37,18 +71,43 @@
     const { question, elt, issueRequest } = e.detail;
     if (!question) return;
     e.preventDefault();
-    const dialog = document.getElementById("confirm");
     const pressed = elt.matches("form") ? elt.querySelector("[type=submit]") : elt;
-    const danger = pressed?.classList.contains("danger");
-    const accept = dialog.querySelector("[value=ok]");
-    dialog.querySelector("p").textContent = question;
-    accept.textContent = pressed?.textContent || "OK";
-    accept.className = `button ${danger ? "danger" : "primary"}`;
-    dialog.returnValue = "";
-    dialog.onclose = () => {
-      if (dialog.returnValue === "ok" && elt.isConnected) issueRequest(true);
-    };
-    dialog.showModal();
+    const chosen = elt.closest(".selection")?.querySelector("strong").textContent;
+    ask(
+      chosen ? question.replace("{count}", chosen) : question,
+      pressed?.textContent || "OK",
+      pressed?.classList.contains("danger") ? "danger" : "primary",
+      () => elt.isConnected && issueRequest(true),
+    );
+  });
+
+  // Rows chosen in a table.
+  document.addEventListener("change", (e) => {
+    const list = e.target.closest(".selectable");
+    if (!list || !e.target.matches(".choice input")) return;
+    const all = list.querySelector("[data-select-all]");
+    const boxes = [...list.querySelectorAll(".choice [name]")];
+    if (e.target === all) for (const box of boxes) box.checked = all.checked;
+    const count = boxes.filter((box) => box.checked).length;
+    all.checked = count > 0 && count === boxes.length;
+    all.indeterminate = count > 0 && count < boxes.length;
+    const bar = list.querySelector(".selection");
+    bar.hidden = !count;
+    bar.querySelector("strong").textContent = count;
+  });
+
+  // How much of a file has been sent. Once all of it has, the server is still busy with it.
+  document.addEventListener("htmx:xhr:progress", (e) => {
+    const bar = e.target.querySelector?.("progress.upload");
+    const { loaded, total, lengthComputable } = e.detail;
+    if (!bar || !lengthComputable) return;
+    bar.hidden = false;
+    if (loaded < total) bar.value = loaded / total;
+    else bar.removeAttribute("value");
+  });
+  document.addEventListener("htmx:afterRequest", (e) => {
+    const bar = e.target.querySelector?.("progress.upload");
+    if (bar) bar.hidden = true;
   });
 
   const copy = async (button) => {
@@ -177,7 +236,8 @@
   });
 
   document.addEventListener("click", (e) => {
-    e.target.closest("[data-close-modal]")?.closest("dialog")?.close();
+    const closing = e.target.closest("[data-close-modal]")?.closest("dialog");
+    if (closing) closeModal(closing);
     e.target.closest(".menu .button")?.closest(".menu").hidePopover();
     const openMenu = e.target.closest(".open-menu");
     if (openMenu) openMenu.setAttribute("aria-expanded", openMenu.getAttribute("aria-expanded") !== "true");

@@ -204,3 +204,12 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .bars rect { x: -4px; rx: 4px; fill: var(--primary); }
 .bars .value { text-align: right; font-variant-numeric: tabular-nums; }
 @media (forced-colors: active) { .bars rect { fill: CanvasText; } }
+
+.choice { width: 0; padding-right: 0; }
+thead .choice { padding: .6rem 0 .6rem 1rem; }
+.choice input { display: block; width: 1.15rem; height: 1.15rem; margin: 0; }
+tr:has(.choice :checked) { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+/* In sight, even with a long list. */
+.selection { position: sticky; bottom: .75rem; margin-top: .75rem; padding: .6rem 1rem; background: var(--surface); border: 1px solid var(--primary); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+.selection span { margin-right: auto; }
+.upload { display: block; margin-bottom: 1rem; }

@@ -233,6 +233,10 @@ impl Database {
     pub async fn delete_customer(&self, id: i32) -> Result<(), WebError> {
         forward!(self.delete(id))
     }
+    /// Returns the names of the ones that were still there.
+    pub async fn delete_customers(&self, ids: &[i32]) -> Result<Vec<String>, WebError> {
+        forward!(self.delete_several(ids))
+    }
 
     pub async fn list_requests(
         &self,

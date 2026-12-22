@@ -91,6 +91,21 @@ fn list(rows: &[(String, u32)], sort: &str, page: usize, pages: usize) -> Html {
 and nothing, for the usual order. Compare what arrives with the ones you know, and never put
 it in a query: see `CustomerOrder` in the demo.
 
+To do something with several rows at once, add a box to each one:
+
+```rust
+use zingy::prelude::*;
+
+let delete = Hx::post("/items/delete").swap("none").confirm("Delete {count} items?");
+let selection = Selection::new("id").button(Button::new("Delete").tone(Tone::Danger).hx(delete));
+let table = Table::new(["Name"])
+    .selectable(selection)
+    .selectable_row(7, "Select the lamp", [html! { "Lamp" }]);
+```
+
+The request brings an `id` for each one. Read them with `Form<Vec<(String, String)>>`: see
+`delete_several` in the demo.
+
 ## Actions
 
 | To | Use |

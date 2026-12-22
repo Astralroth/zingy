@@ -226,6 +226,48 @@ async fn creates_edits_and_deletes(app: &App) {
     assert_eq!(view(app, "/customers/21").await.0, StatusCode::NOT_FOUND);
 }
 
+async fn deletes_several_customers(app: &App) {
+    let (_, viewer) = new_user(app, "several.v@example.com", Role::Viewer).await;
+    let post = async |cookie: &str, body: &str| {
+        let r = submit(app, "POST", "/customers/delete", cookie, body).await;
+        (r.status(), header(&r, "hx-trigger"))
+    };
+    for name in ["Bulk+1", "Bulk+2", "Bulk+3"] {
+        let body = format!("name={name}&email=b%40example.com&active=true");
+        let r = submit(app, "POST", "/customers", &app.cookie, &body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let ids = async || {
+        let (_, html) = view(app, "/customers?q=Bulk").await;
+        let found = html.split("name=\"id\" value=\"").skip(1);
+        found
+            .map(|t| t.split('"').next().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let all = ids().await;
+    assert_eq!(all.len(), 3);
+    let two = format!("id={}&id={}&id=x", all[0], all[1]);
+    assert_eq!(post(&viewer, &two).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(ids().await.len(), 3);
+    let (status, done) = post(&app.cookie, &two).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(done.contains("2 customers were deleted") && done.contains("customers-changed"));
+    assert_eq!(ids().await, all[2..]);
+    // One of them isn't there any more.
+    let rest = format!("id={}&id={}", all[0], all[2]);
+    assert!(
+        post(&app.cookie, &rest)
+            .await
+            .1
+            .contains("Bulk 3 was deleted")
+    );
+    assert!(post(&app.cookie, &rest).await.1.contains("already deleted"));
+    let many = "id=1&".repeat(9);
+    for wrong in ["", "id=x", many.trim_end_matches('&')] {
+        assert_eq!(post(&app.cookie, wrong).await.0, StatusCode::BAD_REQUEST);
+    }
+}
+
 async fn notices_simultaneous_edits(app: &App) {
     let edit = async |name: &str, version: i32| {
         let body = format!("name={name}&email=n%40example.com&version={version}");
@@ -1485,6 +1527,7 @@ in_memory!(
     sorts_requests_and_users,
     searches_and_paginates,
     creates_edits_and_deletes,
+    deletes_several_customers,
     notices_simultaneous_edits,
     returns_form_errors,
     rejects_cross_site_requests,
@@ -1815,6 +1858,7 @@ async fn sql_server() {
         let app = &app(customers).await;
         searches_and_paginates(app).await;
         creates_edits_and_deletes(app).await;
+        deletes_several_customers(app).await;
         notices_simultaneous_edits(app).await;
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;

@@ -386,6 +386,7 @@ pub struct HxForm {
     save: String,
     cancel: Option<String>,
     encoding: Option<&'static str>,
+    sending: String,
 }
 
 impl HxForm {
@@ -396,6 +397,7 @@ impl HxForm {
             save: "Save".into(),
             cancel: Some("Cancel".into()),
             encoding: None,
+            sending: "Sending".into(),
         }
     }
     pub fn save_text(mut self, text: impl Into<String>) -> Self {
@@ -406,9 +408,14 @@ impl HxForm {
         self.cancel = Some(text.into());
         self
     }
-    /// For forms with a [`FileField`].
+    /// For forms with a [`FileField`]. Shows how much has been sent.
     pub fn with_files(mut self) -> Self {
         self.encoding = Some("multipart/form-data");
+        self
+    }
+    /// Name of the progress bar of [`Self::with_files`] for screen readers.
+    pub fn sending_text(mut self, text: impl Into<String>) -> Self {
+        self.sending = text.into();
         self
     }
     /// For forms that are not in a modal.
@@ -424,10 +431,12 @@ impl HxForm {
             form method="post" novalidate enctype=[self.encoding] hx-encoding=[self.encoding]
                 hx-get=[&hx.get] hx-post=[&hx.post] hx-put=[&hx.put] hx-delete=[&hx.delete]
                 hx-target=[&hx.target] hx-swap=[&hx.swap]
-                hx-confirm=[&hx.confirm] hx-push-url=[hx.push_url]
+                hx-include=[&hx.include] hx-confirm=[&hx.confirm] hx-push-url=[hx.push_url]
                 hx-disabled-elt="find button[type=submit]"
             {
                 (self.fields)
+                // Shown by zingy.js while it sends.
+                @if self.encoding.is_some() { progress.upload max="1" aria-label=(self.sending) hidden {} }
                 div.actions {
                     @if let Some(cancel) = &self.cancel { (Button::new(cancel).close_modal()) }
                     (Button::new(&self.save).tone(Tone::Primary).submit())

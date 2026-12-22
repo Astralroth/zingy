@@ -76,6 +76,12 @@ impl Button {
         self
     }
 
+    /// Sends the fields inside `selector` too, unless it already says which ones.
+    pub(super) fn including(mut self, selector: &str) -> Self {
+        self.hx.include.get_or_insert_with(|| selector.into());
+        self
+    }
+
     pub(super) fn html(&self) -> Html {
         let hx = &self.hx;
         html! {
@@ -86,7 +92,7 @@ impl Button {
                 aria-label=[&self.label]
                 hx-get=[&hx.get] hx-post=[&hx.post] hx-put=[&hx.put] hx-delete=[&hx.delete]
                 hx-target=[&hx.target] hx-swap=[&hx.swap]
-                hx-confirm=[&hx.confirm] hx-push-url=[hx.push_url]
+                hx-include=[&hx.include] hx-confirm=[&hx.confirm] hx-push-url=[hx.push_url]
             { (self.text) }
         }
     }

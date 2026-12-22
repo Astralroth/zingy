@@ -21,6 +21,7 @@ pub struct Hx {
     pub(crate) delete: Option<String>,
     pub(crate) target: Option<String>,
     pub(crate) swap: Option<String>,
+    pub(crate) include: Option<String>,
     pub(crate) confirm: Option<String>,
     pub(crate) push_url: Option<&'static str>,
 }
@@ -58,6 +59,11 @@ impl Hx {
     /// How the response is inserted: `innerHTML`, `outerHTML`, `none`…
     pub fn swap(mut self, mode: impl Into<String>) -> Self {
         self.swap = Some(mode.into());
+        self
+    }
+    /// CSS selector of fields outside the element to send too.
+    pub fn include(mut self, selector: impl Into<String>) -> Self {
+        self.include = Some(selector.into());
         self
     }
     /// Asks before sending the request. The button to accept has the same text as the

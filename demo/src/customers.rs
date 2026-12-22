@@ -3,7 +3,7 @@
 use crate::{
     AppState,
     account::only,
-    data::{Customer, CustomerOrder, Page, Role, User},
+    data::{Customer, CustomerOrder, PER_PAGE, Page, Role, User},
 };
 use axum::{
     Extension, Form, Router,
@@ -22,6 +22,7 @@ pub fn routes() -> Router<AppState> {
     let editing = Router::new()
         .route("/customers", post(create))
         .route("/customers/new", get(new))
+        .route("/customers/delete", post(delete_several))
         .route("/customers/{id}", get(edit).put(update).delete(delete));
     Router::new()
         .route("/customers", get(list))
@@ -139,6 +140,13 @@ fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: b
         .sortable(["name", "email", "status", ""], sort, "#list", |sort| {
             list_url(q, sort, 1)
         });
+    if can_edit {
+        let delete = Hx::post("/customers/delete")
+            .swap("none")
+            .confirm("Delete the customers you chose ({count})?");
+        let button = Button::new("Delete").tone(Tone::Danger).hx(delete);
+        table = table.selectable(Selection::new("id").button(button));
+    }
     for c in &page.rows {
         let url = format!("/customers/{}", c.id);
         let (status, tone) = if c.active {
@@ -146,7 +154,7 @@ fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: b
         } else {
             ("Inactive", Tone::Neutral)
         };
-        table = table.row([
+        let cells = [
             html! { (c.name) },
             html! { (c.email) },
             html! { (Badge::new(status, tone)) },
@@ -158,7 +166,12 @@ fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: b
                         .hx(Hx::delete(&url).swap("none").confirm(format!("Delete {}?", c.name))))
                 } }
             },
-        ]);
+        ];
+        table = if can_edit {
+            table.selectable_row(c.id, format!("Select {}", c.name), cells)
+        } else {
+            table.row(cells)
+        };
     }
     html! {
         div id="list" hx-get=(list_url(q, sort, page.current)) hx-trigger={ (CHANGED) " from:body" }
@@ -287,4 +300,28 @@ async fn delete(
     let text = format!("Deleted the customer {}", customer.name);
     state.record(&me, &text).await;
     Ok(done(format!("{} was deleted.", customer.name)))
+}
+
+/// The ones chosen in the list. Any that someone else already deleted is ignored.
+async fn delete_several(
+    State(state): State<AppState>,
+    Extension(me): Extension<User>,
+    Form(fields): Form<Vec<(String, String)>>,
+) -> Result<Response, WebError> {
+    let ids = fields.iter().filter(|(name, _)| name == "id");
+    let ids: Vec<i32> = ids.filter_map(|(_, id)| id.parse().ok()).collect();
+    // There are never more in the list.
+    if ids.is_empty() || ids.len() > PER_PAGE {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    }
+    let names = state.db.delete_customers(&ids).await?;
+    for name in &names {
+        let text = format!("Deleted the customer {name}");
+        state.record(&me, &text).await;
+    }
+    Ok(done(match &names[..] {
+        [] => "They were already deleted.".into(),
+        [name] => format!("{name} was deleted."),
+        _ => format!("{} customers were deleted.", names.len()),
+    }))
 }

@@ -1,4 +1,46 @@
+use super::Button;
 use maud::{Html, html};
+
+/// Lets several rows of a [`Table`] be chosen, to do something with all of them.
+///
+/// The buttons send the value of each one, all with the same name. Read them with
+/// `Form<Vec<(String, String)>>`: other types only accept one.
+#[derive(Clone, Debug)]
+pub struct Selection {
+    name: String,
+    buttons: Vec<Button>,
+    texts: [String; 2],
+}
+
+impl Selection {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            buttons: Vec::new(),
+            texts: ["Select all".into(), "Selected:".into()],
+        }
+    }
+    /// Appears when something is chosen. In what it asks before going on, `{count}` is
+    /// replaced with how many there are.
+    pub fn button(mut self, button: Button) -> Self {
+        self.buttons.push(button.including("closest .selectable"));
+        self
+    }
+    /// Name of the box that chooses every row, and what goes before how many there are.
+    pub fn texts(mut self, all: impl Into<String>, selected: impl Into<String>) -> Self {
+        self.texts = [all.into(), selected.into()];
+        self
+    }
+
+    /// Without `autocomplete="off"`, reloading the page could leave some chosen.
+    fn all(&self) -> Html {
+        html! { input type="checkbox" data-select-all aria-label=(self.texts[0]) autocomplete="off"; }
+    }
+
+    fn one(&self, value: &str, label: &str) -> Html {
+        html! { input type="checkbox" name=(self.name) value=(value) aria-label=(label) autocomplete="off"; }
+    }
+}
 
 /// Table with a header. Each row is a list of cells.
 #[derive(Clone, Debug)]
@@ -10,6 +52,9 @@ pub struct Table {
     sort: Vec<Option<(String, String)>>,
     sorted: String,
     target: String,
+    selection: Option<Selection>,
+    /// Of each row, if it can be chosen: its value and its name.
+    choices: Vec<Option<(String, String)>>,
 }
 
 impl Table {
@@ -21,10 +66,31 @@ impl Table {
             sort: Vec::new(),
             sorted: String::new(),
             target: String::new(),
+            selection: None,
+            choices: Vec::new(),
         }
     }
     pub fn row(mut self, cells: impl IntoIterator<Item = Html>) -> Self {
         self.rows.push(cells.into_iter().collect());
+        self.choices.push(None);
+        self
+    }
+    /// Adds a box to choose each [`Self::selectable_row`].
+    pub fn selectable(mut self, selection: Selection) -> Self {
+        self.selection = Some(selection);
+        self
+    }
+    /// Row that can be chosen. `label` is what its box says to screen readers, such as
+    /// "Select Ana".
+    pub fn selectable_row(
+        mut self,
+        value: impl ToString,
+        label: impl Into<String>,
+        cells: impl IntoIterator<Item = Html>,
+    ) -> Self {
+        self = self.row(cells);
+        self.choices.pop();
+        self.choices.push(Some((value.to_string(), label.into())));
         self
     }
     /// Turns the headers into links that sort. `keys` has one per column, empty if it
@@ -86,19 +152,46 @@ impl Table {
     }
 
     pub(super) fn html(&self) -> Html {
+        let Some(selection) = &self.selection else {
+            return self.table();
+        };
+        html! {
+            div.selectable {
+                (self.table())
+                // Below, so that choosing one doesn't move the others.
+                div."row selection" hidden {
+                    span role="status" { (selection.texts[1]) " " strong {} }
+                    @for button in &selection.buttons { (button) }
+                }
+            }
+        }
+    }
+
+    fn table(&self) -> Html {
+        let selection = self.selection.as_ref();
         html! {
             div.table {
                 table {
-                    thead { tr { @for (i, c) in self.columns.iter().enumerate() {
-                        // An empty header would only confuse screen readers.
-                        @if c.is_empty() { td {} } @else { (self.header(i, c)) }
-                    } } }
+                    thead { tr {
+                        @if let Some(selection) = selection {
+                            td.choice { @if !self.rows.is_empty() { (selection.all()) } }
+                        }
+                        @for (i, c) in self.columns.iter().enumerate() {
+                            // An empty header would only confuse screen readers.
+                            @if c.is_empty() { td {} } @else { (self.header(i, c)) }
+                        }
+                    } }
                     tbody {
-                        @for row in &self.rows {
-                            tr { @for cell in row { td { (cell) } } }
+                        @for (row, choice) in self.rows.iter().zip(&self.choices) {
+                            tr {
+                                @if let Some(selection) = selection {
+                                    td.choice { @if let Some((value, label)) = choice { (selection.one(value, label)) } }
+                                }
+                                @for cell in row { td { (cell) } }
+                            }
                         }
                         @if self.rows.is_empty() {
-                            tr { td.empty colspan=(self.columns.len()) { (self.empty) } }
+                            tr { td.empty colspan=(self.columns.len() + usize::from(selection.is_some())) { (self.empty) } }
                         }
                     }
                 }
@@ -173,6 +266,21 @@ impl Pagination {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn chooses_rows() {
+        let selection = Selection::new("ids").button(Button::new("Delete"));
+        let table = Table::new(["Name"]).selectable(selection);
+        let empty = table.clone().html().into_string();
+        assert!(empty.contains("colspan=\"2\"") && !empty.contains("data-select-all"));
+        let table = table.selectable_row(7, "Select \"Ana\"", [html! { "Ana" }]);
+        let html = table.row([html! { "Total" }]).html().into_string();
+        assert!(html.contains("name=\"ids\" value=\"7\" aria-label=\"Select &quot;Ana&quot;\""));
+        assert_eq!(html.matches("name=\"ids\"").count(), 1);
+        assert!(html.contains("hx-include=\"closest .selectable\""));
+        let plain = Table::new(["Name"]).row([html! { "Ana" }]).html();
+        assert!(!plain.into_string().contains("select"));
+    }
 
     #[test]
     fn sorts_in_both_directions() {

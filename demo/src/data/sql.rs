@@ -362,6 +362,17 @@ impl Store {
             .await
     }
 
+    pub async fn delete_several(&self, ids: &[i32]) -> Result<Vec<String>, WebError> {
+        let places: Vec<_> = (1..=ids.len()).map(|n| format!("@P{n}")).collect();
+        let sql = format!(
+            "DELETE FROM customers OUTPUT deleted.name WHERE id IN ({})",
+            places.join(", ")
+        );
+        let params: Vec<&dyn ToSql> = ids.iter().map(|id| id as &dyn ToSql).collect();
+        let rows = self.rows(&sql, &params).await?;
+        rows.iter().map(|row| column(row, "name")).collect()
+    }
+
     /// Runs a statement and returns how many rows it changed. The same as in
     /// [`Self::rows`], it can run more than once.
     fn execute<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, u64> {

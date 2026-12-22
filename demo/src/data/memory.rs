@@ -204,6 +204,12 @@ impl Store {
         }
     }
 
+    pub fn delete_several(&self, ids: &[i32]) -> Result<Vec<String>, WebError> {
+        let mut data = self.data()?;
+        let deleted = data.rows.extract_if(.., |c| ids.contains(&c.id));
+        Ok(deleted.map(|c| c.name).collect())
+    }
+
     pub fn has_users(&self) -> Result<bool, WebError> {
         Ok(!self.data()?.users.is_empty())
     }
