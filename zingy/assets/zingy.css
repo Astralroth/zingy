@@ -102,3 +102,6 @@ time { white-space: nowrap; }
 .filters { flex: 1 1 20rem; }
 .filters select { width: auto; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1rem; }
+.files { margin: 0; padding: 0; list-style: none; }
+.files li + li { margin-top: .5rem; }
+.files a { overflow-wrap: anywhere; }

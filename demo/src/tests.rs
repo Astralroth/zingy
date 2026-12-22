@@ -699,6 +699,130 @@ async fn corrects_and_deletes_requests(app: &App) {
     assert_ne!(create().await, url);
 }
 
+/// Sends a file as a browser does.
+async fn attach(app: &App, url: &str, cookie: &str, name: &str, content: &[u8]) -> Response {
+    let mut body = format!(
+        "--X\r\ncontent-disposition: form-data; name=\"file\"; filename=\"{name}\"\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(content);
+    body.extend(b"\r\n--X--\r\n");
+    let request = form("POST", &format!("{url}/files")).header("cookie", cookie);
+    let mut request = request.body(Body::from(body)).unwrap();
+    let kind = "multipart/form-data; boundary=X".parse().unwrap();
+    request.headers_mut().insert("content-type", kind);
+    call(&app.router, request).await
+}
+
+async fn attaches_files(app: &App) {
+    let (_, mine) = new_user(app, "mine.f@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "other.f@example.com", Role::Viewer).await;
+    let (_, editor) = new_user(app, "editor.f@example.com", Role::Editor).await;
+    let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
+    let (forbidden, missing) = (StatusCode::FORBIDDEN, StatusCode::NOT_FOUND);
+    let body = "title=Files&description=x&priority=low";
+    let url = header(
+        &submit(app, "POST", "/requests", &mine, body).await,
+        "hx-redirect",
+    );
+    let id: i32 = url.rsplit('/').next().unwrap().parse().unwrap();
+
+    // The largest one allowed, with every possible byte, comes back the same.
+    let large: Vec<u8> = (0..10 * 1024 * 1024)
+        .map(|n: u32| (n ^ (n >> 8)) as u8)
+        .collect();
+    let r = attach(app, &url, &mine, "C:\\x\\año \u{202e}<b>.html", &large).await;
+    assert_eq!(
+        (
+            r.status(),
+            header(&r, "hx-trigger").contains("request-changed")
+        ),
+        (ok, true)
+    );
+    let files = app.db.list_attachments(id).await.unwrap();
+    assert_eq!(
+        (files[0].name.as_str(), files[0].size as usize),
+        ("año <b>.html", large.len())
+    );
+    let file = format!("{url}/files/{}", files[0].id);
+    let get = async |url: &str, cookie: &str| {
+        let request = Request::get(url).header("cookie", cookie);
+        call(&app.router, request.body(Body::empty()).unwrap()).await
+    };
+    let r = get(&file, &mine).await;
+    assert_eq!(
+        header(&r, "content-disposition"),
+        "attachment; filename*=UTF-8''a%C3%B1o%20%3Cb%3E.html"
+    );
+    assert_eq!(header(&r, "content-type"), "application/octet-stream");
+    assert_eq!(header(&r, "x-content-type-options"), "nosniff");
+    assert!(to_bytes(r.into_body(), usize::MAX).await.unwrap() == large);
+    let html = text(get(&url, &mine).await).await;
+    assert!(html.contains("año &lt;b&gt;.html") && html.contains("10.0 MB"));
+
+    // Nobody reaches the files of a request they can't see, not even through theirs.
+    assert_eq!(get(&file, &other).await.status(), missing);
+    assert_eq!(
+        attach(app, &url, &other, "a.txt", b"a").await.status(),
+        missing
+    );
+    let r = submit(app, "POST", "/requests", &other, body).await;
+    let theirs = file.replace(&url, &header(&r, "hx-redirect"));
+    assert_eq!(get(&theirs, &other).await.status(), missing);
+    assert_eq!(
+        submit(app, "DELETE", &theirs, &other, "").await.status(),
+        missing
+    );
+
+    for (name, content) in [
+        ("", &b"a"[..]),
+        ("a.txt", b""),
+        ("a.txt", &[&large[..], b"a"].concat()),
+    ] {
+        assert_eq!(
+            attach(app, &url, &mine, name, content).await.status(),
+            invalid
+        );
+    }
+    let huge = vec![0; 12 * 1024 * 1024];
+    let r = attach(app, &url, &mine, "a.txt", &huge).await;
+    assert_eq!(r.status(), invalid);
+    assert!(text(r).await.contains("up to 10 MB"));
+
+    // Up to 20 files.
+    for n in 2..=20 {
+        assert_eq!(
+            attach(app, &url, &editor, &format!("{n}.txt"), b"a")
+                .await
+                .status(),
+            ok
+        );
+    }
+    assert_eq!(
+        attach(app, &url, &editor, "21.txt", b"a").await.status(),
+        invalid
+    );
+
+    // Deleting them is for whoever added them and for administrators.
+    let files = app.db.list_attachments(id).await.unwrap();
+    let delete = async |n: usize, cookie: &str| {
+        let url = format!("{url}/files/{}", files[n].id);
+        submit(app, "DELETE", &url, cookie, "").await.status()
+    };
+    assert_eq!(delete(1, &mine).await, forbidden);
+    assert_eq!(delete(0, &editor).await, forbidden);
+    assert_eq!(delete(0, &mine).await, ok);
+    assert_eq!(delete(0, &mine).await, missing);
+    assert_eq!(delete(1, &app.cookie).await, ok);
+    let entries = app.db.request_entries(id).await.unwrap();
+    assert_eq!(entries[0].text, "File added: año <b>.html");
+    assert_eq!(entries[21].text, "File deleted: 2.txt");
+
+    // Deleting the request deletes them too.
+    assert_eq!(submit(app, "DELETE", &url, &mine, "").await.status(), ok);
+    assert!(app.db.list_attachments(id).await.unwrap().is_empty());
+}
+
 async fn follows_requests(app: &App) {
     let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
@@ -984,6 +1108,7 @@ in_memory!(
     identifies_who_acts,
     organizes_requests,
     corrects_and_deletes_requests,
+    attaches_files,
     follows_requests,
 );
 
@@ -1020,6 +1145,9 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn sql_server() {
+    // Internal errors only reach the log.
+    let log = tracing_subscriber::fmt().with_max_level(tracing::Level::ERROR);
+    log.with_test_writer().init();
     let settings = Settings {
         host: std::env::var("TEST_DB_HOST").unwrap_or_else(|_| r"(localdb)\MSSQLLocalDB".into()),
         port: None,
@@ -1054,6 +1182,7 @@ async fn sql_server() {
         identifies_who_acts(app).await;
         organizes_requests(app).await;
         corrects_and_deletes_requests(app).await;
+        attaches_files(app).await;
         follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

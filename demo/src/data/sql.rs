@@ -10,7 +10,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 7] = [
+const MIGRATIONS: [(&str, &str); 8] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -36,6 +36,10 @@ const MIGRATIONS: [(&str, &str); 7] = [
         "007_request_planning",
         include_str!("../../migrations/007_request_planning.sql"),
     ),
+    (
+        "008_attachments",
+        include_str!("../../migrations/008_attachments.sql"),
+    ),
 ];
 
 /// The only optional one.
@@ -43,6 +47,9 @@ const SAMPLE: &str = "002_sample_customers";
 
 /// How long a query can take. The driver has no limit of its own.
 const QUERY_TIME: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 30 });
+
+/// The same for the ones that send or receive a file.
+const FILE_TIME: Duration = Duration::from_secs(120);
 
 const LOCALDB: &str = "(localdb)\\";
 
@@ -198,9 +205,18 @@ impl Store {
 
     /// Runs a query and returns its rows.
     fn rows<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, Vec<Row>> {
+        self.rows_within(QUERY_TIME, sql, params)
+    }
+
+    fn rows_within<'a>(
+        &'a self,
+        limit: Duration,
+        sql: &'a str,
+        params: &'a [&'a dyn ToSql],
+    ) -> Query<'a, Vec<Row>> {
         Box::pin(async move {
             let mut client = self.client().await?;
-            let result = in_time(client.query(sql, params)).await?;
+            let result = in_time(limit, client.query(sql, params)).await?;
             Ok(result.into_first_result())
         })
     }
@@ -275,9 +291,18 @@ impl Store {
 
     /// Runs a statement and returns how many rows it changed.
     fn execute<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, u64> {
+        self.execute_within(QUERY_TIME, sql, params)
+    }
+
+    fn execute_within<'a>(
+        &'a self,
+        limit: Duration,
+        sql: &'a str,
+        params: &'a [&'a dyn ToSql],
+    ) -> Query<'a, u64> {
         Box::pin(async move {
             let mut client = self.client().await?;
-            Ok(in_time(client.execute(sql, params)).await?.total())
+            Ok(in_time(limit, client.execute(sql, params)).await?.total())
         })
     }
 
@@ -448,9 +473,10 @@ impl Store {
 
 /// Gives up on a query that takes too long. The driver discards its connection.
 async fn in_time<T, E: std::fmt::Display>(
+    limit: Duration,
     query: impl Future<Output = Result<T, E>>,
 ) -> Result<T, WebError> {
-    let result = tokio::time::timeout(QUERY_TIME, query).await;
+    let result = tokio::time::timeout(limit, query).await;
     result
         .map_err(|_| internal("the query took too long"))?
         .map_err(internal)

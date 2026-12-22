@@ -2,7 +2,9 @@
 
 mod requests;
 
-use super::{Category, Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds};
+use super::{
+    Attachment, Category, Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds,
+};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -18,6 +20,9 @@ struct Data {
     requests: Vec<WorkRequest>,
     last_request: i32,
     categories: Vec<Category>,
+    last_attachment: i32,
+    /// Request and content of each file.
+    attachments: Vec<(i32, Attachment, Vec<u8>)>,
     /// Request and author of each entry.
     entries: Vec<(i32, i32, Entry)>,
     /// Users with their password hash.

@@ -6,7 +6,7 @@ mod forms;
 mod lists;
 
 pub use basics::{Alert, Badge, Button, Card, LocalTime, Modal, Tabs, Tone};
-pub use forms::{Checkbox, Field, HxForm, SearchBox, Select, TextArea};
+pub use forms::{Checkbox, Field, FileField, HxForm, SearchBox, Select, TextArea};
 pub use lists::{Pagination, Table};
 
 /// Lets each component be inserted in `html!` with `(component)`.
@@ -21,6 +21,6 @@ macro_rules! insertable {
 }
 
 insertable!(
-    Alert, Badge, Button, Card, Checkbox, Field, HxForm, LocalTime, Modal, Pagination, SearchBox,
-    Select, Table, Tabs, TextArea,
+    Alert, Badge, Button, Card, Checkbox, Field, FileField, HxForm, LocalTime, Modal, Pagination,
+    SearchBox, Select, Table, Tabs, TextArea,
 );

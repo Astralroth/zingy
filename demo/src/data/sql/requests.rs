@@ -1,7 +1,7 @@
-use super::{Store, column, internal, like_pattern};
+use super::{FILE_TIME, Store, column, internal, like_pattern};
 use crate::data::{
-    Category, Entry, NewRequest, PER_PAGE, Page, Priority, RequestFilter, Status, WorkRequest,
-    bounds,
+    Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
+    Priority, RequestFilter, Status, WorkRequest, bounds,
 };
 use chrono::NaiveDate;
 use mssql_rs::{Row, ToSql};
@@ -149,6 +149,7 @@ impl Store {
                    DECLARE @id INT;
                    SELECT @id = id FROM requests WITH (XLOCK, HOLDLOCK)
                    WHERE id = @P1 AND (@P2 = 0 OR status = 'open');
+                   DELETE FROM attachments WHERE request_id = @id;
                    DELETE FROM request_entries WHERE request_id = @id;
                    DELETE FROM requests WHERE id = @id;
                    COMMIT;";
@@ -186,6 +187,80 @@ impl Store {
                    WHERE id = @P1 AND NOT EXISTS (
                        SELECT 1 FROM categories WITH (UPDLOCK, HOLDLOCK) WHERE name = @P2 AND id <> @P1)";
         Ok(self.execute(sql, &[&c.id, &c.name, &c.active]).await? == 1)
+    }
+
+    pub async fn add_attachment(&self, file: NewAttachment) -> Result<bool, WebError> {
+        // The lock keeps two simultaneous files from both being the last one.
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   INSERT INTO attachments (request_id, user_id, name, size, content)
+                   SELECT id, @P2, @P3, @P4, @P5 FROM requests WITH (UPDLOCK, HOLDLOCK)
+                   WHERE id = @P1
+                     AND (SELECT COUNT(*) FROM attachments WHERE request_id = @P1) < @P6;
+                   IF @@ROWCOUNT = 1
+                       INSERT INTO request_entries (request_id, user_id, comment, text)
+                       VALUES (@P1, @P2, 0, N'File added: ' + @P3);
+                   COMMIT;";
+        let (size, max) = (file.content.len() as i32, MAX_ATTACHMENTS as i32);
+        let params: [&dyn ToSql; 6] = [
+            &file.request_id,
+            &file.user_id,
+            &file.name,
+            &size,
+            &file.content,
+            &max,
+        ];
+        Ok(self.execute_within(FILE_TIME, sql, &params).await? > 0)
+    }
+
+    pub async fn list_attachments(&self, request: i32) -> Result<Vec<Attachment>, WebError> {
+        let sql = "SELECT f.id, f.name, f.size, f.user_id, u.name AS author,
+                          CONVERT(NVARCHAR(19), f.created_at, 126) + 'Z' AS created_at
+                   FROM attachments f JOIN users u ON u.id = f.user_id
+                   WHERE f.request_id = @P1 ORDER BY f.id";
+        let file = |row| {
+            Ok(Attachment {
+                id: column(row, "id")?,
+                name: column(row, "name")?,
+                size: column(row, "size")?,
+                user_id: column(row, "user_id")?,
+                author: column(row, "author")?,
+                created_at: column(row, "created_at")?,
+            })
+        };
+        self.rows(sql, &[&request])
+            .await?
+            .iter()
+            .map(file)
+            .collect()
+    }
+
+    pub async fn get_attachment(
+        &self,
+        request: i32,
+        id: i32,
+    ) -> Result<(String, Vec<u8>), WebError> {
+        let sql = "SELECT name, content FROM attachments WHERE id = @P1 AND request_id = @P2";
+        let params: [&dyn ToSql; 2] = [&id, &request];
+        let rows = self.rows_within(FILE_TIME, sql, &params).await?;
+        let row = rows.first().ok_or(WebError::NotFound)?;
+        Ok((column(row, "name")?, column(row, "content")?))
+    }
+
+    pub async fn delete_attachment(
+        &self,
+        request: i32,
+        id: i32,
+        user_id: i32,
+    ) -> Result<(), WebError> {
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   INSERT INTO request_entries (request_id, user_id, comment, text)
+                   SELECT request_id, @P3, 0, N'File deleted: ' + name
+                   FROM attachments WITH (UPDLOCK, HOLDLOCK) WHERE id = @P1 AND request_id = @P2;
+                   DELETE FROM attachments WHERE id = @P1 AND request_id = @P2;
+                   COMMIT;";
+        self.change(sql, &[&id, &request, &user_id]).await
     }
 
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

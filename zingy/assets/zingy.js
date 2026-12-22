@@ -47,6 +47,14 @@
     if (tab) selectTab(tab);
   });
 
+  // Sending a file only to have it rejected can take minutes.
+  document.addEventListener("change", (e) => {
+    const { maxSize, tooLarge } = e.target.dataset;
+    if (!maxSize || !(e.target.files?.[0]?.size > Number(maxSize))) return;
+    e.target.value = "";
+    showToast("danger", tooLarge);
+  });
+
   document.addEventListener("keydown", (e) => {
     const tab = e.target.closest?.("[role=tab]");
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];

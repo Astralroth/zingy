@@ -56,6 +56,28 @@ pub struct Category {
     pub active: bool,
 }
 
+/// A file of a request, without its content.
+#[derive(Clone, Debug)]
+pub struct Attachment {
+    pub id: i32,
+    pub name: String,
+    /// In bytes.
+    pub size: i32,
+    pub user_id: i32,
+    pub author: String,
+    pub created_at: String,
+}
+
+pub struct NewAttachment {
+    pub request_id: i32,
+    pub user_id: i32,
+    pub name: String,
+    pub content: Vec<u8>,
+}
+
+/// How many files a request can have.
+pub const MAX_ATTACHMENTS: usize = 20;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Priority {
     Low = 1,

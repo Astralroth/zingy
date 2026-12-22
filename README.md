@@ -65,6 +65,12 @@ address.
 The cookie is only sent over HTTPS, except on `localhost`. In development, open the
 application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
 
+## Attached files
+
+Requests can have up to 20 files of 10 MB. They are kept in the database, so backups include
+them: consider how much it can grow (SQL Server Express has a limit per database). Browsers
+always download them instead of opening them. They are not scanned for viruses.
+
 ## Deployment
 
 See [deploy/README.md](deploy/README.md) to run it on an internal network, on the internet or

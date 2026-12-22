@@ -132,6 +132,52 @@ impl TextArea {
     }
 }
 
+/// Field to choose a file. Its form needs [`HxForm::with_files`].
+#[derive(Clone, Debug)]
+pub struct FileField {
+    name: String,
+    label: String,
+    max_size: Option<(usize, String)>,
+    error: Option<String>,
+}
+
+impl FileField {
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            max_size: None,
+            error: None,
+        }
+    }
+    /// Warns with `text` when choosing a file with more bytes, before sending it.
+    /// The server must check it too.
+    pub fn max_size(mut self, bytes: usize, text: impl Into<String>) -> Self {
+        self.max_size = Some((bytes, text.into()));
+        self
+    }
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = error.map(Into::into);
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let max_size = self.max_size.as_ref();
+        wrap(
+            &self.name,
+            &self.label,
+            self.error.as_deref(),
+            html! {
+                input type="file" id={ "field-" (self.name) } name=(self.name)
+                    data-max-size=[max_size.map(|(bytes, _)| bytes)]
+                    data-too-large=[max_size.map(|(_, text)| text)]
+                    aria-invalid=[self.error.as_ref().map(|_| "true")]
+                    aria-describedby=[error_id(&self.name, &self.error)];
+            },
+        )
+    }
+}
+
 /// Drop-down list.
 #[derive(Clone, Debug)]
 pub struct Select {
@@ -224,6 +270,7 @@ pub struct HxForm {
     fields: Html,
     save: String,
     cancel: Option<String>,
+    encoding: Option<&'static str>,
 }
 
 impl HxForm {
@@ -233,6 +280,7 @@ impl HxForm {
             fields,
             save: "Save".into(),
             cancel: Some("Cancel".into()),
+            encoding: None,
         }
     }
     pub fn save_text(mut self, text: impl Into<String>) -> Self {
@@ -241,6 +289,11 @@ impl HxForm {
     }
     pub fn cancel_text(mut self, text: impl Into<String>) -> Self {
         self.cancel = Some(text.into());
+        self
+    }
+    /// For forms with a [`FileField`].
+    pub fn with_files(mut self) -> Self {
+        self.encoding = Some("multipart/form-data");
         self
     }
     /// For forms that are not in a modal.
@@ -253,7 +306,7 @@ impl HxForm {
         let hx = &self.hx;
         html! {
             // `novalidate`: the server decides and displays the errors.
-            form method="post" novalidate
+            form method="post" novalidate enctype=[self.encoding] hx-encoding=[self.encoding]
                 hx-get=[&hx.get] hx-post=[&hx.post] hx-put=[&hx.put] hx-delete=[&hx.delete]
                 hx-target=[&hx.target] hx-swap=[&hx.swap]
                 hx-confirm=[&hx.confirm] hx-push-url=[hx.push_url]

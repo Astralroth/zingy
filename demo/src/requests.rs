@@ -1,5 +1,7 @@
 //! Requests: everyone makes and follows theirs, and editors handle them all.
 
+mod files;
+
 use crate::{
     AppState,
     account::{only, own_form},
@@ -29,6 +31,7 @@ pub fn routes() -> Router<AppState> {
         .route("/requests/{id}", get(details).delete(delete))
         .route("/requests/{id}/edit", get(edit).put(update))
         .route("/requests/{id}/comments", post(comment))
+        .merge(files::routes())
         .merge(only(Role::Editor, handling))
 }
 
@@ -566,6 +569,7 @@ async fn details(
         html! {
             (details)
             (Card::new(comment_view(id, "", None)))
+            (Card::new(files::form_view(id, None)))
         },
     ))
 }
@@ -577,6 +581,7 @@ async fn details_view(
     warning: Option<&str>,
 ) -> Result<Html, WebError> {
     let entries = state.db.request_entries(r.id).await?;
+    let files = state.db.list_attachments(r.id).await?;
     let handling = if user.role >= Role::Editor {
         Some(handle_view(state, &r).await?)
     } else {
@@ -603,7 +608,7 @@ async fn details_view(
                         @if can_delete(user, &r) {
                             (Button::new("Delete").tone(Tone::Danger).hx(
                                 Hx::delete(&url).target("#request").swap("outerHTML")
-                                    .confirm("Delete this request and its history? It can't be undone.")))
+                                    .confirm("Delete this request with its history and files? It can't be undone.")))
                         }
                         @if can_edit(user, &r) {
                             (Button::new("Edit").hx(Hx::get(format!("{url}/edit")).target("#modal")))
@@ -611,6 +616,7 @@ async fn details_view(
                     }
                 }
             }))
+            @if !files.is_empty() { (Card::new(files::list_view(r.id, user, &files)).title("Files")) }
             @if let Some(form) = handling { (Card::new(form).title("Handle")) }
             @if !entries.is_empty() { (Card::new(history_view(&entries)).title("History")) }
         }

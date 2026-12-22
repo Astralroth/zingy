@@ -1,7 +1,8 @@
-use super::super::{
-    Category, Entry, NewRequest, PER_PAGE, Page, RequestFilter, Status, WorkRequest, bounds,
-};
 use super::{Data, Store, same};
+use crate::data::{
+    Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
+    RequestFilter, Status, WorkRequest, bounds,
+};
 use chrono::Utc;
 use std::cmp::Reverse;
 use zingy::WebError;
@@ -109,6 +110,7 @@ impl Store {
             return Ok(false);
         }
         data.requests.remove(position);
+        data.attachments.retain(|(request, _, _)| *request != id);
         data.entries.retain(|(request, _, _)| *request != id);
         Ok(true)
     }
@@ -150,6 +152,69 @@ impl Store {
         let row = categories.iter_mut().find(|c| c.id == category.id);
         *row.ok_or(WebError::NotFound)? = category.clone();
         Ok(true)
+    }
+
+    pub fn add_attachment(&self, new: NewAttachment) -> Result<bool, WebError> {
+        let mut data = self.data()?;
+        if !data.requests.iter().any(|r| r.id == new.request_id) {
+            return Err(WebError::NotFound);
+        }
+        let existing = data
+            .attachments
+            .iter()
+            .filter(|(r, _, _)| *r == new.request_id);
+        if existing.count() >= MAX_ATTACHMENTS {
+            return Ok(false);
+        }
+        data.last_attachment += 1;
+        let file = Attachment {
+            id: data.last_attachment,
+            name: new.name,
+            size: new.content.len() as i32,
+            user_id: new.user_id,
+            author: String::new(),
+            created_at: now(),
+        };
+        let change = format!("File added: {}", file.name);
+        data.add_entry(new.request_id, new.user_id, false, &change);
+        data.attachments.push((new.request_id, file, new.content));
+        Ok(true)
+    }
+
+    pub fn list_attachments(&self, request: i32) -> Result<Vec<Attachment>, WebError> {
+        let data = self.data()?;
+        let files = data.attachments.iter().filter(|(r, _, _)| *r == request);
+        let with_author = |(_, file, _): &(i32, Attachment, Vec<u8>)| Attachment {
+            author: data.name(file.user_id),
+            ..file.clone()
+        };
+        Ok(files.map(with_author).collect())
+    }
+
+    pub fn get_attachment(&self, request: i32, id: i32) -> Result<(String, Vec<u8>), WebError> {
+        let data = self.data()?;
+        let file = data
+            .attachments
+            .iter()
+            .find(|(r, f, _)| *r == request && f.id == id);
+        let (_, file, content) = file.ok_or(WebError::NotFound)?;
+        Ok((file.name.clone(), content.clone()))
+    }
+
+    pub fn delete_attachment(&self, request: i32, id: i32, user_id: i32) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        let position = data
+            .attachments
+            .iter()
+            .position(|(r, f, _)| *r == request && f.id == id);
+        let (_, file, _) = data.attachments.remove(position.ok_or(WebError::NotFound)?);
+        data.add_entry(
+            request,
+            user_id,
+            false,
+            &format!("File deleted: {}", file.name),
+        );
+        Ok(())
     }
 
     pub fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

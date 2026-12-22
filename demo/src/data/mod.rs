@@ -5,7 +5,10 @@ mod memory;
 mod requests;
 mod sql;
 
-pub use requests::{Category, Entry, NewRequest, Priority, RequestFilter, Status, WorkRequest};
+pub use requests::{
+    Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
+    RequestFilter, Status, WorkRequest,
+};
 pub use sql::Settings;
 use std::time::Duration;
 use zingy::{Actor, WebError};
@@ -195,7 +198,7 @@ impl Database {
     ) -> Result<bool, WebError> {
         forward!(self.save_request(request, user_id, change))
     }
-    /// Also deletes its history. With `only_open`, returns `false`, without deleting
+    /// Also deletes its history and files. With `only_open`, returns `false`, without deleting
     /// it, if someone is already handling it.
     pub async fn delete_request(&self, id: i32, only_open: bool) -> Result<bool, WebError> {
         forward!(self.delete_request(id, only_open))
@@ -213,6 +216,29 @@ impl Database {
     /// Returns `false`, without saving, if the name is taken.
     pub async fn update_category(&self, category: &Category) -> Result<bool, WebError> {
         forward!(self.update_category(category))
+    }
+    /// Returns `false`, without adding it, if the request has as many as it can.
+    pub async fn add_attachment(&self, file: NewAttachment) -> Result<bool, WebError> {
+        forward!(self.add_attachment(file))
+    }
+    pub async fn list_attachments(&self, request: i32) -> Result<Vec<Attachment>, WebError> {
+        forward!(self.list_attachments(request))
+    }
+    /// Its name and content.
+    pub async fn get_attachment(
+        &self,
+        request: i32,
+        id: i32,
+    ) -> Result<(String, Vec<u8>), WebError> {
+        forward!(self.get_attachment(request, id))
+    }
+    pub async fn delete_attachment(
+        &self,
+        request: i32,
+        id: i32,
+        user_id: i32,
+    ) -> Result<(), WebError> {
+        forward!(self.delete_attachment(request, id, user_id))
     }
     /// Comments and changes, oldest first.
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
