@@ -22,10 +22,13 @@ impl ClientIp {
         let forwarded = || {
             let value = headers.get_all("x-forwarded-for").iter().next_back()?;
             let last = value.to_str().ok()?.rsplit(',').next()?;
-            last.trim()
-                .parse::<IpAddr>()
+            let last = last.trim();
+            // IIS can add the port.
+            let with_port = || last.parse().ok().map(|address: SocketAddr| address.ip());
+            last.parse()
                 .ok()
-                .map(|ip| ip.to_canonical())
+                .or_else(with_port)
+                .map(|ip: IpAddr| ip.to_canonical())
         };
         Self(peer.map(|ip| {
             if ip.is_loopback() {
@@ -69,6 +72,12 @@ mod tests {
             // The first ones were written by whoever made the request.
             ("127.0.0.1:1", Some("1.1.1.1, 203.0.113.7"), "203.0.113.7"),
             ("[::1]:1", Some("::ffff:203.0.113.7"), "203.0.113.7"),
+            ("127.0.0.1:1", Some("203.0.113.7:50000"), "203.0.113.7"),
+            (
+                "127.0.0.1:1",
+                Some("[2001:db8:1:2::3]:50000"),
+                "2001:db8:1:2::/64",
+            ),
             ("127.0.0.1:1", Some("nonsense"), "127.0.0.1"),
             ("127.0.0.1:1", None, "127.0.0.1"),
             ("198.51.100.2:1", Some("203.0.113.7"), "198.51.100.2"),
