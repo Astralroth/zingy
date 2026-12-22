@@ -66,7 +66,8 @@ make requests and follow their own, editors handle everyone's and change custome
 administrators manage users and the categories of the requests, and see in *Activity* who
 changed customers, categories, users and passwords, or deleted requests.
 
-*Summary* shows editors what is pending. The list of requests can be saved as an Excel file, with
+*Summary* shows editors what is pending. The calendar has what is
+pending on the day it is needed. The list of requests can be saved as an Excel file, with
 the filters in use and only what each person can see.
 
 If no administrator can sign in, whoever manages the server can create a link with
@@ -122,7 +123,7 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
@@ -156,6 +157,7 @@ Built-in texts default to English. To change them:
 - Forms: `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
+- `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - The rest: `Modal::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts` and
   `ThemeButton::label`.
 

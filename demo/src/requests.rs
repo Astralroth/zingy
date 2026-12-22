@@ -1,5 +1,6 @@
 //! Requests: everyone makes and follows theirs, and editors handle them all.
 
+mod calendar;
 mod export;
 mod files;
 mod notices;
@@ -35,6 +36,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/requests", get(list).post(create))
         .route("/requests/new", get(new))
+        .route("/requests/calendar", get(calendar::calendar))
         .route("/requests/export", get(export::export))
         .route("/requests/{id}", get(details).delete(delete))
         .route("/requests/{id}/edit", get(edit).put(update))
@@ -144,6 +146,7 @@ async fn list(
     Ok(state.site(&user).page("Requests", "/requests", html! {
         div."row toolbar" {
             (filter_view(&filter, &categories))
+            a.button.neutral href="/requests/calendar" { "Calendar" }
             (Button::new("New request").tone(Tone::Primary).hx(Hx::get("/requests/new").target("#modal")))
         }
         (list)

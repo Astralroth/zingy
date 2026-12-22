@@ -265,6 +265,10 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         }).title("Steps and progress"))
         (Card::new(Bars::new().bar("Santiago", 42).bar("Antofagasta", 17).link("Iquique", 8, "/customers").to_html())
             .title("Bars"))
+        (Card::new(Calendar::new(2026, 12)
+            .item(18, html! { "Holiday" })
+            .item(25, html! { "Christmas" })
+            .to_html()))
         (Card::new(html! {
             div.row {
                 (Menu::new("example-menu", "Actions")

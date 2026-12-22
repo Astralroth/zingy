@@ -1145,6 +1145,36 @@ async fn summarizes_and_exports_requests(app: &App) {
 }
 
 /// With a modal open, each label still leads to its own field.
+async fn shows_a_calendar(app: &App) {
+    let (_, mine) = new_user(app, "cal.m@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "cal.o@example.com", Role::Viewer).await;
+    for (title, due) in [
+        ("Cal+first", "2091-02-01"),
+        ("Cal+last", "2091-02-28"),
+        ("Cal+next", "2091-03-01"),
+    ] {
+        let body = format!("title={title}&description=x&priority=urgent&due={due}");
+        let r = submit(app, "POST", "/requests", &mine, &body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let month = async |month: &str, cookie: &str| {
+        let url = format!("/requests/calendar?month={month}");
+        let request = Request::get(url).header("cookie", cookie);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    let html = month("2091-02", &mine).await;
+    assert!(html.contains("Cal first") && html.contains("Cal last") && !html.contains("Cal next"));
+    assert!(html.contains("month=2091-01") && html.contains("month=2091-03"));
+    assert!(!month("2091-02", &other).await.contains("Cal first"));
+    let now = chrono::Local::now().format("%Y").to_string();
+    for wrong in ["", "nonsense", "2091-13", "99999-01", "-1-01"] {
+        assert!(
+            month(wrong, &mine).await.contains(&format!(" {now}</h2>")),
+            "{wrong}"
+        );
+    }
+}
+
 async fn keeps_field_ids_unique(app: &App) {
     app.db.create_category("Unique").await.unwrap();
     let body = "title=Ids&description=x&priority=low";
@@ -1612,6 +1642,7 @@ in_memory!(
     returns_after_signing_in,
     notices_simultaneous_user_edits,
     keeps_field_ids_unique,
+    shows_a_calendar,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
     follows_requests,
@@ -1946,6 +1977,7 @@ async fn sql_server() {
         returns_after_signing_in(app).await;
         notices_simultaneous_user_edits(app).await;
         keeps_field_ids_unique(app).await;
+        shows_a_calendar(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
         follows_requests(app).await;

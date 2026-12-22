@@ -106,6 +106,16 @@ let table = Table::new(["Name"])
 The request brings an `id` for each one. Read them with `Form<Vec<(String, String)>>`: see
 `delete_several` in the demo.
 
+`Calendar` puts things on the days of a month, with links to the previous and the next one:
+
+```rust
+use zingy::prelude::*;
+
+let calendar = Calendar::new(2026, 12)
+    .item(18, html! { a href="/orders/7" { "Order 7" } })
+    .links("#calendar", |year, month| format!("/calendar?month={year}-{month:02}"));
+```
+
 ## Actions
 
 | To | Use |
