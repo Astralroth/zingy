@@ -11,8 +11,10 @@ not optional: without it, browsers don't keep the session.
 
 ## Steps
 
-1. Build the program on the same system it will run on: `cargo build --release -p demo`.
-   It is `target/release/demo` (`demo.exe` on Windows). Rename it to `zingy`.
+1. Build the program:
+   - Windows: `package.ps1` leaves a `.zip` in `dist/` with everything the server needs.
+   - Linux: `cargo build --release -p demo`, on the same system it will run on. It is
+     `target/release/demo`. Rename it to `zingy`.
 2. Put the settings next to it, based on `.env.example`:
    - `PUBLIC_URL`, with the final address, such as `https://customers.example.com`.
    - A database that already exists and its own SQL Server login, never `sa`. The login
@@ -31,6 +33,9 @@ not optional: without it, browsers don't keep the session.
 5. Open the setup link to create the first account. It is in the log: the
    `logs` folder on Windows, `journalctl -u zingy` on Linux.
 6. Schedule `backup-sqlserver.ps1`, and try restoring a copy before you need it.
+
+The log has a line per request, with the address and the number of the user, and also failed
+sign-ins and changes to users.
 
 Watch `/health` with whatever monitoring you use.
 
