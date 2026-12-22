@@ -8,6 +8,7 @@ mod calendar;
 mod display;
 mod forms;
 mod inputs;
+mod line_chart;
 mod lists;
 mod navigation;
 
@@ -22,6 +23,7 @@ pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
 pub use inputs::{DateRange, InlineEdit, NumberField};
+pub use line_chart::LineChart;
 pub use lists::{Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu};
 
@@ -63,6 +65,7 @@ insertable!(
     HxForm,
     InlineEdit,
     Lazy,
+    LineChart,
     LocalTime,
     Menu,
     Modal,

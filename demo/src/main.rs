@@ -265,6 +265,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (NumberField::new("copies", "Copies").value(5).range(0..=20).step(5).unit("pages"))
             (DateRange::new("first", "last", "Holidays").values("2026-12-24", ""))
             (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
+            (Autocomplete::new("offices", "Regions with an office", "/components/regions").several([(12, "Metropolitana")]))
             (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
             (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("wed", "Wednesday", false).option("fri", "Friday", true))
             (Checkbox::new("news", "Receive news").checked(true))
@@ -283,6 +284,9 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .title("Bars"))
         (Card::new(Columns::new("Orders by month").column("Sep", 12).column("Oct", 31).column("Nov", 0).column("Dec", 24).to_html())
             .title("Columns"))
+        (Card::new((1..=30).fold(LineChart::new("Visits in November"), |chart, day: u64| {
+            chart.point(format!("Nov {day}"), 40 + day * 3 + (day * day * 7) % 45)
+        }).to_html()).title("Line"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
             .column("Doing", [html! { "Move the archive" }])

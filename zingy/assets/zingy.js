@@ -37,7 +37,7 @@
   };
 
   // Compared with what the server sent.
-  const isChanged = (part) => "changed" in part.dataset ||
+  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] .chosen[data-changed]") ||
     [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some((field) =>
       field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
         : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
@@ -139,7 +139,37 @@
     input.setAttribute("aria-expanded", open);
     setActive(input, null);
   };
+  // Autocomplete::several: each one chosen, with its field and its button.
+  const addChosen = (list, value, text) => {
+    if ([...list.querySelectorAll("input")].some((other) => other.value === value)) return;
+    const [item, span, field, button] = ["li", "span", "input", "button"].map((tag) => document.createElement(tag));
+    span.textContent = text;
+    field.type = "hidden";
+    field.name = list.dataset.name;
+    field.value = value;
+    button.type = "button";
+    button.textContent = "×";
+    button.setAttribute("aria-label", `${list.dataset.remove} ${text}`);
+    item.append(span, field, button);
+    list.append(item);
+    list.dataset.changed = "";
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".chosen button");
+    if (!button) return;
+    const list = button.closest(".chosen");
+    button.parentElement.remove();
+    list.dataset.changed = "";
+    list.parentElement.querySelector("[role=combobox]").focus();
+  });
+
   const choose = (input, option) => {
+    const list = input.parentElement.querySelector(".chosen");
+    if (list) {
+      addChosen(list, option.dataset.value, option.textContent);
+      input.value = "";
+      return showOptions(input, false);
+    }
     input.value = option.textContent;
     input.previousElementSibling.value = option.dataset.value;
     showOptions(input, false);

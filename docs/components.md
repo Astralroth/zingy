@@ -82,6 +82,15 @@ fn options(found: &[(i32, String)]) -> Html {
 }
 ```
 
+With `several`, more than one can be chosen, and the form sends the name once for each. Read
+them with `Form<Vec<(String, String)>>`:
+
+```rust
+use zingy::prelude::*;
+
+let people = Autocomplete::new("person", "People", "/people/options").several([(7, "Ana Rojas")]);
+```
+
 Someone can send any value without going through the list, so check that it exists and that
 they can use it.
 
@@ -188,6 +197,7 @@ fn order() -> Html {
         (Breadcrumbs::new("#7").link("Orders", "/orders"))
         (Stats::new().stat("Items", 3).link("Pending", 1, "/orders?view=pending"))
         (Columns::new("Orders by month").column("Nov", 9).column("Dec", 17))
+        (LineChart::new("Visits by day").point("Dec 1", 40).point("Dec 2", 65).point("Dec 3", 52))
         (Bars::new().bar("North", 12).link("South", 5, "/orders?area=south"))
         // From 0. With 3, the three of them are done.
         (Steps::new(["Order", "Payment", "Delivery"], 1))

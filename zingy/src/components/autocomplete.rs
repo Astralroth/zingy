@@ -12,6 +12,8 @@ pub struct Autocomplete {
     value: String,
     text: String,
     id: Option<String>,
+    several: Option<Vec<(String, String)>>,
+    remove: String,
     error: Option<String>,
 }
 
@@ -24,6 +26,8 @@ impl Autocomplete {
             value: String::new(),
             text: String::new(),
             id: None,
+            several: None,
+            remove: "Remove".into(),
             error: None,
         }
     }
@@ -31,6 +35,25 @@ impl Autocomplete {
     pub fn value(mut self, value: impl ToString, text: impl Into<String>) -> Self {
         self.value = value.to_string();
         self.text = text.into();
+        self
+    }
+    /// To choose more than one. The form sends the name once for each. Receives the ones
+    /// already chosen, with their visible text, and replaces [`Self::value`].
+    pub fn several<V: ToString, T: Into<String>>(
+        mut self,
+        chosen: impl IntoIterator<Item = (V, T)>,
+    ) -> Self {
+        let chosen = chosen.into_iter();
+        self.several = Some(
+            chosen
+                .map(|(v, text)| (v.to_string(), text.into()))
+                .collect(),
+        );
+        self
+    }
+    /// What the button of each one chosen with [`Self::several`] does, for screen readers.
+    pub fn remove_text(mut self, text: impl Into<String>) -> Self {
+        self.remove = text.into();
         self
     }
     /// Needed when another field on the page has the same name, such as one behind a
@@ -50,8 +73,20 @@ impl Autocomplete {
         html! {
             div.field.autocomplete {
                 label for={ "field-" (id) } { (self.label) }
-                input type="hidden" name=(self.name) value=(self.value);
-                input id={ "field-" (id) } type="text" name="q" value=(self.text) autocomplete="off"
+                @if let Some(chosen) = &self.several {
+                    ul.chosen data-name=(self.name) data-remove=(self.remove) aria-live="polite" {
+                        @for (value, text) in chosen {
+                            li {
+                                span { (text) }
+                                input type="hidden" name=(self.name) value=(value);
+                                button type="button" aria-label={ (self.remove) " " (text) } { "×" }
+                            }
+                        }
+                    }
+                    // Without a name, it isn't sent.
+                    input type="hidden";
+                } @else { input type="hidden" name=(self.name) value=(self.value); }
+                input id={ "field-" (id) } type="text" name="q" value=(if self.several.is_none() { &self.text } else { "" }) autocomplete="off"
                     role="combobox" aria-autocomplete="list" aria-expanded="false"
                     aria-controls={ "options-" (id) }
                     aria-invalid=[self.error.as_ref().map(|_| "true")] aria-describedby=[&error]
@@ -109,6 +144,18 @@ impl Options {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sends_each_one_chosen() {
+        let field = Autocomplete::new("who", "Who", "/who").several([(1, "Ana"), (2, "<Luis>")]);
+        let html = field.html().into_string();
+        assert_eq!(html.matches("name=\"who\"").count(), 2 + 1);
+        assert!(html.contains("aria-label=\"Remove &lt;Luis&gt;\""));
+        // Without any, nothing is sent with that name.
+        let none: [(i32, &str); 0] = [];
+        let field = Autocomplete::new("who", "Who", "/who").several(none);
+        assert!(!field.html().into_string().contains(" name=\"who\""));
+    }
 
     #[test]
     fn escapes_what_the_server_finds() {

@@ -131,8 +131,8 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
@@ -164,8 +164,9 @@ Built-in texts default to English. To change them:
 
 - `Site`: `lang`, `menu_text`, `skip_text`, `cancel_text`, `discard_texts` and `error_texts`.
 - Forms: `Field::reveal_texts`, `NumberField::texts`, `DateRange::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
-  `Options::empty_text` and `SearchBox::label`.
+  `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
+- `LineChart::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - The rest: `Modal::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts` and
   `ThemeButton::label`.
