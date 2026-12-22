@@ -3,7 +3,9 @@
 use crate::{
     AppState,
     account::{only, own_form},
-    data::{Entry, Page, RequestFilter, Role, Status, User, WorkRequest},
+    data::{
+        Category, Entry, NewRequest, Page, Priority, RequestFilter, Role, Status, User, WorkRequest,
+    },
 };
 use axum::{
     Extension, Form, Router,
@@ -12,6 +14,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
+use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 use zingy::prelude::*;
 
@@ -38,21 +41,44 @@ fn badge(status: Status) -> Badge {
     Badge::new(status.label(), tone)
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+fn priority_badge(priority: Priority) -> Badge {
+    let tone = match priority {
+        Priority::Low | Priority::Normal => Tone::Neutral,
+        Priority::High => Tone::Warning,
+        Priority::Urgent => Tone::Danger,
+    };
+    Badge::new(priority.label(), tone)
+}
+
+/// When it is needed, and whether that day has passed.
+fn due_view(r: &WorkRequest) -> Html {
+    html! {
+        @if let Some(due) = r.due {
+            (LocalTime::new(due.to_string()))
+            @if r.is_overdue(today()) { " " (Badge::new("Overdue", Tone::Danger)) }
+        } @else { "—" }
+    }
+}
+
+/// In the time zone of the server.
+fn today() -> NaiveDate {
+    chrono::Local::now().date_naive()
+}
+
+#[derive(Clone, Default, Deserialize, Serialize)]
 struct Filter {
     #[serde(default)]
     q: String,
+    /// Name of a status, `mine` or `overdue`. Empty for all.
     #[serde(default)]
-    status: String,
-    /// Only the ones assigned to whoever is looking.
+    view: String,
     #[serde(default)]
-    mine: bool,
-    #[serde(default = "first_page")]
+    priority: String,
+    /// Number of the category, or nothing.
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
     page: usize,
-}
-
-fn first_page() -> usize {
-    1
 }
 
 impl Filter {
@@ -74,88 +100,108 @@ async fn list(
     let sees_all = user.role >= Role::Editor;
     let wanted = RequestFilter {
         text: filter.q.trim().into(),
-        status: Status::from_name(&filter.status),
+        status: Status::from_name(&filter.view),
+        priority: Priority::from_name(&filter.priority),
+        category_id: filter.category.parse().ok(),
         created_by: (!sees_all).then_some(user.id),
-        assigned_to: (sees_all && filter.mine).then_some(user.id),
+        assigned_to: (sees_all && filter.view == "mine").then_some(user.id),
+        overdue_on: (filter.view == "overdue").then(today),
     };
     let page = state.db.list_requests(&wanted, filter.page).await?;
     let list = list_view(&filter, &page, sees_all);
     if fragment {
         return Ok(list);
     }
-    // The box adds its own text to the address.
-    let search = format!(
-        "/requests?status={}&mine={}",
-        wanted.status.map_or("", Status::name),
-        filter.mine
-    );
+    let categories = state.db.list_categories().await?;
     Ok(state.site(&user).page("Requests", "/requests", html! {
         div."row toolbar" {
-            (SearchBox::new(search, "#list").value(&filter.q).label("Search requests"))
+            (filter_view(&filter, &categories))
             (Button::new("New request").tone(Tone::Primary).hx(Hx::get("/requests/new").target("#modal")))
         }
         (list)
     }))
 }
 
+/// Updates the list as it changes.
+fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
+    html! {
+        form."row filters" action="/requests" hx-get="/requests" hx-target="#list" hx-swap="outerHTML"
+            hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true"
+        {
+            input type="hidden" name="view" value=(filter.view);
+            input.search type="search" name="q" value=(filter.q) autocomplete="off"
+                placeholder="Search requests" aria-label="Search requests";
+            select name="priority" aria-label="Priority" {
+                option value="" { "Any priority" }
+                @for p in Priority::ALL.into_iter().rev() {
+                    option value=(p.name()) selected[filter.priority == p.name()] { (p.label()) }
+                }
+            }
+            @if !categories.is_empty() {
+                select name="category" aria-label="Category" {
+                    option value="" { "Any category" }
+                    @for c in categories {
+                        option value=(c.id) selected[filter.category == c.id.to_string()] { (c.name) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html {
-    let with = |status: &str, mine| {
+    let mut views = vec![("All", "")];
+    views.extend(Status::ALL.map(|s| (s.label(), s.name())));
+    views.push(("Overdue", "overdue"));
+    if sees_all {
+        views.push(("Assigned to me", "mine"));
+    }
+    let view_url = |view: &str| {
         Filter {
-            status: status.into(),
-            mine,
+            view: view.into(),
             page: 1,
             ..filter.clone()
         }
         .url()
     };
-    let mut views = vec![(
-        "All",
-        with("", false),
-        filter.status.is_empty() && !filter.mine,
-    )];
-    for s in Status::ALL {
-        views.push((
-            s.label(),
-            with(s.name(), false),
-            filter.status == s.name() && !filter.mine,
-        ));
-    }
-    if sees_all {
-        views.push(("Assigned to me", with("", true), filter.mine));
-    }
-    let mut table = Table::new([
-        "Request",
-        "Status",
-        "Requested by",
-        "Assigned to",
-        "Created",
-    ])
-    .empty_text("There are no requests here.");
-    for r in &page.rows {
-        table = table.row([
-            html! { a href={ "/requests/" (r.id) } { "#" (r.id) " " (r.title) } },
-            badge(r.status).to_html(),
-            html! { (r.requester) },
-            html! { (r.assignee.as_deref().unwrap_or("—")) },
-            LocalTime::new(&r.created_at).to_html(),
-        ]);
-    }
-    let url = |page| {
+    let page_url = |page| {
         Filter {
             page,
             ..filter.clone()
         }
         .url()
     };
+    let mut table = Table::new([
+        "Request",
+        "Status",
+        "Priority",
+        "Needed by",
+        "Requested by",
+        "Assigned to",
+    ])
+    .empty_text("There are no requests here.");
+    for r in &page.rows {
+        table = table.row([
+            html! {
+                a href={ "/requests/" (r.id) } { "#" (r.id) " " (r.title) }
+                @if let Some(category) = &r.category { div.muted { (category) } }
+            },
+            badge(r.status).to_html(),
+            priority_badge(r.priority).to_html(),
+            due_view(r),
+            html! { (r.requester) },
+            html! { (r.assignee.as_deref().unwrap_or("—")) },
+        ]);
+    }
     html! {
         div id="list" {
             nav.views aria-label="Filter" {
-                @for (text, url, current) in views {
-                    a href=(url) aria-current=[current.then_some("true")] { (text) }
+                @for (text, view) in views {
+                    a href=(view_url(view)) aria-current=[(filter.view == view).then_some("true")] { (text) }
                 }
             }
             (table)
-            (Pagination::new(page.current, page.total, "#list", url))
+            (Pagination::new(page.current, page.total, "#list", page_url))
         }
     }
 }
@@ -166,6 +212,21 @@ struct Input {
     title: String,
     #[serde(default)]
     description: String,
+    #[serde(default)]
+    priority: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    due: String,
+}
+
+#[derive(Default, PartialEq)]
+struct Errors {
+    title: Option<&'static str>,
+    description: Option<&'static str>,
+    priority: Option<&'static str>,
+    category: Option<&'static str>,
+    due: Option<&'static str>,
 }
 
 /// Fails if the text is empty or longer than `max` characters.
@@ -173,17 +234,107 @@ fn length_error(text: &str, max: usize, error: &'static str) -> Option<&'static 
     (!(1..=max).contains(&text.chars().count())).then_some(error)
 }
 
-fn form_view(input: &Input, title: Option<&str>, description: Option<&str>) -> Html {
+/// Reads an optional date. Fails if it is not valid or makes no sense.
+fn parse_due(text: &str) -> Result<Option<NaiveDate>, &'static str> {
+    if text.is_empty() {
+        return Ok(None);
+    }
+    let date = NaiveDate::parse_from_str(text, "%Y-%m-%d").ok();
+    let date = date.filter(|date| (2000..2100).contains(&date.year()));
+    date.map(Some).ok_or("Enter a valid date.")
+}
+
+/// Something with a number and a name.
+type Named = (i32, String);
+
+async fn categories(state: &AppState) -> Result<Vec<Named>, WebError> {
+    let categories = state.db.list_categories().await?.into_iter();
+    Ok(categories
+        .filter(|c| c.active)
+        .map(|c| (c.id, c.name))
+        .collect())
+}
+
+/// Who can handle requests.
+async fn handlers(state: &AppState) -> Result<Vec<Named>, WebError> {
+    let users = state.db.list_users().await?.into_iter();
+    Ok(users
+        .filter(|u| u.active && u.role >= Role::Editor)
+        .map(|u| (u.id, u.name))
+        .collect())
+}
+
+/// List with what can be chosen, or nothing. It keeps the current value even if
+/// it is no longer offered.
+fn select(
+    name: &str,
+    label: &str,
+    none: &str,
+    current: Option<Named>,
+    options: &[Named],
+) -> Select {
+    let value = current
+        .as_ref()
+        .map(|(id, _)| id.to_string())
+        .unwrap_or_default();
+    let mut select = Select::new(name, label).value(value).option("", none);
+    if let Some((id, name)) = current.filter(|current| !options.contains(current)) {
+        select = select.option(id.to_string(), name);
+    }
+    for (id, name) in options {
+        select = select.option(id.to_string(), name);
+    }
+    select
+}
+
+/// Reads what was chosen in [`select`]. Returns `None` if it wasn't offered.
+fn chosen(input: &str, current: Option<Named>, options: Vec<Named>) -> Option<Option<Named>> {
+    if input.is_empty() {
+        return Some(None);
+    }
+    current
+        .into_iter()
+        .chain(options)
+        .find(|(id, _)| id.to_string() == input)
+        .map(Some)
+}
+
+fn priority_select(value: &str) -> Select {
+    let select = Select::new("priority", "Priority").value(value);
+    Priority::ALL
+        .into_iter()
+        .fold(select, |select, p| select.option(p.name(), p.label()))
+}
+
+fn form_view(input: &Input, categories: &[Named], errors: &Errors) -> Html {
+    let category = input.category.parse().ok();
+    let category = categories
+        .iter()
+        .find(|(id, _)| Some(*id) == category)
+        .cloned();
     let fields = html! {
-        (Field::new("title", "What do you need?").value(&input.title).required().max_length(120).error(title))
-        (TextArea::new("description", "Details").value(&input.description).error(description))
+        (Field::new("title", "What do you need?").value(&input.title).required().max_length(120).error(errors.title))
+        (TextArea::new("description", "Details").value(&input.description).error(errors.description))
+        (priority_select(&input.priority).error(errors.priority))
+        @if !categories.is_empty() || errors.category.is_some() {
+            (select("category", "Category", "None", category, categories).error(errors.category))
+        }
+        (Field::new("due", "Needed by (optional)").kind("date").value(&input.due).error(errors.due))
     };
     let form = HxForm::new(Hx::post("/requests").target("#modal"), fields).save_text("Send");
     Modal::new("New request", form.to_html()).to_html()
 }
 
-async fn new() -> Html {
-    form_view(&Input::default(), None, None)
+async fn new(State(state): State<AppState>) -> Result<Html, WebError> {
+    let input = Input {
+        priority: Priority::Normal.name().into(),
+        ..Input::default()
+    };
+    Ok(form_view(
+        &input,
+        &categories(&state).await?,
+        &Errors::default(),
+    ))
 }
 
 async fn create(
@@ -191,21 +342,39 @@ async fn create(
     Extension(user): Extension<User>,
     Form(input): Form<Input>,
 ) -> Result<Response, WebError> {
+    let offered = categories(&state).await?;
     let (title, description) = (input.title.trim(), lines(&input.description));
-    let title_error = length_error(title, 120, "Write something, up to 120 characters.");
-    let description_error = length_error(
-        &description,
-        2000,
-        "Write something, up to 2000 characters.",
-    );
-    if title_error.is_some() || description_error.is_some() {
-        let form = form_view(&input, title_error, description_error);
+    let priority = Priority::from_name(&input.priority);
+    let category = chosen(&input.category, None, offered.clone());
+    let due = parse_due(&input.due).and_then(|due| match due {
+        Some(date) if date < today() => Err("Choose today or a later day."),
+        due => Ok(due),
+    });
+    let errors = Errors {
+        title: length_error(title, 120, "Write something, up to 120 characters."),
+        description: length_error(
+            &description,
+            2000,
+            "Write something, up to 2000 characters.",
+        ),
+        priority: priority.is_none().then_some("Choose a priority."),
+        category: category.is_none().then_some("Choose another category."),
+        due: due.err(),
+    };
+    let (Some(priority), Some(category), Ok(due), true) =
+        (priority, category, due, errors == Errors::default())
+    else {
+        let form = form_view(&input, &offered, &errors);
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
-    }
-    let id = state
-        .db
-        .create_request(user.id, title, &description)
-        .await?;
+    };
+    let request = NewRequest {
+        title: title.into(),
+        description,
+        priority,
+        category_id: category.map(|(id, _)| id),
+        due,
+    };
+    let id = state.db.create_request(user.id, &request).await?;
     Ok([("hx-redirect", format!("/requests/{id}"))].into_response())
 }
 
@@ -223,13 +392,6 @@ async fn find(state: &AppState, user: &User, id: i32) -> Result<WorkRequest, Web
     } else {
         Err(WebError::NotFound)
     }
-}
-
-/// Who can handle requests.
-async fn handlers(state: &AppState) -> Result<Vec<User>, WebError> {
-    let mut users = state.db.list_users().await?;
-    users.retain(|u| u.active && u.role >= Role::Editor);
-    Ok(users)
 }
 
 async fn details(
@@ -262,7 +424,7 @@ async fn details_view(
 ) -> Result<Html, WebError> {
     let entries = state.db.request_entries(r.id).await?;
     let handling = if user.role >= Role::Editor {
-        Some(handle_view(&r, &handlers(state).await?))
+        Some(handle_view(state, &r).await?)
     } else {
         None
     };
@@ -275,8 +437,11 @@ async fn details_view(
             (Card::new(html! {
                 div.row {
                     (badge(r.status))
+                    (priority_badge(r.priority))
+                    @if let Some(category) = &r.category { (Badge::new(category, Tone::Neutral)) }
                     span.muted { (r.requester) " · " (LocalTime::new(&r.created_at)) }
                     span.muted { "Assigned to " (r.assignee.as_deref().unwrap_or("nobody")) }
+                    @if r.due.is_some() { span.muted { "Needed by " (due_view(&r)) } }
                 }
                 p.text { (r.description) }
             }))
@@ -299,37 +464,33 @@ fn history_view(entries: &[Entry]) -> Html {
     }
 }
 
-fn handle_view(r: &WorkRequest, handlers: &[User]) -> Html {
+async fn handle_view(state: &AppState, r: &WorkRequest) -> Result<Html, WebError> {
+    let (handlers, categories) = (handlers(state).await?, categories(state).await?);
     let mut status = Select::new("status", "Status").value(r.status.name());
     for s in Status::ALL {
         status = status.option(s.name(), s.label());
     }
-    let current = r.assigned_to.map(|id| id.to_string()).unwrap_or_default();
-    let mut assigned = Select::new("assigned_to", "Assigned to")
-        .value(current)
-        .option("", "Nobody");
-    // Whoever has it may no longer be able to handle others.
-    if let (Some(id), Some(name)) = (r.assigned_to, &r.assignee)
-        && handlers.iter().all(|u| u.id != id)
-    {
-        assigned = assigned.option(id.to_string(), name);
-    }
-    for u in handlers {
-        assigned = assigned.option(u.id.to_string(), &u.name);
-    }
+    let due = r.due.map(|due| due.to_string()).unwrap_or_default();
     let hx = Hx::put(format!("/requests/{}", r.id))
         .target("#request")
         .swap("outerHTML");
-    HxForm::new(
+    Ok(HxForm::new(
         hx,
         html! {
             input type="hidden" name="version" value=(r.version);
-            (status)
-            (assigned)
+            div.columns {
+                (status)
+                (select("assigned_to", "Assigned to", "Nobody", r.assigned(), &handlers))
+                (priority_select(r.priority.name()))
+                (Field::new("due", "Needed by").kind("date").value(due))
+                @if !categories.is_empty() || r.category.is_some() {
+                    (select("category", "Category", "None", r.categorized(), &categories))
+                }
+            }
         },
     )
     .without_cancel()
-    .to_html()
+    .to_html())
 }
 
 #[derive(Deserialize)]
@@ -340,7 +501,73 @@ struct Handling {
     #[serde(default)]
     assigned_to: String,
     #[serde(default)]
+    priority: String,
+    #[serde(default)]
+    category: String,
+    #[serde(default)]
+    due: String,
+    #[serde(default)]
     version: i32,
+}
+
+impl Handling {
+    /// The request with these changes, or what is wrong with them.
+    fn apply(
+        &self,
+        r: &WorkRequest,
+        handlers: Vec<Named>,
+        categories: Vec<Named>,
+    ) -> Result<WorkRequest, &'static str> {
+        let assigned = chosen(&self.assigned_to, r.assigned(), handlers)
+            .ok_or("That person can't handle requests.")?;
+        let category = chosen(&self.category, r.categorized(), categories)
+            .ok_or("That category is no longer offered.")?;
+        let (assigned_to, assignee) = assigned.unzip();
+        let (category_id, category) = category.unzip();
+        Ok(WorkRequest {
+            status: Status::from_name(&self.status).ok_or("Choose a status.")?,
+            priority: Priority::from_name(&self.priority).ok_or("Choose a priority.")?,
+            due: parse_due(&self.due)?,
+            assigned_to,
+            assignee,
+            category_id,
+            category,
+            ..r.clone()
+        })
+    }
+}
+
+/// What changed, for the history. Empty if nothing did.
+fn changes(before: &WorkRequest, after: &WorkRequest) -> String {
+    let mut changes = Vec::new();
+    if after.status != before.status {
+        changes.push(format!(
+            "Status: {} → {}",
+            before.status.label(),
+            after.status.label()
+        ));
+    }
+    if after.assigned_to != before.assigned_to {
+        changes.push(format!(
+            "Assigned to: {}",
+            after.assignee.as_deref().unwrap_or("nobody")
+        ));
+    }
+    if after.priority != before.priority {
+        let (old, new) = (before.priority.label(), after.priority.label());
+        changes.push(format!("Priority: {old} → {new}"));
+    }
+    if after.category_id != before.category_id {
+        changes.push(format!(
+            "Category: {}",
+            after.category.as_deref().unwrap_or("none")
+        ));
+    }
+    if after.due != before.due {
+        let due = after.due.map_or("no date".into(), |due| due.to_string());
+        changes.push(format!("Needed by: {due}"));
+    }
+    changes.join(". ")
 }
 
 async fn handle(
@@ -359,59 +586,17 @@ async fn handle(
     if input.version != before.version {
         return failed(before, CHANGED_MEANWHILE).await;
     }
-    let assignee = if input.assigned_to
-        == before
-            .assigned_to
-            .map(|id| id.to_string())
-            .unwrap_or_default()
-    {
-        before.assigned_to.zip(before.assignee.clone())
-    } else if input.assigned_to.is_empty() {
-        None
-    } else {
-        let handler = handlers(&state)
-            .await?
-            .into_iter()
-            .find(|u| u.id.to_string() == input.assigned_to);
-        let Some(handler) = handler else {
-            return failed(before, "That person can't handle requests.").await;
-        };
-        Some((handler.id, handler.name))
+    let after = match input.apply(&before, handlers(&state).await?, categories(&state).await?) {
+        Ok(after) => after,
+        Err(error) => return failed(before, error).await,
     };
-    let Some(status) = Status::from_name(&input.status) else {
-        return failed(before, "Choose a status.").await;
-    };
-
-    let (assigned_to, assignee) = assignee.unzip();
-    let mut changes = Vec::new();
-    if status != before.status {
-        changes.push(format!(
-            "Status: {} → {}",
-            before.status.label(),
-            status.label()
-        ));
-    }
-    if assigned_to != before.assigned_to {
-        changes.push(format!(
-            "Assigned to: {}",
-            assignee.as_deref().unwrap_or("nobody")
-        ));
-    }
+    let changes = changes(&before, &after);
     if changes.is_empty() {
         return Ok(details_view(&state, &user, before, None)
             .await?
             .into_response());
     }
-    let after = WorkRequest {
-        status,
-        assigned_to,
-        ..before
-    };
-    if !state
-        .db
-        .handle_request(&after, user.id, &changes.join(". "))
-        .await?
-    {
+    if !state.db.handle_request(&after, user.id, &changes).await? {
         return failed(find(&state, &user, id).await?, CHANGED_MEANWHILE).await;
     }
     let request = find(&state, &user, id).await?;

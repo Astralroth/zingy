@@ -56,7 +56,7 @@ only keeps a digest of each one.
 Administrators add people in *Users* and send them a link to choose their password. It works
 once, for 24 hours. There are three roles, and each includes the previous one: viewers
 make requests and follow their own, editors handle everyone's and change customers, and
-administrators manage users.
+administrators manage users and the categories of the requests.
 
 If no administrator can sign in, whoever manages the server can create a link with
 `cargo run -p demo -- reset-password EMAIL`. Set `PUBLIC_URL` so that links have the right

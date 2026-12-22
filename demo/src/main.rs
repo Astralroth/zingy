@@ -1,4 +1,5 @@
 mod account;
+mod categories;
 mod customers;
 mod data;
 mod requests;
@@ -35,7 +36,9 @@ impl AppState {
             .link("Customers", "/customers")
             .link("Components", "/components");
         if user.role == Role::Admin {
-            site = site.link("Users", "/users");
+            site = site
+                .link("Categories", "/categories")
+                .link("Users", "/users");
         }
         site.account(html! {
             a href="/account" { (user.name) }
@@ -61,7 +64,10 @@ fn routes(state: AppState) -> Router {
         .route("/", get(async || Redirect::to("/requests")))
         .route("/components", get(components))
         .merge(account::routes())
-        .merge(account::only(Role::Admin, users::routes()))
+        .merge(account::only(
+            Role::Admin,
+            users::routes().merge(categories::routes()),
+        ))
         .merge(customers::routes())
         .merge(requests::routes())
         // Only the routes above this line require signing in.

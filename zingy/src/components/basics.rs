@@ -226,12 +226,13 @@ impl Tabs {
     }
 }
 
-/// Date and time, shown in the time zone and format of whoever is looking.
+/// Date, with or without time, shown in the format of whoever is looking. The time
+/// is shown in their time zone.
 #[derive(Clone, Debug)]
 pub struct LocalTime(String);
 
 impl LocalTime {
-    /// Receives it in UTC, such as `2026-12-22T15:04:05Z`.
+    /// Receives it in UTC, such as `2026-12-22T15:04:05Z`, or a day, such as `2026-12-22`.
     pub fn new(utc: impl Into<String>) -> Self {
         Self(utc.into())
     }

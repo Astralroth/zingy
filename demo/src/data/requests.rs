@@ -1,5 +1,7 @@
 //! Types of what people ask for.
 
+use chrono::NaiveDate;
+
 /// Something someone asks for. `Request` would be confused with HTTP ones.
 #[derive(Clone, Debug)]
 pub struct WorkRequest {
@@ -7,6 +9,11 @@ pub struct WorkRequest {
     pub title: String,
     pub description: String,
     pub status: Status,
+    pub priority: Priority,
+    pub category_id: Option<i32>,
+    pub category: Option<String>,
+    /// Day it is needed by.
+    pub due: Option<NaiveDate>,
     pub created_by: i32,
     pub requester: String,
     pub assigned_to: Option<i32>,
@@ -15,6 +22,78 @@ pub struct WorkRequest {
     pub created_at: String,
     /// Goes up with every change.
     pub version: i32,
+}
+
+impl WorkRequest {
+    /// Number and name of whoever has it.
+    pub fn assigned(&self) -> Option<(i32, String)> {
+        self.assigned_to.zip(self.assignee.clone())
+    }
+    /// Number and name of its category.
+    pub fn categorized(&self) -> Option<(i32, String)> {
+        self.category_id.zip(self.category.clone())
+    }
+    pub fn is_overdue(&self, today: NaiveDate) -> bool {
+        !self.status.is_closed() && self.due.is_some_and(|due| due < today)
+    }
+}
+
+/// What someone fills in to ask for something.
+#[derive(Clone, Debug)]
+pub struct NewRequest {
+    pub title: String,
+    pub description: String,
+    pub priority: Priority,
+    pub category_id: Option<i32>,
+    pub due: Option<NaiveDate>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Category {
+    pub id: i32,
+    pub name: String,
+    /// Whether new requests can have it.
+    pub active: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    Low = 1,
+    Normal,
+    High,
+    Urgent,
+}
+
+impl Priority {
+    pub const ALL: [Self; 4] = [Self::Low, Self::Normal, Self::High, Self::Urgent];
+
+    /// Name used in forms and in addresses. The database keeps the number.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Low => "low",
+            Self::Normal => "normal",
+            Self::High => "high",
+            Self::Urgent => "urgent",
+        }
+    }
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|priority| priority.name() == name)
+    }
+    pub fn from_number(number: i32) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|priority| *priority as i32 == number)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Normal => "Normal",
+            Self::High => "High",
+            Self::Urgent => "Urgent",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +119,10 @@ impl Status {
     pub fn from_name(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|status| status.name() == name)
     }
+    /// Whether there is nothing left to do.
+    pub fn is_closed(self) -> bool {
+        matches!(self, Self::Done | Self::Rejected)
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Open => "Open",
@@ -55,8 +138,12 @@ impl Status {
 pub struct RequestFilter {
     pub text: String,
     pub status: Option<Status>,
+    pub priority: Option<Priority>,
+    pub category_id: Option<i32>,
     pub created_by: Option<i32>,
     pub assigned_to: Option<i32>,
+    /// Only the ones that are overdue on this day.
+    pub overdue_on: Option<NaiveDate>,
 }
 
 /// A comment or a change in the history of a request.

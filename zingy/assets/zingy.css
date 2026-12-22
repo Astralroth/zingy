@@ -98,3 +98,7 @@ time { white-space: nowrap; }
 
 .history { margin: 0; padding: 0; list-style: none; }
 .history li + li { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }
+
+.filters { flex: 1 1 20rem; }
+.filters select { width: auto; }
+.columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 1rem; }

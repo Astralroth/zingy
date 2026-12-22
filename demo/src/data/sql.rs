@@ -10,7 +10,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 6] = [
+const MIGRATIONS: [(&str, &str); 7] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -31,6 +31,10 @@ const MIGRATIONS: [(&str, &str); 6] = [
     (
         "006_requests",
         include_str!("../../migrations/006_requests.sql"),
+    ),
+    (
+        "007_request_planning",
+        include_str!("../../migrations/007_request_planning.sql"),
     ),
 ];
 

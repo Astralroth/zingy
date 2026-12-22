@@ -5,7 +5,7 @@ mod memory;
 mod requests;
 mod sql;
 
-pub use requests::{Entry, RequestFilter, Status, WorkRequest};
+pub use requests::{Category, Entry, NewRequest, Priority, RequestFilter, Status, WorkRequest};
 pub use sql::Settings;
 use std::time::Duration;
 use zingy::{Actor, WebError};
@@ -181,12 +181,11 @@ impl Database {
     pub async fn create_request(
         &self,
         user_id: i32,
-        title: &str,
-        description: &str,
+        request: &NewRequest,
     ) -> Result<i32, WebError> {
-        forward!(self.create_request(user_id, title, description))
+        forward!(self.create_request(user_id, request))
     }
-    /// Saves the status and who it is assigned to, and adds `change` to the
+    /// Saves everything but what was asked for, and adds `change` to the
     /// history. Returns `false`, without saving, if it no longer has the same version.
     pub async fn handle_request(
         &self,
@@ -198,6 +197,17 @@ impl Database {
     }
     pub async fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
         forward!(self.comment_request(id, user_id, text))
+    }
+    pub async fn list_categories(&self) -> Result<Vec<Category>, WebError> {
+        forward!(self.list_categories())
+    }
+    /// Returns `false`, without creating it, if the name is taken.
+    pub async fn create_category(&self, name: &str) -> Result<bool, WebError> {
+        forward!(self.create_category(name))
+    }
+    /// Returns `false`, without saving, if the name is taken.
+    pub async fn update_category(&self, category: &Category) -> Result<bool, WebError> {
+        forward!(self.update_category(category))
     }
     /// Comments and changes, oldest first.
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

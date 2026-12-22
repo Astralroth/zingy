@@ -2,7 +2,7 @@
 
 mod requests;
 
-use super::{Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds};
+use super::{Category, Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -16,6 +16,7 @@ struct Data {
     rows: Vec<Customer>,
     /// The names of the people are filled in when reading them.
     requests: Vec<WorkRequest>,
+    categories: Vec<Category>,
     /// Request and author of each entry.
     entries: Vec<(i32, i32, Entry)>,
     /// Users with their password hash.

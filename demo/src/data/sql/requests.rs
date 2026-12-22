@@ -1,21 +1,42 @@
 use super::{Store, column, internal, like_pattern};
-use crate::data::{Entry, PER_PAGE, Page, RequestFilter, Status, WorkRequest, bounds};
-use mssql_rs::Row;
+use crate::data::{
+    Category, Entry, NewRequest, PER_PAGE, Page, Priority, RequestFilter, Status, WorkRequest,
+    bounds,
+};
+use chrono::NaiveDate;
+use mssql_rs::{Row, ToSql};
 use zingy::WebError;
 
 const SELECT: &str = "
     SELECT r.id, r.title, r.description, r.status, r.created_by, c.name AS requester,
            r.assigned_to, a.name AS assignee, r.version,
+           r.priority, r.category_id, k.name AS category, CONVERT(NVARCHAR(10), r.due, 23) AS due,
            CONVERT(NVARCHAR(19), r.created_at, 126) + 'Z' AS created_at
     FROM requests r
     JOIN users c ON c.id = r.created_by
-    LEFT JOIN users a ON a.id = r.assigned_to";
+    LEFT JOIN users a ON a.id = r.assigned_to
+    LEFT JOIN categories k ON k.id = r.category_id";
 
 const FILTER: &str = r"
     WHERE (r.title LIKE @P1 ESCAPE '\' OR r.description LIKE @P1 ESCAPE '\')
       AND (@P2 = '' OR r.status = @P2)
       AND (@P3 = 0 OR r.created_by = @P3)
-      AND (@P4 = 0 OR r.assigned_to = @P4)";
+      AND (@P4 = 0 OR r.assigned_to = @P4)
+      AND (@P5 = 0 OR r.priority = @P5)
+      AND (@P6 = 0 OR r.category_id = @P6)
+      AND (@P7 = '' OR (r.status IN ('open', 'in_progress')
+                        AND r.due < CONVERT(DATE, NULLIF(@P7, ''), 23)))";
+
+/// What is left to do first, then the most urgent and then the closest date.
+const ORDER: &str = "
+    ORDER BY CASE WHEN r.status IN ('open', 'in_progress') THEN 0 ELSE 1 END, r.priority DESC,
+             CASE WHEN r.due IS NULL THEN 1 ELSE 0 END, r.due, r.id DESC
+    OFFSET @P8 ROWS FETCH NEXT @P9 ROWS ONLY";
+
+/// Empty if there is no date.
+fn day(date: Option<NaiveDate>) -> String {
+    date.map(|date| date.to_string()).unwrap_or_default()
+}
 
 impl Store {
     pub async fn list_requests(
@@ -25,32 +46,28 @@ impl Store {
     ) -> Result<Page<WorkRequest>, WebError> {
         let pattern = like_pattern(&filter.text);
         let status = filter.status.map_or("", Status::name);
-        let (created_by, assigned_to) = (
-            filter.created_by.unwrap_or(0),
-            filter.assigned_to.unwrap_or(0),
-        );
+        let number = |filter: Option<i32>| filter.unwrap_or(0);
+        let (created_by, assigned_to) = (number(filter.created_by), number(filter.assigned_to));
+        let priority = number(filter.priority.map(|priority| priority as i32));
+        let (category, overdue_on) = (number(filter.category_id), day(filter.overdue_on));
+        let mut params: Vec<&dyn ToSql> = vec![
+            &pattern,
+            &status,
+            &created_by,
+            &assigned_to,
+            &priority,
+            &category,
+            &overdue_on,
+        ];
         let sql = format!("SELECT COUNT_BIG(*) AS n FROM requests r {FILTER}");
-        let count = self
-            .rows(&sql, &[&pattern, &status, &created_by, &assigned_to])
-            .await?;
+        let count = self.rows(&sql, &params).await?;
         let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
         let (current, total) = bounds(count as usize, page);
-        let skip = ((current - 1) * PER_PAGE) as i64;
-        let sql = format!(
-            "{SELECT} {FILTER} ORDER BY r.id DESC OFFSET @P5 ROWS FETCH NEXT @P6 ROWS ONLY"
-        );
+        let (skip, take) = (((current - 1) * PER_PAGE) as i64, PER_PAGE as i64);
+        params.push(&skip);
+        params.push(&take);
         let rows = self
-            .rows(
-                &sql,
-                &[
-                    &pattern,
-                    &status,
-                    &created_by,
-                    &assigned_to,
-                    &skip,
-                    &(PER_PAGE as i64),
-                ],
-            )
+            .rows(&format!("{SELECT} {FILTER} {ORDER}"), &params)
             .await?;
         let rows = rows.iter().map(request).collect::<Result<_, _>>()?;
         Ok(Page {
@@ -67,15 +84,22 @@ impl Store {
         request(rows.first().ok_or(WebError::NotFound)?)
     }
 
-    pub async fn create_request(
-        &self,
-        user_id: i32,
-        title: &str,
-        description: &str,
-    ) -> Result<i32, WebError> {
-        let sql = "INSERT INTO requests (created_by, title, description)
-                   OUTPUT INSERTED.id VALUES (@P1, @P2, @P3)";
-        let rows = self.rows(sql, &[&user_id, &title, &description]).await?;
+    pub async fn create_request(&self, user_id: i32, new: &NewRequest) -> Result<i32, WebError> {
+        let sql =
+            "INSERT INTO requests (created_by, title, description, priority, category_id, due)
+                   OUTPUT INSERTED.id
+                   VALUES (@P1, @P2, @P3, @P4, NULLIF(@P5, 0), CONVERT(DATE, NULLIF(@P6, ''), 23))";
+        let (priority, category) = (new.priority as i32, new.category_id.unwrap_or(0));
+        let due = day(new.due);
+        let params: [&dyn ToSql; 6] = [
+            &user_id,
+            &new.title,
+            &new.description,
+            &priority,
+            &category,
+            &due,
+        ];
+        let rows = self.rows(sql, &params).await?;
         column(
             rows.first()
                 .ok_or_else(|| internal("the request got no number"))?,
@@ -91,26 +115,28 @@ impl Store {
     ) -> Result<bool, WebError> {
         let sql = "SET XACT_ABORT ON;
                    BEGIN TRANSACTION;
-                   UPDATE requests SET status = @P3, assigned_to = NULLIF(@P4, 0), version += 1
+                   UPDATE requests SET status = @P3, assigned_to = NULLIF(@P4, 0), priority = @P7,
+                          category_id = NULLIF(@P8, 0), due = CONVERT(DATE, NULLIF(@P9, ''), 23),
+                          version += 1
                    WHERE id = @P1 AND version = @P2;
                    IF @@ROWCOUNT = 1
                        INSERT INTO request_entries (request_id, user_id, comment, text)
                        VALUES (@P1, @P5, 0, @P6);
                    COMMIT;";
-        let assigned_to = r.assigned_to.unwrap_or(0);
-        let changed = self
-            .execute(
-                sql,
-                &[
-                    &r.id,
-                    &r.version,
-                    &r.status.name(),
-                    &assigned_to,
-                    &user_id,
-                    &change,
-                ],
-            )
-            .await?;
+        let (assigned_to, category) = (r.assigned_to.unwrap_or(0), r.category_id.unwrap_or(0));
+        let (status, priority, due) = (r.status.name(), r.priority as i32, day(r.due));
+        let params: [&dyn ToSql; 9] = [
+            &r.id,
+            &r.version,
+            &status,
+            &assigned_to,
+            &user_id,
+            &change,
+            &priority,
+            &category,
+            &due,
+        ];
+        let changed = self.execute(sql, &params).await?;
         Ok(changed > 0)
     }
 
@@ -118,6 +144,33 @@ impl Store {
         let sql = "INSERT INTO request_entries (request_id, user_id, comment, text)
                    VALUES (@P1, @P2, 1, @P3)";
         self.change(sql, &[&id, &user_id, &text]).await
+    }
+
+    pub async fn list_categories(&self) -> Result<Vec<Category>, WebError> {
+        let rows = self
+            .rows("SELECT id, name, active FROM categories ORDER BY name", &[])
+            .await?;
+        let category = |row| {
+            Ok(Category {
+                id: column(row, "id")?,
+                name: column(row, "name")?,
+                active: column(row, "active")?,
+            })
+        };
+        rows.iter().map(category).collect()
+    }
+
+    pub async fn create_category(&self, name: &str) -> Result<bool, WebError> {
+        let sql = "INSERT INTO categories (name) SELECT @P1
+                   WHERE NOT EXISTS (SELECT 1 FROM categories WITH (UPDLOCK, HOLDLOCK) WHERE name = @P1)";
+        Ok(self.execute(sql, &[&name]).await? == 1)
+    }
+
+    pub async fn update_category(&self, c: &Category) -> Result<bool, WebError> {
+        let sql = "UPDATE categories SET name = @P2, active = @P3
+                   WHERE id = @P1 AND NOT EXISTS (
+                       SELECT 1 FROM categories WITH (UPDLOCK, HOLDLOCK) WHERE name = @P2 AND id <> @P1)";
+        Ok(self.execute(sql, &[&c.id, &c.name, &c.active]).await? == 1)
     }
 
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
@@ -139,12 +192,19 @@ impl Store {
 
 fn request(row: &Row) -> Result<WorkRequest, WebError> {
     let status: String = column(row, "status")?;
+    let priority: i32 = column(row, "priority")?;
+    let due: Option<String> = row.try_get("due").map_err(internal)?;
     Ok(WorkRequest {
         id: column(row, "id")?,
         title: column(row, "title")?,
         description: column(row, "description")?,
         status: Status::from_name(&status)
             .ok_or_else(|| internal(format!("unknown status {status}")))?,
+        priority: Priority::from_number(priority)
+            .ok_or_else(|| internal(format!("unknown priority {priority}")))?,
+        category_id: row.try_get("category_id").map_err(internal)?,
+        category: row.try_get("category").map_err(internal)?,
+        due: due.map(|due| due.parse()).transpose().map_err(internal)?,
         created_by: column(row, "created_by")?,
         requester: column(row, "requester")?,
         assigned_to: row.try_get("assigned_to").map_err(internal)?,

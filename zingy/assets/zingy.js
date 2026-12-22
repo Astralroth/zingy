@@ -34,8 +34,10 @@
   // Also when the page loads.
   document.addEventListener("htmx:load", (e) => {
     for (const time of e.detail.elt.querySelectorAll("time[datetime]")) {
-      time.textContent = new Date(time.dateTime)
-        .toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+      // A day is the same in every time zone.
+      time.textContent = time.dateTime.includes("T")
+        ? new Date(time.dateTime).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
+        : new Date(`${time.dateTime}T00:00`).toLocaleDateString([], { dateStyle: "medium" });
     }
   });
 

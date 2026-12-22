@@ -527,6 +527,130 @@ async fn respects_roles(app: &App) {
     assert_eq!(r.status(), ok);
 }
 
+async fn organizes_requests(app: &App) {
+    let (_, viewer) = new_user(app, "viewer.o@example.com", Role::Viewer).await;
+    let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
+    let post =
+        async |url: &str, cookie: &str, body: &str| submit(app, "POST", url, cookie, body).await;
+
+    // Categories: only administrators, without repeating names.
+    assert_eq!(
+        visit(app, "/categories", &viewer).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        post("/categories", &viewer, "name=IT").await.status(),
+        StatusCode::FORBIDDEN
+    );
+    for (body, status) in [
+        ("name=IT", ok),
+        ("name=it", invalid),
+        ("name=+", invalid),
+        ("name=HR", ok),
+    ] {
+        assert_eq!(
+            post("/categories", &app.cookie, body).await.status(),
+            status,
+            "{body}"
+        );
+    }
+    let categories = app.db.list_categories().await.unwrap();
+    let id = |name: &str| categories.iter().find(|c| c.name == name).unwrap().id;
+    let (it, hr) = (id("IT"), id("HR"));
+    let rename = async |body: &str| {
+        submit(app, "PUT", &format!("/categories/{hr}"), &app.cookie, body)
+            .await
+            .status()
+    };
+    assert_eq!(rename("name=it&active=true").await, invalid);
+    assert_eq!(rename("name=hr&active=true").await, ok);
+
+    let today = chrono::Local::now().date_naive();
+    let tomorrow = today + chrono::Days::new(1);
+    let yesterday = today - chrono::Days::new(1);
+    let send = async |title: &str, rest: &str| {
+        let r = post(
+            "/requests",
+            &viewer,
+            &format!("title={title}&description=x&{rest}"),
+        )
+        .await;
+        header(&r, "hx-redirect")
+            .rsplit('/')
+            .next()
+            .unwrap()
+            .parse::<i32>()
+            .ok()
+    };
+    for wrong in [
+        "priority=huge".to_owned(),
+        "priority=low&category=999999".into(),
+        "priority=low&due=2026-02-30".into(),
+        format!("priority=low&due={yesterday}"),
+    ] {
+        assert_eq!(send("Wrong", &wrong).await, None, "{wrong}");
+    }
+    let low = send("Zlow", &format!("priority=low&category={hr}&due={today}"))
+        .await
+        .unwrap();
+    let later = send("Zlater", "priority=urgent").await.unwrap();
+    let soon = send(
+        "Zsoon",
+        &format!("priority=urgent&category={it}&due={tomorrow}"),
+    )
+    .await
+    .unwrap();
+    let request = app.db.get_request(soon).await.unwrap();
+    assert_eq!(
+        (request.category.as_deref(), request.due),
+        (Some("IT"), Some(tomorrow))
+    );
+
+    // The most urgent first and, among them, the one with the closest date.
+    let found = async |query: &str| {
+        let request = Request::get(format!("/requests?q=z&{query}")).header("cookie", &viewer);
+        let html = text(call(&app.router, request.body(Body::empty()).unwrap()).await).await;
+        let mut ids = [low, later, soon].map(|id| (html.find(&format!("\"/requests/{id}\"")), id));
+        ids.sort();
+        ids.iter()
+            .filter(|(at, _)| at.is_some())
+            .map(|(_, id)| *id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(found("").await, [soon, later, low]);
+    assert_eq!(found("priority=urgent").await, [soon, later]);
+    assert_eq!(found(&format!("category={hr}")).await, [low]);
+    assert_eq!(found("view=overdue").await, [0; 0]);
+
+    // An editor can leave it overdue, and closing it is enough for it not to be.
+    let handle = async |body: String| {
+        submit(app, "PUT", &format!("/requests/{low}"), &app.cookie, &body)
+            .await
+            .status()
+    };
+    let base = format!("assigned_to=&priority=high&due={yesterday}&category={hr}");
+    // Its category stays even if it is no longer offered.
+    assert_eq!(rename("name=HR").await, ok);
+    assert_eq!(
+        send("Wrong", &format!("priority=low&category={hr}")).await,
+        None
+    );
+    assert_eq!(handle(format!("status=open&version=1&{base}")).await, ok);
+    assert_eq!(found("view=overdue").await, [low]);
+    let entries = app.db.request_entries(low).await.unwrap();
+    assert_eq!(
+        entries[0].text,
+        format!("Priority: Low → High. Needed by: {yesterday}")
+    );
+    assert_eq!(
+        handle(format!("status=open&version=2&{base}x")).await,
+        invalid
+    );
+    assert_eq!(handle(format!("status=done&version=2&{base}")).await, ok);
+    assert_eq!(found("view=overdue").await, [0; 0]);
+    assert_eq!(found("").await, [soon, later, low]);
+}
+
 async fn follows_requests(app: &App) {
     let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
@@ -547,7 +671,7 @@ async fn follows_requests(app: &App) {
     )
     .await;
     assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
-    let body = "title=New+%3Cb%3Elaptop&description=100%25+needed%0D%0ASoon";
+    let body = "priority=normal&title=New+%3Cb%3Elaptop&description=100%25+needed%0D%0ASoon";
     let r = submit(app, "POST", "/requests", &ana_cookie, body).await;
     let url = header(&r, "hx-redirect");
     let id: i32 = url.strip_prefix("/requests/").unwrap().parse().unwrap();
@@ -572,9 +696,9 @@ async fn follows_requests(app: &App) {
         ("", &editor_cookie, true),
         ("?q=100%25", &editor_cookie, true),
         ("?q=100_", &editor_cookie, false),
-        ("?status=open", &editor_cookie, true),
-        ("?status=done", &editor_cookie, false),
-        ("?mine=true", &editor_cookie, false),
+        ("?view=open", &editor_cookie, true),
+        ("?view=done", &editor_cookie, false),
+        ("?view=mine", &editor_cookie, false),
     ] {
         let html = page(&format!("/requests{query}"), cookie).await;
         assert_eq!(html.contains("laptop"), listed, "{query}");
@@ -582,7 +706,8 @@ async fn follows_requests(app: &App) {
 
     // Only editors handle them, and only editors can have them assigned.
     let handle = async |cookie: &str, status: &str, assigned: i32, version: i32| {
-        let body = format!("status={status}&assigned_to={assigned}&version={version}");
+        let body =
+            format!("status={status}&assigned_to={assigned}&version={version}&priority=normal");
         submit(app, "PUT", &url, cookie, &body).await.status()
     };
     let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
@@ -598,7 +723,7 @@ async fn follows_requests(app: &App) {
     );
     assert!([(ok, invalid), (invalid, ok)].contains(&(one, two)));
     assert!(
-        page("/requests?mine=true", &editor_cookie)
+        page("/requests?view=mine", &editor_cookie)
             .await
             .contains("laptop")
     );
@@ -624,8 +749,11 @@ async fn follows_requests(app: &App) {
     assert_eq!(texts, [(false, change), (true, "Any <i>news")]);
 
     // It can go back to nobody, and saving without changes adds nothing.
-    let body = "status=in_progress&assigned_to=&version=2";
-    for body in [body, "status=in_progress&assigned_to=&version=3"] {
+    let body = "status=in_progress&assigned_to=&priority=normal&version=2";
+    for body in [
+        body,
+        "status=in_progress&assigned_to=&priority=normal&version=3",
+    ] {
         assert_eq!(
             submit(app, "PUT", &url, &editor_cookie, body)
                 .await
@@ -806,6 +934,7 @@ in_memory!(
     keeps_an_administrator,
     changes_own_password,
     identifies_who_acts,
+    organizes_requests,
     follows_requests,
 );
 
@@ -874,6 +1003,7 @@ async fn sql_server() {
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
         identifies_who_acts(app).await;
+        organizes_requests(app).await;
         follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

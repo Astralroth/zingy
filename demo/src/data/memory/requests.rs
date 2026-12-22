@@ -1,6 +1,9 @@
-use super::{Data, Store};
-use crate::data::{Entry, PER_PAGE, Page, RequestFilter, Status, WorkRequest, bounds};
-use std::time::SystemTime;
+use super::super::{
+    Category, Entry, NewRequest, PER_PAGE, Page, RequestFilter, Status, WorkRequest, bounds,
+};
+use super::{Data, Store, same};
+use chrono::Utc;
+use std::cmp::Reverse;
 use zingy::WebError;
 
 impl Store {
@@ -18,8 +21,24 @@ impl Store {
                 && filter
                     .assigned_to
                     .is_none_or(|id| r.assigned_to == Some(id))
+                && filter
+                    .priority
+                    .is_none_or(|priority| r.priority == priority)
+                && filter
+                    .category_id
+                    .is_none_or(|id| r.category_id == Some(id))
+                && filter.overdue_on.is_none_or(|day| r.is_overdue(day))
         };
-        let found: Vec<_> = data.requests.iter().rev().filter(matches).collect();
+        let mut found: Vec<_> = data.requests.iter().filter(matches).collect();
+        found.sort_by_key(|r| {
+            (
+                r.status.is_closed(),
+                Reverse(r.priority),
+                r.due.is_none(),
+                r.due,
+                Reverse(r.id),
+            )
+        });
         let (current, total) = bounds(found.len(), page);
         let rows = found
             .into_iter()
@@ -38,20 +57,19 @@ impl Store {
         Ok(data.with_names(request.ok_or(WebError::NotFound)?))
     }
 
-    pub fn create_request(
-        &self,
-        user_id: i32,
-        title: &str,
-        description: &str,
-    ) -> Result<i32, WebError> {
+    pub fn create_request(&self, user_id: i32, new: &NewRequest) -> Result<i32, WebError> {
         let mut data = self.data()?;
         // Requests are never deleted, so the number can't repeat.
         let id = data.requests.len() as i32 + 1;
         data.requests.push(WorkRequest {
             id,
-            title: title.into(),
-            description: description.into(),
+            title: new.title.clone(),
+            description: new.description.clone(),
             status: Status::Open,
+            priority: new.priority,
+            category_id: new.category_id,
+            category: None,
+            due: new.due,
             created_by: user_id,
             requester: String::new(),
             assigned_to: None,
@@ -74,6 +92,8 @@ impl Store {
             return Ok(false);
         };
         (row.status, row.assigned_to) = (request.status, request.assigned_to);
+        (row.priority, row.category_id) = (request.priority, request.category_id);
+        row.due = request.due;
         row.version += 1;
         data.add_entry(request.id, user_id, false, change);
         Ok(true)
@@ -82,6 +102,40 @@ impl Store {
     pub fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
         self.data()?.add_entry(id, user_id, true, text);
         Ok(())
+    }
+
+    pub fn list_categories(&self) -> Result<Vec<Category>, WebError> {
+        let mut categories = self.data()?.categories.clone();
+        categories.sort_by_key(|c| c.name.to_lowercase());
+        Ok(categories)
+    }
+
+    pub fn create_category(&self, name: &str) -> Result<bool, WebError> {
+        let categories = &mut self.data()?.categories;
+        if categories.iter().any(|c| same(&c.name, name)) {
+            return Ok(false);
+        }
+        // Categories are never deleted, so the number can't repeat.
+        let id = categories.len() as i32 + 1;
+        categories.push(Category {
+            id,
+            name: name.into(),
+            active: true,
+        });
+        Ok(true)
+    }
+
+    pub fn update_category(&self, category: &Category) -> Result<bool, WebError> {
+        let categories = &mut self.data()?.categories;
+        if categories
+            .iter()
+            .any(|c| c.id != category.id && same(&c.name, &category.name))
+        {
+            return Ok(false);
+        }
+        let row = categories.iter_mut().find(|c| c.id == category.id);
+        *row.ok_or(WebError::NotFound)? = category.clone();
+        Ok(true)
     }
 
     pub fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
@@ -104,6 +158,12 @@ impl Data {
     fn with_names(&self, r: &WorkRequest) -> WorkRequest {
         WorkRequest {
             requester: self.name(r.created_by),
+            category: r.category_id.and_then(|id| {
+                self.categories
+                    .iter()
+                    .find(|c| c.id == id)
+                    .map(|c| c.name.clone())
+            }),
             assignee: r.assigned_to.map(|id| self.name(id)),
             ..r.clone()
         }
@@ -122,39 +182,5 @@ impl Data {
 
 /// Current date and time in UTC, such as `2026-12-22T15:04:05Z`.
 fn now() -> String {
-    let since_1970 = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
-    format_time(since_1970.map_or(0, |time| time.as_secs()))
-}
-
-fn format_time(seconds: u64) -> String {
-    // Days counted from March, so that the leap day is the last one of the year.
-    let days = seconds / 86_400 + 719_468;
-    let (era, day) = (days / 146_097, days % 146_097);
-    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
-    let day = day - (365 * year + year / 4 - year / 100);
-    let month = (5 * day + 2) / 153;
-    let day = day - (153 * month + 2) / 5 + 1;
-    let month = if month < 10 { month + 3 } else { month - 9 };
-    let year = year + era * 400 + u64::from(month <= 2);
-    let time = seconds % 86_400;
-    let (hour, minute, second) = (time / 3600, time / 60 % 60, time % 60);
-    format!("{year:04}-{month:02}-{day:02}T{hour:02}:{minute:02}:{second:02}Z")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::format_time;
-
-    #[test]
-    fn formats_dates() {
-        for (seconds, expected) in [
-            (0, "1970-01-01T00:00:00Z"),
-            (951_782_400, "2000-02-29T00:00:00Z"),
-            (1_709_251_199, "2024-02-29T23:59:59Z"),
-            (1_735_689_599, "2024-12-31T23:59:59Z"),
-            (1_740_787_200, "2025-03-01T00:00:00Z"),
-        ] {
-            assert_eq!(format_time(seconds), expected);
-        }
-    }
+    Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
