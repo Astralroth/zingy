@@ -3,7 +3,7 @@ use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
     RequestFilter, Status, WorkRequest, bounds,
 };
-use chrono::Utc;
+use chrono::{NaiveDate, Utc};
 use std::cmp::Reverse;
 use zingy::WebError;
 
@@ -215,6 +215,21 @@ impl Store {
             &format!("File deleted: {}", file.name),
         );
         Ok(())
+    }
+
+    pub fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
+        let mut data = self.data()?;
+        let is_new = |r: &&WorkRequest| {
+            let due = r.due.filter(|due| *due <= by);
+            !r.status.is_closed() && due.is_some() && data.reminded.get(&r.id) != due.as_ref()
+        };
+        let found = data.requests.iter().filter(is_new);
+        let mut found: Vec<_> = found.map(|r| data.with_names(r)).collect();
+        found.sort_by_key(|r| (r.due, r.id));
+        for r in &found {
+            data.reminded.extend(r.due.map(|due| (r.id, due)));
+        }
+        Ok(found)
     }
 
     pub fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

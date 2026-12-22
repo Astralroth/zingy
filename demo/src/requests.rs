@@ -2,6 +2,7 @@
 
 mod files;
 mod notices;
+pub mod reminders;
 
 use crate::{
     AppState,

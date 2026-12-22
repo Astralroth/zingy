@@ -273,7 +273,10 @@ async fn requires_signing_in(app: &App) {
                 .body(Body::empty());
             let r = call(&app.router, request.unwrap()).await;
             assert_eq!(
-                (r.status(), header(&r, "location").as_str()),
+                (
+                    r.status(),
+                    header(&r, "location").split('?').next().unwrap()
+                ),
                 (StatusCode::SEE_OTHER, "/login")
             );
         }
@@ -823,6 +826,86 @@ async fn attaches_files(app: &App) {
     assert!(app.db.list_attachments(id).await.unwrap().is_empty());
 }
 
+/// Signing in opens the page that was requested, but never another site's.
+async fn returns_after_signing_in(app: &App) {
+    let request = Request::get("/customers?q=a%26b&page=2")
+        .body(Body::empty())
+        .unwrap();
+    let r = call(&app.router, request).await;
+    let login = header(&r, "location");
+    assert_eq!(login, "/login?next=%2Fcustomers%3Fq%3Da%2526b%26page%3D2");
+    let html = text(
+        call(
+            &app.router,
+            Request::get(&login).body(Body::empty()).unwrap(),
+        )
+        .await,
+    )
+    .await;
+    assert!(html.contains("name=\"next\" value=\"/customers?q=a%26b&amp;page=2\""));
+    let password = PASSWORD.replace(' ', "+");
+    for (next, page) in [
+        ("%2Frequests%2F1%3Fa%3Db", "/requests/1?a=b"),
+        ("", "/"),
+        ("https%3A%2F%2Fevil.test", "/"),
+        ("%2F%2Fevil.test", "/"),
+        ("%2F%5Cevil.test", "/"),
+        ("%2F%09%2Fevil.test", "/"),
+        ("javascript%3Aalert(1)", "/"),
+    ] {
+        let body = format!("email={EMAIL}&password={password}&next={next}");
+        let r = call(
+            &app.router,
+            form("POST", "/login").body(body.into()).unwrap(),
+        )
+        .await;
+        assert_eq!(header(&r, "hx-redirect"), page, "{next}");
+    }
+}
+
+async fn reminds_once_per_deadline(app: &App) {
+    use crate::data::{NewRequest, Priority, Status};
+    let today = chrono::Local::now().date_naive();
+    let day = |n| today + chrono::Days::new(n);
+    let mut ids = Vec::new();
+    for due in [Some(today), Some(day(1)), Some(day(2)), None] {
+        let new = NewRequest {
+            title: "Remind".into(),
+            description: "x".into(),
+            priority: Priority::Low,
+            category_id: None,
+            due,
+        };
+        ids.push(app.db.create_request(1, &new).await.unwrap());
+    }
+    let take = async |by| {
+        let found = app.db.take_due_requests(by).await.unwrap();
+        found
+            .iter()
+            .map(|r| r.id)
+            .filter(|id| ids.contains(id))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(take(day(1)).await, ids[..2]);
+    assert_eq!(take(day(1)).await, [0; 0]);
+    // Another deadline, another reminder; and none once it is finished.
+    let mut r = app.db.get_request(ids[0]).await.unwrap();
+    r.due = Some(day(1));
+    assert!(app.db.save_request(&r, 1, "x").await.unwrap());
+    let mut r = app.db.get_request(ids[2]).await.unwrap();
+    r.status = Status::Done;
+    assert!(app.db.save_request(&r, 1, "x").await.unwrap());
+    assert_eq!(take(day(2)).await, ids[..1]);
+
+    // Each person decides whether they want emails.
+    let (user, cookie) = new_user(app, "emails.p@example.com", Role::Viewer).await;
+    for (body, emails) in [("", false), ("emails=true", true)] {
+        let r = submit(app, "POST", "/account/emails", &cookie, body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(app.db.get_user(user.id).await.unwrap().emails, emails);
+    }
+}
+
 async fn follows_requests(app: &App) {
     let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
@@ -1109,6 +1192,8 @@ in_memory!(
     organizes_requests,
     corrects_and_deletes_requests,
     attaches_files,
+    returns_after_signing_in,
+    reminds_once_per_deadline,
     follows_requests,
 );
 
@@ -1228,7 +1313,7 @@ async fn sends_emails_about_requests() {
     let mut state = crate::AppState::new(app.db.clone(), "https://zingy.test/");
     let (mailer, task) = Mailer::start(&settings).unwrap();
     state.mailer = Some(mailer);
-    app.router = zingy::mount(crate::routes(state));
+    app.router = zingy::mount(crate::routes(state.clone()));
     let received = |count: usize| {
         let wait = Duration::from_secs(10);
         let mut emails: Vec<_> = (0..count)
@@ -1284,6 +1369,50 @@ async fn sends_emails_about_requests() {
     let comment = received(1);
     assert!(comment[0].contains("<viewer@") && comment[0].contains("\nDone\n"));
 
+    // A reminder: only for whoever has it, and nothing if they don't want emails.
+    let today = chrono::Local::now().date_naive();
+    let due = format!(
+        "status=open&assigned_to={}&priority=high&due={today}",
+        editor.id
+    );
+    let handle = async |app: &App, version: i32, body: &str| {
+        let body = format!("{body}&version={version}");
+        submit(app, "PUT", &url, &app.cookie, &body).await.status()
+    };
+    assert_eq!(handle(&app, 2, &due).await, StatusCode::OK);
+    received(2);
+    crate::requests::reminders::send(&state, today)
+        .await
+        .unwrap();
+    crate::requests::reminders::send(&state, today)
+        .await
+        .unwrap();
+    let reminder = &received(1)[0];
+    assert!(
+        reminder.contains("<editor@") && reminder.contains("Subject: 1 request needs attention")
+    );
+    assert!(reminder.contains(&format!(
+        "Needed by {today}\nhttps://zingy.test/requests/1\n"
+    )));
+
+    // Whoever can no longer see it, or doesn't want emails, gets none.
+    app.db
+        .update_user(&User {
+            role: Role::Viewer,
+            ..editor.clone()
+        })
+        .await
+        .unwrap();
+    app.db
+        .set_emails(app.db.get_request(1).await.unwrap().created_by, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        handle(&app, 3, &due.replace("high", "low")).await,
+        StatusCode::OK
+    );
+    app.db.update_user(&editor).await.unwrap();
+
     // When closing, the ones waiting are sent and nothing else is left.
     submit(
         &app,
@@ -1293,7 +1422,7 @@ async fn sends_emails_about_requests() {
         "comment=Thanks",
     )
     .await;
-    drop(app);
+    drop((app, state));
     task.await.unwrap();
     assert!(received(1)[0].contains("<editor@"));
     assert!(emails.try_recv().is_err());
@@ -1372,6 +1501,8 @@ async fn sql_server() {
         organizes_requests(app).await;
         corrects_and_deletes_requests(app).await;
         attaches_files(app).await;
+        returns_after_signing_in(app).await;
+        reminds_once_per_deadline(app).await;
         follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

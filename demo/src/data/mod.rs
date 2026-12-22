@@ -5,6 +5,7 @@ mod memory;
 mod requests;
 mod sql;
 
+use chrono::NaiveDate;
 pub use requests::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
     RequestFilter, Status, WorkRequest,
@@ -40,6 +41,8 @@ pub struct User {
     pub email: String,
     pub role: Role,
     pub active: bool,
+    /// Whether they want emails about requests.
+    pub emails: bool,
 }
 
 impl User {
@@ -239,6 +242,14 @@ impl Database {
         user_id: i32,
     ) -> Result<(), WebError> {
         forward!(self.delete_attachment(request, id, user_id))
+    }
+    /// Requests not finished that are needed by a day, only the first time for each
+    /// deadline.
+    pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
+        forward!(self.take_due_requests(by))
+    }
+    pub async fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
+        forward!(self.set_emails(user_id, emails))
     }
     /// Comments and changes, oldest first.
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

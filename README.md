@@ -69,7 +69,9 @@ application at `http://localhost:3000`. In production, put it behind a proxy wit
 
 With a mail server in the `SMTP_*` variables of `.env.example`, editors and administrators
 get an email for each new request, and whoever made or has a request gets one when it is
-changed or commented on. Nobody gets one about what they did themselves.
+changed or commented on. Nobody gets one about what they did themselves. The day before a
+request is needed, whoever has it gets a reminder; if nobody does, every editor. Each person
+can turn emails off in their account.
 
 `cargo run -p demo -- test-email ADDRESS` sends one to check the settings. They are sent in
 the background, up to three times if the server fails. What can't be sent goes to the log,

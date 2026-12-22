@@ -126,7 +126,7 @@ fn set_cookie(value: &str, max_age: u64) -> HeaderValue {
 }
 
 /// Sends the browser to another page, whether htmx made the request or not.
-pub fn redirect(request: &HeaderMap, url: &'static str) -> Response {
+pub fn redirect(request: &HeaderMap, url: &str) -> Response {
     if request.get("hx-request").is_some_and(|v| v == "true") {
         ([("hx-redirect", url)], ()).into_response()
     } else {

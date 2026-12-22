@@ -183,7 +183,9 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         let (mailer, task) = mail::Mailer::start(settings)?;
         (state.mailer, sending) = (Some(mailer), Some(task));
     }
+    let reminders = tokio::spawn(requests::reminders::keep_sending(state.clone()));
     zingy::serve(routes(state), &format!("{host}:{port}")).await?;
+    reminders.abort();
     if let Some(task) = sending {
         // The ones still waiting. The system doesn't let programs take long to close.
         let _ = tokio::time::timeout(Duration::from_secs(5), task).await;

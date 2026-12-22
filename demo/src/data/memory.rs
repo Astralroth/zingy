@@ -20,6 +20,8 @@ struct Data {
     requests: Vec<WorkRequest>,
     last_request: i32,
     categories: Vec<Category>,
+    /// Deadline of the last reminder of each request.
+    reminded: HashMap<i32, chrono::NaiveDate>,
     last_attachment: i32,
     /// Request and content of each file.
     attachments: Vec<(i32, Attachment, Vec<u8>)>,
@@ -169,6 +171,7 @@ impl Store {
             email: email.into(),
             role: Role::Admin,
             active: true,
+            emails: true,
         };
         data.users.push((user, hash.into()));
         Ok(true)
@@ -192,6 +195,7 @@ impl Store {
             email: email.into(),
             role,
             active: true,
+            emails: true,
         };
         data.users.push((user, String::new()));
         Ok(Some(id))
@@ -220,6 +224,13 @@ impl Store {
             data.links.remove(&user.id);
         }
         Ok(true)
+    }
+
+    pub fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        let row = data.users.iter_mut().find(|(u, _)| u.id == user_id);
+        row.ok_or(WebError::NotFound)?.0.emails = emails;
+        Ok(())
     }
 
     pub fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {

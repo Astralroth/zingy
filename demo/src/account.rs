@@ -8,7 +8,7 @@ use crate::{
 use axum::{
     Extension, Form, Router,
     extract::{Query, Request, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -75,6 +75,7 @@ pub fn public_routes() -> Router<AppState> {
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/account", get(account_page).post(change_password))
+        .route("/account/emails", post(set_emails))
         .route("/logout", post(logout))
 }
 
@@ -89,7 +90,7 @@ pub async fn require_login(
         None => None,
     };
     let Some(user) = user else {
-        return Ok(redirect(request.headers(), "/login"));
+        return Ok(redirect(request.headers(), &login_url(&request)));
     };
     let actor = user.actor();
     request.extensions_mut().insert::<User>(user);
@@ -101,6 +102,29 @@ pub async fn require_login(
         .headers_mut()
         .insert(header::CACHE_CONTROL, no_store);
     Ok(response)
+}
+
+/// Sign-in page that then opens the one requested, such as the link in an email.
+fn login_url(request: &Request) -> String {
+    let url = request
+        .uri()
+        .path_and_query()
+        .map_or("/", |url| url.as_str());
+    let is_page = request.method() == Method::GET && !request.headers().contains_key("hx-request");
+    if !is_page || url == "/" || !is_local(url) {
+        return "/login".into();
+    }
+    let query = serde_urlencoded::to_string([("next", url)]);
+    format!("/login?{}", query.expect("text always encodes"))
+}
+
+/// Whether an address belongs to this application. Browsers read `\` as `/` and
+/// ignore tabs and line breaks, so `//other.site` can be disguised.
+fn is_local(url: &str) -> bool {
+    url.len() <= 1000
+        && url.starts_with('/')
+        && !url.starts_with("//")
+        && !url.contains(|c: char| c == '\\' || c.is_control())
 }
 
 /// Limits some routes to a role, or a higher one. They must also go through
@@ -121,15 +145,15 @@ fn public_page(title: &str, content: Html) -> Html {
     Site::new("Zingy").page(title, "", html! { div.narrow { (content) } })
 }
 
-async fn start_session(state: &AppState, user: &User) -> Result<Response, WebError> {
+async fn start_session(state: &AppState, user: &User, next: &str) -> Result<Response, WebError> {
     let token = SessionToken::new()?;
     state
         .db
         .create_session(&token.digest(), user.id, SESSION)
         .await?;
-    let go_home = [("hx-redirect", "/")];
+    let go = [("hx-redirect", if is_local(next) { next } else { "/" })];
     let cookie = [(header::SET_COOKIE, token.cookie(SESSION))];
-    Ok((cookie, go_home, Extension(user.actor())).into_response())
+    Ok((cookie, go, Extension(user.actor())).into_response())
 }
 
 /// Form that replaces itself with the response.
@@ -143,30 +167,43 @@ pub fn own_form(url: &str, save: &str, fields: Html) -> Html {
 
 #[derive(Deserialize)]
 struct Login {
+    /// Page to open afterwards.
+    #[serde(default)]
+    next: String,
     #[serde(default)]
     email: String,
     #[serde(default)]
     password: String,
 }
 
-fn login_form(email: &str, error: Option<&str>) -> Html {
+fn login_form(next: &str, email: &str, error: Option<&str>) -> Html {
     own_form(
         "/login",
         "Sign in",
         html! {
             @if let Some(error) = error { (Alert::new(error, Tone::Danger)) }
+            input type="hidden" name="next" value=(next);
             (Field::new("email", "Email").kind("email").value(email).autocomplete("username").required())
             (Field::new("password", "Password").kind("password").autocomplete("current-password").required())
         },
     )
 }
 
-async fn login_page(State(state): State<AppState>) -> Result<Html, WebError> {
+#[derive(Deserialize)]
+struct Destination {
+    #[serde(default)]
+    next: String,
+}
+
+async fn login_page(
+    State(state): State<AppState>,
+    Query(Destination { next }): Query<Destination>,
+) -> Result<Html, WebError> {
     Ok(public_page(
         "Sign in",
         html! {
             @if state.db.has_users().await? {
-                (Card::new(login_form("", None)))
+                (Card::new(login_form(&next, "", None)))
             } @else {
                 (Alert::new(
                     "There are no accounts yet. Open the setup link shown in the server's console.",
@@ -183,8 +220,9 @@ async fn login(
     Form(input): Form<Login>,
 ) -> Result<Response, WebError> {
     let email = input.email.trim();
-    let failed =
-        |status: StatusCode, error| Ok((status, login_form(email, Some(error))).into_response());
+    let failed = |status: StatusCode, error| {
+        Ok((status, login_form(&input.next, email, Some(error))).into_response())
+    };
     const WRONG: &str = "Wrong email or password.";
     if email.len() > 254 {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
@@ -206,7 +244,7 @@ async fn login(
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     };
     state.limits.clear(&key, &address);
-    start_session(&state, &user).await
+    start_session(&state, &user, &input.next).await
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, WebError> {
@@ -343,7 +381,7 @@ async fn setup(
         .find_login(&input.email)
         .await?
         .ok_or(WebError::NotFound)?;
-    start_session(&state, &user).await
+    start_session(&state, &user, "/").await
 }
 
 /// Creates a link for someone to choose their password. It works once, for 24 hours.
@@ -420,7 +458,7 @@ async fn choose_password(
     state
         .limits
         .clear(&user.email.to_lowercase(), &client.key());
-    start_session(&state, &user).await
+    start_session(&state, &user, "/").await
 }
 
 #[derive(Deserialize)]
@@ -457,9 +495,31 @@ async fn account_page(State(state): State<AppState>, Extension(user): Extension<
                     p { "Changing it closes your sessions on other devices." }
                     (change_form(None, [None; 2]))
                 }).title("Password"))
+                @if state.mailer.is_some() { (Card::new(emails_form(user.emails)).title("Emails")) }
             }
         },
     )
+}
+
+#[derive(Deserialize)]
+struct Emails {
+    #[serde(default)]
+    emails: bool,
+}
+
+fn emails_form(emails: bool) -> Html {
+    let field = Checkbox::new("emails", "Email me about requests").checked(emails);
+    own_form("/account/emails", "Save", field.to_html())
+}
+
+async fn set_emails(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Form(Emails { emails }): Form<Emails>,
+) -> Result<Response, WebError> {
+    state.db.set_emails(user.id, emails).await?;
+    let toast = Actions::new().toast(Tone::Success, "Your preference was saved.");
+    Ok((toast, emails_form(emails)).into_response())
 }
 
 async fn change_password(

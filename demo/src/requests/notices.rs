@@ -27,8 +27,9 @@ pub async fn created(state: &AppState, actor: &User, id: i32) {
 
 /// Tells whoever made it and whoever has it what changed or was said.
 pub async fn updated(state: &AppState, actor: &User, id: i32, what: &str, text: &str) {
-    let involved =
-        |user: &User, r: &WorkRequest| user.id == r.created_by || Some(user.id) == r.assigned_to;
+    let involved = |user: &User, r: &WorkRequest| {
+        user.id == r.created_by || Some(user.id) == r.assigned_to && user.role >= Role::Editor
+    };
     notify(state, actor, id, what, |_| text.into(), involved).await;
 }
 
@@ -59,7 +60,7 @@ async fn notify(
     );
     for user in users
         .iter()
-        .filter(|u| u.active && u.id != actor.id && to(u, &r))
+        .filter(|u| u.active && u.emails && u.id != actor.id && to(u, &r))
     {
         mailer.send(&user.email, &subject, &text);
     }
