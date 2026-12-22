@@ -152,6 +152,7 @@ async fn new() -> Html {
 
 async fn create(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
     input.name = input.name.trim().into();
@@ -181,6 +182,12 @@ async fn create(
         ));
     };
     let user = state.db.get_user(id).await?;
+    tracing::info!(
+        "{} created {} as {}",
+        me.actor().0,
+        user.actor().0,
+        role.name()
+    );
     let link = password_link(&state, id).await?;
     Ok((Actions::new().event(CHANGED), link_view(&user, &link)).into_response())
 }
@@ -198,6 +205,7 @@ async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html
 
 async fn update(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Path(id): Path<i32>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
@@ -229,6 +237,12 @@ async fn update(
             },
         ));
     }
+    let (role, active) = (changed.role.name(), changed.active);
+    tracing::info!(
+        "{} saved {}: {role}, active: {active}",
+        me.actor().0,
+        changed.actor().0
+    );
     let text = format!("{} was saved.", changed.name);
     Ok((
         Actions::new().toast(Tone::Success, text).event(CHANGED),

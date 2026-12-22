@@ -6,7 +6,7 @@ mod sql;
 
 pub use sql::Settings;
 use std::time::Duration;
-use zingy::WebError;
+use zingy::{Actor, WebError};
 
 pub const PER_PAGE: usize = 8;
 
@@ -32,6 +32,13 @@ pub struct User {
     pub email: String,
     pub role: Role,
     pub active: bool,
+}
+
+impl User {
+    /// How it appears in the logs.
+    pub fn actor(&self) -> Actor {
+        Actor(format!("user:{}", self.id))
+    }
 }
 
 /// What a user can do. Each role includes the previous ones.

@@ -16,7 +16,7 @@ use axum::{
 use serde::Deserialize;
 use std::time::Duration;
 use zingy::{
-    ClientIp,
+    Actor, ClientIp,
     auth::{
         Attempts, SessionToken, digest, hash_password, random_token, redirect, verify_password,
     },
@@ -91,8 +91,10 @@ pub async fn require_login(
     let Some(user) = user else {
         return Ok(redirect(request.headers(), "/login"));
     };
+    let actor = user.actor();
     request.extensions_mut().insert::<User>(user);
     let mut response = next.run(request).await;
+    response.extensions_mut().insert::<Actor>(actor);
     // Nothing private stays in the browser after signing out.
     let no_store = HeaderValue::from_static("no-store");
     response
@@ -119,14 +121,15 @@ fn public_page(title: &str, content: Html) -> Html {
     Site::new("Zingy").page(title, "", html! { div.narrow { (content) } })
 }
 
-async fn start_session(state: &AppState, user_id: i32) -> Result<Response, WebError> {
+async fn start_session(state: &AppState, user: &User) -> Result<Response, WebError> {
     let token = SessionToken::new()?;
     state
         .db
-        .create_session(&token.digest(), user_id, SESSION)
+        .create_session(&token.digest(), user.id, SESSION)
         .await?;
     let go_home = [("hx-redirect", "/")];
-    Ok(([(header::SET_COOKIE, token.cookie(SESSION))], go_home).into_response())
+    let cookie = [(header::SET_COOKIE, token.cookie(SESSION))];
+    Ok((cookie, go_home, Extension(user.actor())).into_response())
 }
 
 /// Form that replaces itself with the response.
@@ -189,15 +192,21 @@ async fn login(
     let key = email.to_lowercase();
     let address = client.key();
     if !state.limits.allow(&key, &address) {
+        tracing::warn!("sign-in blocked from {address}: too many attempts");
         return failed(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
     let (user, hash) = state.db.find_login(email).await?.unzip();
+    // Not what was typed: some people write their password in the wrong field.
+    let account = user
+        .as_ref()
+        .map_or("unknown account".into(), |u| u.actor().0);
     let correct = verify_password(input.password, hash.filter(|h| !h.is_empty())).await?;
     let Some(user) = user.filter(|user| correct && user.active) else {
+        tracing::warn!("sign-in failed from {address}: {account}");
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     };
     state.limits.clear(&key, &address);
-    start_session(&state, user.id).await
+    start_session(&state, &user).await
 }
 
 async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, WebError> {
@@ -334,7 +343,7 @@ async fn setup(
         .find_login(&input.email)
         .await?
         .ok_or(WebError::NotFound)?;
-    start_session(&state, user.id).await
+    start_session(&state, &user).await
 }
 
 /// Creates a link for someone to choose their password. It works once, for 24 hours.
@@ -411,7 +420,7 @@ async fn choose_password(
     state
         .limits
         .clear(&user.email.to_lowercase(), &client.key());
-    start_session(&state, user.id).await
+    start_session(&state, &user).await
 }
 
 #[derive(Deserialize)]

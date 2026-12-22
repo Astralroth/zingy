@@ -20,6 +20,7 @@ mod site;
 pub use client::ClientIp;
 pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
+pub use log::Actor;
 pub use site::Site;
 
 use axum::{Router, middleware};

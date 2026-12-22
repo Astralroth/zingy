@@ -533,6 +533,28 @@ async fn keeps_an_administrator(app: &App) {
     assert_eq!(r.status(), StatusCode::NOT_FOUND);
 }
 
+/// Every request is logged with whoever made it.
+async fn identifies_who_acts(app: &App) {
+    let (user, cookie) = new_user(app, "acts@example.com", Role::Viewer).await;
+    let actor = |r: &Response| r.extensions().get::<zingy::Actor>().map(|a| a.0.clone());
+    let expected = Some(format!("user:{}", user.id));
+    // Also when it is forbidden.
+    let r = submit(app, "DELETE", "/customers/2", &cookie, "").await;
+    assert_eq!(
+        (r.status(), actor(&r)),
+        (StatusCode::FORBIDDEN, expected.clone())
+    );
+    let body = "email=acts@example.com&password=only+for+tests";
+    assert_eq!(
+        actor(&submit(app, "POST", "/login", "", body).await),
+        expected
+    );
+    assert_eq!(
+        actor(&submit(app, "POST", "/login", "", "email=x&password=x").await),
+        None
+    );
+}
+
 async fn changes_own_password(app: &App) {
     let email = "changes@example.com";
     let (_, here) = new_user(app, email, Role::Viewer).await;
@@ -635,6 +657,7 @@ in_memory!(
     respects_roles,
     keeps_an_administrator,
     changes_own_password,
+    identifies_who_acts,
 );
 
 /// Nobody notices that the server closed the connections that were waiting.
@@ -700,6 +723,7 @@ async fn sql_server() {
         respects_roles(app).await;
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
+        identifies_who_acts(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });
     let result = checks.await;
