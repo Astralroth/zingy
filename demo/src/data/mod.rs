@@ -16,6 +16,8 @@ pub struct Customer {
     pub name: String,
     pub email: String,
     pub active: bool,
+    /// Goes up with every change.
+    pub version: i32,
 }
 
 pub struct Page {
@@ -151,7 +153,9 @@ impl Database {
     ) -> Result<(), WebError> {
         forward!(self.create(name, email, active))
     }
-    pub async fn update_customer(&self, customer: Customer) -> Result<(), WebError> {
+    /// Returns `false`, without saving, if it no longer has the same version:
+    /// someone else changed it or deleted it.
+    pub async fn update_customer(&self, customer: Customer) -> Result<bool, WebError> {
         forward!(self.update(customer))
     }
     pub async fn delete_customer(&self, id: i32) -> Result<(), WebError> {

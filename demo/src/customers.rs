@@ -56,10 +56,15 @@ struct Input {
     email: String,
     #[serde(default)]
     active: bool,
+    /// The one being edited, to notice if someone else changes it meanwhile.
+    #[serde(default)]
+    version: i32,
 }
 
 #[derive(Default)]
 struct Errors {
+    /// What the customer says now, if someone else changed it.
+    changed: Option<Customer>,
     name: Option<&'static str>,
     email: Option<&'static str>,
 }
@@ -77,6 +82,7 @@ impl Input {
             },
             email: (!valid_email(&self.email))
                 .then_some("Enter a valid email, like ana@example.com."),
+            changed: None,
         };
         if errors.name.is_none() && errors.email.is_none() {
             Ok(())
@@ -155,6 +161,13 @@ fn form_view(id: Option<i32>, input: &Input, errors: Errors) -> Html {
         None => ("New customer", Hx::post("/customers")),
     };
     let fields = html! {
+        @if let Some(c) = &errors.changed {
+            (Alert::new(format!(
+                "Someone else changed this customer. It now says: {}, {}, {}. Save again to replace it with yours.",
+                c.name, c.email, if c.active { "active" } else { "inactive" },
+            ), Tone::Warning))
+        }
+        input type="hidden" name="version" value=(input.version);
         (Field::new("name", "Name").value(&input.name).required().max_length(80).error(errors.name))
         (Field::new("email", "Email").kind("email").value(&input.email).required().error(errors.email))
         (Checkbox::new("active", "Active customer").checked(input.active))
@@ -205,21 +218,14 @@ async fn create(
 }
 
 async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html, WebError> {
-    let Customer {
-        name,
-        email,
-        active,
-        ..
-    } = state.db.get_customer(id).await?;
-    Ok(form_view(
-        Some(id),
-        &Input {
-            name,
-            email,
-            active,
-        },
-        Errors::default(),
-    ))
+    let c = state.db.get_customer(id).await?;
+    let input = Input {
+        name: c.name,
+        email: c.email,
+        active: c.active,
+        version: c.version,
+    };
+    Ok(form_view(Some(id), &input, Errors::default()))
 }
 
 async fn update(
@@ -230,22 +236,23 @@ async fn update(
     if let Err(errors) = input.validate() {
         return Ok(with_errors(Some(id), &input, errors));
     }
-    let message = format!("{} was saved.", input.name);
-    let Input {
-        name,
-        email,
-        active,
-    } = input;
-    state
-        .db
-        .update_customer(Customer {
-            id,
-            name,
-            email,
-            active,
-        })
-        .await?;
-    Ok(done(message))
+    let customer = Customer {
+        id,
+        name: input.name.clone(),
+        email: input.email.clone(),
+        active: input.active,
+        version: input.version,
+    };
+    if !state.db.update_customer(customer).await? {
+        let current = state.db.get_customer(id).await?;
+        input.version = current.version;
+        let errors = Errors {
+            changed: Some(current),
+            ..Errors::default()
+        };
+        return Ok(with_errors(Some(id), &input, errors));
+    }
+    Ok(done(format!("{} was saved.", input.name)))
 }
 
 async fn delete(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Response, WebError> {

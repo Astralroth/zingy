@@ -8,7 +8,7 @@ use std::{process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 4] = [
+const MIGRATIONS: [(&str, &str); 5] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -21,6 +21,10 @@ const MIGRATIONS: [(&str, &str); 4] = [
     (
         "004_roles_and_password_links",
         include_str!("../../migrations/004_roles_and_password_links.sql"),
+    ),
+    (
+        "005_customer_version",
+        include_str!("../../migrations/005_customer_version.sql"),
     ),
 ];
 
@@ -210,7 +214,7 @@ impl Store {
         let (current, total) = Page::bounds(count as usize, page);
         let rows = self
             .rows(
-                r"SELECT id, name, email, active FROM customers
+                r"SELECT id, name, email, active, version FROM customers
                   WHERE name LIKE @P1 ESCAPE '\' OR email LIKE @P1 ESCAPE '\'
                   ORDER BY name, id
                   OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY",
@@ -230,7 +234,7 @@ impl Store {
     }
 
     pub async fn get(&self, id: i32) -> Result<Customer, WebError> {
-        let sql = "SELECT id, name, email, active FROM customers WHERE id = @P1";
+        let sql = "SELECT id, name, email, active, version FROM customers WHERE id = @P1";
         let rows = self.rows(sql, &[&id]).await?;
         customer(rows.first().ok_or(WebError::NotFound)?)
     }
@@ -240,10 +244,11 @@ impl Store {
         self.change(sql, &[&name, &email, &active]).await
     }
 
-    pub async fn update(&self, c: Customer) -> Result<(), WebError> {
-        let sql = "UPDATE customers SET name = @P2, email = @P3, active = @P4 WHERE id = @P1";
-        self.change(sql, &[&c.id, &c.name, &c.email, &c.active])
-            .await
+    pub async fn update(&self, c: Customer) -> Result<bool, WebError> {
+        let sql = "UPDATE customers SET name = @P2, email = @P3, active = @P4, version += 1
+                   WHERE id = @P1 AND version = @P5";
+        let params: [&dyn ToSql; 5] = [&c.id, &c.name, &c.email, &c.active, &c.version];
+        Ok(self.execute(sql, &params).await? == 1)
     }
 
     pub async fn delete(&self, id: i32) -> Result<(), WebError> {
@@ -458,6 +463,7 @@ fn customer(row: &Row) -> Result<Customer, WebError> {
         name: column(row, "name")?,
         email: column(row, "email")?,
         active: column(row, "active")?,
+        version: column(row, "version")?,
     })
 }
 

@@ -54,6 +54,7 @@ impl Store {
                 name: name.into(),
                 email: format!("customer{id}@example.com"),
                 active: id % 4 != 0,
+                version: 1,
             })
             .collect();
         Self(Arc::new(Mutex::new(Data {
@@ -111,15 +112,22 @@ impl Store {
             name: name.into(),
             email: email.into(),
             active,
+            version: 1,
         });
         Ok(())
     }
 
-    pub fn update(&self, customer: Customer) -> Result<(), WebError> {
+    pub fn update(&self, customer: Customer) -> Result<bool, WebError> {
         let mut data = self.data()?;
-        let row = data.rows.iter_mut().find(|c| c.id == customer.id);
-        *row.ok_or(WebError::NotFound)? = customer;
-        Ok(())
+        let same = |c: &&mut Customer| c.id == customer.id && c.version == customer.version;
+        let Some(row) = data.rows.iter_mut().find(same) else {
+            return Ok(false);
+        };
+        *row = Customer {
+            version: customer.version + 1,
+            ..customer
+        };
+        Ok(true)
     }
 
     pub fn delete(&self, id: i32) -> Result<(), WebError> {

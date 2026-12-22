@@ -136,7 +136,8 @@ async fn creates_edits_and_deletes(app: &App) {
     let (_, html) = view(app, "/customers?q=zoe").await;
     assert!(html.contains("Zoé &lt;b&gt;") && !html.contains("Zoé <b>"));
 
-    let change = form("PUT", "/customers/21").body("name=Zulema&email=z%40example.com".into());
+    let change =
+        form("PUT", "/customers/21").body("name=Zulema&email=z%40example.com&version=1".into());
     assert_eq!(send(app, change.unwrap()).await.0, StatusCode::OK);
     let (_, html) = view(app, "/customers?q=zulema").await;
     assert!(html.contains("Inactive"));
@@ -145,6 +146,41 @@ async fn creates_edits_and_deletes(app: &App) {
     assert_eq!(send(app, delete()).await.0, StatusCode::OK);
     assert_eq!(send(app, delete()).await.0, StatusCode::NOT_FOUND);
     assert_eq!(view(app, "/customers/21").await.0, StatusCode::NOT_FOUND);
+}
+
+async fn notices_simultaneous_edits(app: &App) {
+    let edit = async |name: &str, version: i32| {
+        let body = format!("name={name}&email=n%40example.com&version={version}");
+        let r = submit(app, "PUT", "/customers/5", &app.cookie, &body).await;
+        (r.status(), text(r).await)
+    };
+    let (_, html) = view(app, "/customers/5").await;
+    assert!(html.contains(r#"name="version" value="1""#));
+    let (one, two) = tokio::join!(edit("One", 1), edit("Two", 1));
+    let (saved, mine, (status, html)) = if one.0 == StatusCode::OK {
+        ("One", "Two", two)
+    } else {
+        ("Two", "One", one)
+    };
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(app.db.get_customer(5).await.unwrap().name, saved);
+    // It shows both, and saving again is a decision.
+    assert!(html.contains(&format!("It now says: {saved}, n@example.com, inactive")));
+    assert!(html.contains(&format!(r#"value="{mine}""#)));
+    assert!(html.contains(r#"name="version" value="2""#));
+    assert_eq!(edit(mine, 2).await.0, StatusCode::OK);
+    assert_eq!(app.db.get_customer(5).await.unwrap().name, mine);
+
+    // If it was deleted, there is nothing to replace.
+    let r = submit(
+        app,
+        "PUT",
+        "/customers/999",
+        &app.cookie,
+        "name=X&email=x%40x.com",
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
 }
 
 async fn returns_form_errors(app: &App) {
@@ -470,7 +506,7 @@ async fn respects_roles(app: &App) {
         assert_eq!(visit(app, url, &editor).await, for_editor, "editor {url}");
         assert_eq!(visit(app, url, &app.cookie).await, ok, "admin {url}");
     }
-    let customer = "name=Changed&email=c%40example.com";
+    let customer = "name=Changed&email=c%40example.com&version=1";
     let user = "name=Me&email=me%40example.com&role=admin&active=true";
     for (method, url, body) in [
         ("POST", "/customers", customer),
@@ -646,6 +682,7 @@ in_memory!(
     whole_page_or_fragment,
     searches_and_paginates,
     creates_edits_and_deletes,
+    notices_simultaneous_edits,
     returns_form_errors,
     rejects_cross_site_requests,
     serves_assets_and_components,
@@ -713,6 +750,7 @@ async fn sql_server() {
         let app = &app(customers).await;
         searches_and_paginates(app).await;
         creates_edits_and_deletes(app).await;
+        notices_simultaneous_edits(app).await;
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;
         treats_special_characters_as_text(app).await;
