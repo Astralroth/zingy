@@ -97,7 +97,14 @@ impl<S: Send + Sync> FromRequestParts<S> for HtmxRequest {
 ///
 /// Return it next to the content: `(Actions::new().toast(…), html! {})`.
 #[derive(Clone, Debug, Default)]
-pub struct Actions(Map<String, Value>);
+pub struct Actions {
+    own: Map<String, Value>,
+    announced: Vec<String>,
+}
+
+/// Events for the pages of other people. See [`Live`](crate::Live).
+#[derive(Clone)]
+pub(crate) struct Announced(pub Vec<String>);
 
 impl Actions {
     pub fn new() -> Self {
@@ -106,12 +113,20 @@ impl Actions {
     /// Shows a temporary message.
     pub fn toast(mut self, tone: Tone, text: impl Into<String>) -> Self {
         let toast = json!({ "tone": tone.class(), "text": text.into() });
-        self.0.insert("zingy:toast".into(), toast);
+        self.own.insert("zingy:toast".into(), toast);
         self
     }
-    /// Fires an event other elements can listen to in order to refresh.
+    /// Fires an event other elements can listen to in order to refresh. With
+    /// [`Live`](crate::Live), also in the pages that other people have open.
     pub fn event(mut self, name: impl Into<String>) -> Self {
-        self.0.insert(name.into(), Value::Bool(true));
+        let name = name.into();
+        self.own.insert(name.clone(), Value::Bool(true));
+        self.announce(name)
+    }
+    /// Fires an event only in the pages that other people have open, for when this one is
+    /// already up to date. It needs [`Live`](crate::Live).
+    pub fn announce(mut self, name: impl Into<String>) -> Self {
+        self.announced.push(name.into());
         self
     }
 }
@@ -120,9 +135,14 @@ impl IntoResponseParts for Actions {
     type Error = Infallible;
 
     fn into_response_parts(self, mut parts: ResponseParts) -> Result<ResponseParts, Infallible> {
-        let value = HeaderValue::from_str(&ascii_json(&Value::Object(self.0)))
-            .expect("escaped JSON is printable ASCII");
-        parts.headers_mut().insert("hx-trigger", value);
+        if !self.own.is_empty() {
+            let value = HeaderValue::from_str(&ascii_json(&Value::Object(self.own)))
+                .expect("escaped JSON is printable ASCII");
+            parts.headers_mut().insert("hx-trigger", value);
+        }
+        if !self.announced.is_empty() {
+            parts.extensions_mut().insert(Announced(self.announced));
+        }
         Ok(parts)
     }
 }

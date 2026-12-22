@@ -41,6 +41,7 @@ pub struct Site {
     cancel: String,
     discard: [String; 2],
     menu: String,
+    live: Option<String>,
     skip: String,
     errors: ErrorTexts,
 }
@@ -58,6 +59,7 @@ impl Site {
                 "Close without saving".into(),
             ],
             menu: "Menu".into(),
+            live: None,
             skip: "Skip to the content".into(),
             errors: ErrorTexts::default(),
         }
@@ -77,6 +79,12 @@ impl Site {
     /// Content at the end of the top bar, such as the user's name and a sign-out button.
     pub fn account(mut self, content: Html) -> Self {
         self.account = Some(content);
+        self
+    }
+
+    /// Address that answers [`Live::listen`](crate::Live::listen).
+    pub fn live(mut self, url: impl Into<String>) -> Self {
+        self.live = Some(url.into());
         self
     }
 
@@ -120,6 +128,7 @@ impl Site {
                     meta charset="utf-8";
                     meta name="viewport" content="width=device-width, initial-scale=1";
                     meta name="htmx-config" content=(HTMX_CONFIG);
+                    @if let Some(url) = &self.live { meta name="zingy-live" content=(url); }
                     title { (title) " · " (self.name) }
                     link rel="icon" href="data:,";
                     // Without `defer`: it goes before anything is drawn.

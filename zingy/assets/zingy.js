@@ -37,8 +37,8 @@
   };
 
   // Compared with what the server sent.
-  const isChanged = (dialog) => "changed" in dialog.dataset ||
-    [...dialog.querySelectorAll("form :is(input, textarea, select)")].some((field) =>
+  const isChanged = (part) => "changed" in part.dataset ||
+    [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some((field) =>
       field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
         : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
           : field.value !== field.defaultValue);
@@ -278,6 +278,45 @@
     selectTab(next);
     next.focus();
   });
+
+  // What other people change. While the tab is hidden it doesn't listen, and on its return the
+  // server says when each thing last changed.
+  const liveUrl = document.querySelector("meta[name=zingy-live]")?.content;
+  if (liveUrl) {
+    let source, seen, timer;
+    const own = new Map();
+    const pending = new Set();
+    // Reloading now would lose what is being typed or chosen.
+    const isBusy = () => isChanged(document.querySelector("main")) || document.querySelector(".selection:not([hidden])");
+    const reload = () => {
+      timer = undefined;
+      if (!pending.size) return;
+      if (isBusy()) return void (timer = setTimeout(reload, 2000));
+      for (const name of pending) {
+        // This same page did it, and already knows.
+        if (!(Date.now() - own.get(name) < 5000)) document.body.dispatchEvent(new CustomEvent(name, { bubbles: true }));
+      }
+      pending.clear();
+    };
+    const listen = () => {
+      if (document.hidden) return source?.close();
+      if (source && source.readyState !== EventSource.CLOSED) return;
+      source = new EventSource(liveUrl);
+      source.onmessage = (e) => {
+        const now = JSON.parse(e.data);
+        for (const name in now) if (seen && seen[name] !== now[name]) pending.add(name);
+        seen = now;
+        // Not everybody at the same time.
+        timer ??= setTimeout(reload, 300 + Math.random() * 700);
+      };
+    };
+    document.addEventListener("htmx:beforeOnLoad", (e) => {
+      const names = e.detail.xhr.getResponseHeader("zingy-announced");
+      for (const name of names?.split(" ") ?? []) own.set(name, Date.now());
+    });
+    document.addEventListener("visibilitychange", listen);
+    listen();
+  }
 
   document.addEventListener("zingy:toast", (e) => showToast(e.detail.tone, e.detail.text));
   const showError = (name) => showToast("danger", document.getElementById("toasts").dataset[name]);

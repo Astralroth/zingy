@@ -39,6 +39,13 @@ sign-ins and changes to users.
 
 Watch `/health` with whatever monitoring you use.
 
+## Live updates
+
+Each page on screen keeps a request to `/live` open. It hasn't been tested behind a proxy yet.
+nginx is told not to hold back what it says, and Caddy shouldn't either. If the changes of other
+people take minutes to appear, the proxy is holding them back: with IIS, lower the response
+buffer of Application Request Routing. Everything else works the same without it.
+
 ## If it is slow
 
 `busy` in the log means that the database didn't answer in time or that every connection was

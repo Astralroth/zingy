@@ -108,6 +108,14 @@ to the standard error output or, with `LOG_DIR`, to a file per day that is delet
 days, without what follows `?` in the address, since it can hold
 secrets. A proxy in front of the application should leave it out of its logs too.
 
+## Live updates
+
+What someone changes appears in the lists that other people have open. `Live` sends the names of
+the events in `Actions` to every page, and each one asks again for what it shows, so nobody sees
+more than they should. It waits while someone is typing or choosing rows, and pages in hidden
+tabs catch up when they are shown again. It only reaches people who use the same process: with
+several copies of the application, each one tells its own.
+
 ## Creating a project
 
 `cargo run -p zingy --example tasks` starts the smallest application, in a single file.

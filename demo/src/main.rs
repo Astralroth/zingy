@@ -22,12 +22,14 @@ use std::{path::PathBuf, sync::Arc, time::Duration};
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{auth, prelude::*};
+use zingy::{Live, auth, prelude::*};
 
 #[derive(Clone)]
 struct AppState {
     db: Database,
     limits: account::Limits,
+    /// Keeps the lists of other people up to date.
+    live: Live,
     /// Allows creating the first account. `None` if there was one on startup.
     setup_token: Option<Arc<str>>,
     /// Address people use to open the application, for the links sent to them.
@@ -39,7 +41,9 @@ struct AppState {
 impl AppState {
     /// Menu and sign-out button for whoever has signed in.
     fn site(&self, user: &User) -> Site {
-        let mut site = Site::new("Zingy").link("Requests", "/requests");
+        let mut site = Site::new("Zingy")
+            .live("/live")
+            .link("Requests", "/requests");
         if user.role >= Role::Editor {
             site = site.link("Summary", "/summary");
         }
@@ -65,6 +69,7 @@ impl AppState {
         Self {
             db,
             limits: account::Limits::new(),
+            live: Live::new(),
             setup_token: None,
             public_url: public_url.trim_end_matches('/').into(),
             mailer: None,
@@ -73,9 +78,14 @@ impl AppState {
 }
 
 fn routes(state: AppState) -> Router {
+    let live = state.live.clone();
     let login = middleware::from_fn_with_state(state.clone(), account::require_login);
-    Router::new()
+    let routes = Router::new()
         .route("/", get(async || Redirect::to("/requests")))
+        .route(
+            "/live",
+            get(async |State(state): State<AppState>| state.live.listen()),
+        )
         .route("/components", get(components))
         .route("/components/slow", get(slow_component))
         .route("/components/side", get(side_component))
@@ -93,7 +103,8 @@ fn routes(state: AppState) -> Router {
         .route_layer(login)
         .merge(account::public_routes())
         .route("/health", get(health))
-        .with_state(state)
+        .with_state(state);
+    live.announcing(routes)
 }
 
 /// Logs to the standard error output or, with `LOG_DIR`, to a file per day in

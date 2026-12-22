@@ -1175,6 +1175,29 @@ async fn shows_a_calendar(app: &App) {
     }
 }
 
+async fn tells_other_people_what_changed(app: &App) {
+    let (_, viewer) = new_user(app, "live@example.com", Role::Viewer).await;
+    assert_eq!(visit(app, "/live", "").await, StatusCode::SEE_OTHER);
+    let request = Request::get("/live").header("cookie", &viewer);
+    let r = call(&app.router, request.body(Body::empty()).unwrap()).await;
+    assert_eq!(header(&r, "content-type"), "text/event-stream");
+    let r = submit(
+        app,
+        "POST",
+        "/requests",
+        &viewer,
+        "title=Live&description=x&priority=low",
+    )
+    .await;
+    assert_eq!(
+        header(&r, "zingy-announced"),
+        "request-changed requests-changed"
+    );
+    // What fails changes nothing.
+    let r = submit(app, "POST", "/requests", &viewer, "title=").await;
+    assert_eq!(header(&r, "zingy-announced"), "");
+}
+
 async fn keeps_field_ids_unique(app: &App) {
     app.db.create_category("Unique").await.unwrap();
     let body = "title=Ids&description=x&priority=low";
@@ -1642,6 +1665,7 @@ in_memory!(
     returns_after_signing_in,
     notices_simultaneous_user_edits,
     keeps_field_ids_unique,
+    tells_other_people_what_changed,
     shows_a_calendar,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
@@ -1977,6 +2001,7 @@ async fn sql_server() {
         returns_after_signing_in(app).await;
         notices_simultaneous_user_edits(app).await;
         keeps_field_ids_unique(app).await;
+        tells_other_people_what_changed(app).await;
         shows_a_calendar(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;

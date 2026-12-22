@@ -3,6 +3,7 @@
 //! - [`components`]: interface pieces; insert any of them in `html!` with `(…)`.
 //! - [`Hx`]: typed htmx attributes.
 //! - [`Actions`]: toasts and events the server sends to the browser.
+//! - [`Live`]: what someone changes, also in the pages that other people have open.
 //! - [`Site`]: the layout shared by every page.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
@@ -18,6 +19,7 @@ mod client;
 pub mod components;
 mod error;
 mod hx;
+mod live;
 mod log;
 mod security;
 mod site;
@@ -25,6 +27,7 @@ mod site;
 pub use client::ClientIp;
 pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
+pub use live::Live;
 pub use log::Actor;
 pub use site::{ErrorTexts, Site};
 
@@ -54,6 +57,7 @@ pub async fn serve(routes: Router, address: &str) -> std::io::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
+            live::close();
         })
         .await
 }

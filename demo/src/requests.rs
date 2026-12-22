@@ -28,6 +28,8 @@ use zingy::prelude::*;
 
 /// Event that makes the details reload.
 const CHANGED: &str = "request-changed";
+/// Event that makes the list reload.
+const LIST_CHANGED: &str = "requests-changed";
 
 pub fn routes() -> Router<AppState> {
     let handling = Router::new()
@@ -235,7 +237,7 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
     for r in &page.rows {
         table = table.row([
             html! {
-                a href={ "/requests/" (r.id) } { "#" (r.id) " " (r.title) }
+                a id={ "request-" (r.id) } href={ "/requests/" (r.id) } { "#" (r.id) " " (r.title) }
                 @if let Some(category) = &r.category { div.muted { (category) } }
             },
             badge(r.status).to_html(),
@@ -246,7 +248,9 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
         ]);
     }
     html! {
-        div id="list" {
+        div id="list" hx-get=(filter.url()) hx-trigger={ (LIST_CHANGED) " from:body" }
+            hx-target="this" hx-swap="outerHTML"
+        {
             input type="hidden" name="sort" value=(filter.sort);
             nav.views aria-label="Filter" {
                 @for (text, view) in views {
@@ -474,12 +478,18 @@ async fn create(
     };
     let id = state.db.create_request(user.id, &request).await?;
     notices::created(&state, &user, id).await;
-    Ok(go_to(&format!("/requests/{id}")))
+    Ok(changed_and_go_to(&format!("/requests/{id}")))
 }
 
 /// Makes the browser open a page.
 fn go_to(url: &str) -> Response {
     [("hx-redirect", url)].into_response()
+}
+
+/// The same, after a change that the pages of other people should show.
+fn changed_and_go_to(url: &str) -> Response {
+    let changed = Actions::new().announce(CHANGED).announce(LIST_CHANGED);
+    (changed, go_to(url)).into_response()
 }
 
 /// Whoever made it can correct it until someone starts handling it.
@@ -569,7 +579,7 @@ async fn update(
     if !changes.is_empty() {
         notices::updated(&state, &user, id, "Updated", &changes).await;
     }
-    Ok(go_to(&format!("/requests/{id}")))
+    Ok(changed_and_go_to(&format!("/requests/{id}")))
 }
 
 async fn delete(
@@ -590,7 +600,7 @@ async fn delete(
     }
     let text = format!("Deleted the request #{id}, {}", request.title);
     state.record(&user, &text).await;
-    Ok(go_to("/requests"))
+    Ok(changed_and_go_to("/requests"))
 }
 
 /// Browsers send line breaks as two characters.
@@ -850,7 +860,10 @@ async fn handle(
     let request = find(&state, &user, id).await?;
     let view = details_view(&state, &user, request, None).await?;
     Ok((
-        Actions::new().toast(Tone::Success, "The request was updated."),
+        Actions::new()
+            .toast(Tone::Success, "The request was updated.")
+            .announce(CHANGED)
+            .announce(LIST_CHANGED),
         view,
     )
         .into_response())
