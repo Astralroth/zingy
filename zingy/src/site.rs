@@ -4,6 +4,33 @@ use maud::{DOCTYPE, Html, html};
 // No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
 const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422|429","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
 
+/// What appears when an action fails.
+#[derive(Clone, Debug)]
+pub struct ErrorTexts {
+    pub forbidden: String,
+    /// What it acts on isn't there any more.
+    pub missing: String,
+    /// It may have been done, only too late to answer.
+    pub busy: String,
+    /// Any other error of the server.
+    pub failed: String,
+    /// The server can't be reached.
+    pub offline: String,
+}
+
+impl Default for ErrorTexts {
+    fn default() -> Self {
+        Self {
+            forbidden: "You don't have permission to do that.".into(),
+            missing: "That item no longer exists.".into(),
+            busy: "The server is taking too long. Check whether it was done before trying again."
+                .into(),
+            failed: "The action could not be completed.".into(),
+            offline: "Can't reach the server.".into(),
+        }
+    }
+}
+
 /// Application name and menu, shared by every page.
 #[derive(Clone, Debug)]
 pub struct Site {
@@ -13,6 +40,7 @@ pub struct Site {
     account: Option<Html>,
     cancel: String,
     menu: String,
+    errors: ErrorTexts,
 }
 
 impl Site {
@@ -24,6 +52,7 @@ impl Site {
             account: None,
             cancel: "Cancel".into(),
             menu: "Menu".into(),
+            errors: ErrorTexts::default(),
         }
     }
 
@@ -56,6 +85,12 @@ impl Site {
         self
     }
 
+    /// What appears when an action fails.
+    pub fn error_texts(mut self, texts: ErrorTexts) -> Self {
+        self.errors = texts;
+        self
+    }
+
     /// Whole page. `active` is the menu URL marked as current.
     pub fn page(&self, title: &str, active: &str, content: Html) -> Html {
         let v = VERSION.as_str();
@@ -78,7 +113,7 @@ impl Site {
                 body {
                     header.topbar {
                         a.brand href="/" { (self.name) }
-                        @if !self.links.is_empty() {
+                        @if !self.links.is_empty() || self.account.is_some() {
                             button.button.neutral.open-menu type="button" aria-controls="main-menu" aria-expanded="false" { (self.menu) }
                         }
                         div id="main-menu" {
@@ -99,9 +134,35 @@ impl Site {
                             button value="ok" {}
                         }
                     }
-                    div id="toasts" popover="manual" role="status" aria-live="polite" {}
+                    div id="toasts" popover="manual" role="status" aria-live="polite"
+                        data-forbidden=(self.errors.forbidden) data-missing=(self.errors.missing)
+                        data-busy=(self.errors.busy) data-failed=(self.errors.failed)
+                        data-offline=(self.errors.offline) {}
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_screens_always_reach_the_account() {
+        let page = |site: Site| site.page("T", "/", html! {}).into_string();
+        assert!(!page(Site::new("A")).contains("open-menu"));
+        assert!(page(Site::new("A").link("B", "/b")).contains("open-menu"));
+        assert!(page(Site::new("A").account(html! { "Ana" })).contains("open-menu"));
+    }
+
+    #[test]
+    fn translates_the_errors() {
+        let texts = ErrorTexts {
+            offline: "Sin conexión".into(),
+            ..ErrorTexts::default()
+        };
+        let page = Site::new("A").error_texts(texts).page("T", "/", html! {});
+        assert!(page.into_string().contains("data-offline=\"Sin conexión\""));
     }
 }

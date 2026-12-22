@@ -144,7 +144,7 @@ impl maud::ToHtml for Greeting {
 
 ## Other languages
 
-Built-in texts default to English. Change them with `Site::lang`, `Site::cancel_text`, `Site::menu_text`, `ThemeButton::label`, `HxForm::save_text`,
+Built-in texts default to English. Change them with `Site::lang`, `Site::cancel_text`, `Site::menu_text`, `Site::error_texts`, `ThemeButton::label`, `HxForm::save_text`,
 `HxForm::cancel_text`, `Modal::close_label`, `Pagination::texts`, `Pagination::label`, `Breadcrumbs::label`,
 `Lazy::texts`, `CopyText::texts`, `Options::empty_text`, `Table::empty_text` and
 `SearchBox::label`. The connection error messages are in `zingy/assets/zingy.js`.

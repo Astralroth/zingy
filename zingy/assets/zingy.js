@@ -33,8 +33,6 @@
       dialog.querySelector("input:not([type=hidden]), select, textarea"))?.focus();
   });
 
-  // If what had the focus was replaced, the keyboard goes on from what replaced it
-  // instead of going back to the start of the page.
   document.addEventListener("htmx:confirm", (e) => {
     const { question, elt, issueRequest } = e.detail;
     if (!question) return;
@@ -104,7 +102,8 @@
     if (e.target.closest(".options")) e.preventDefault();
   });
   document.addEventListener("focusout", (e) => {
-    if (!e.target.matches("[role=combobox]")) return;
+    // Going to another window keeps it as the active element: it will go on from there.
+    if (!e.target.matches("[role=combobox]") || document.activeElement === e.target) return;
     showOptions(e.target, false);
     // Text that isn't an option would look as if it had been chosen.
     if (!e.target.previousElementSibling.value) e.target.value = "";
@@ -124,6 +123,8 @@
     e.preventDefault();
   });
 
+  // If what had the focus was replaced, the keyboard goes on from what replaced it
+  // instead of going back to the start of the page.
   const hadFocus = new WeakSet();
   document.addEventListener("htmx:beforeSwap", (e) => {
     const { target, xhr } = e.detail;
@@ -219,16 +220,8 @@
   });
 
   document.addEventListener("zingy:toast", (e) => showToast(e.detail.tone, e.detail.text));
-  // It may have been done, only too late to answer.
-  const busy = "The server is taking too long. Check whether it was done before trying again.";
+  const showError = (name) => showToast("danger", document.getElementById("toasts").dataset[name]);
   document.addEventListener("htmx:responseError", (e) =>
-    showToast("danger", {
-      403: "You don't have permission to do that.",
-      404: "That item no longer exists.",
-      502: busy,
-      503: busy,
-      504: busy,
-    }[e.detail.xhr.status] ?? "The action could not be completed."));
-  document.addEventListener("htmx:sendError", () =>
-    showToast("danger", "Can't reach the server."));
+    showError({ 403: "forbidden", 404: "missing", 502: "busy", 503: "busy", 504: "busy" }[e.detail.xhr.status] ?? "failed"));
+  document.addEventListener("htmx:sendError", () => showError("offline"));
 })();

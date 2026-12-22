@@ -24,6 +24,16 @@ fn main() -> io::Result<()> {
         .expect("it is in a workspace");
     env::set_current_dir(root)?;
     let options: Vec<String> = env::args().skip(1).collect();
+    // They leave the program in another folder, and an old one would start.
+    let elsewhere = ["--release", "-r", "--profile", "--target"];
+    if let Some(option) = options
+        .iter()
+        .find(|o| elsewhere.contains(&o.split('=').next().unwrap_or(o)))
+    {
+        return Err(io::Error::other(format!(
+            "{option} doesn't work with cargo dev"
+        )));
+    }
     // Cargo leaves every program of the workspace in the same folder.
     let folder = env::current_exe()?.with_file_name("");
     let built = folder.join(format!("{PACKAGE}{}", env::consts::EXE_SUFFIX));

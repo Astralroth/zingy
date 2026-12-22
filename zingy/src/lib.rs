@@ -26,14 +26,14 @@ pub use client::ClientIp;
 pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use log::Actor;
-pub use site::Site;
+pub use site::{ErrorTexts, Site};
 
 use axum::{Router, middleware};
 
 /// Everything you need to write a page.
 pub mod prelude {
     pub use crate::components::*;
-    pub use crate::{Actions, HtmxRequest, Hx, Site, WebError};
+    pub use crate::{Actions, ErrorTexts, HtmxRequest, Hx, Site, WebError};
     pub use maud::{Html, ToHtml, html};
 }
 
