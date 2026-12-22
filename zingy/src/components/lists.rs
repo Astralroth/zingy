@@ -29,8 +29,9 @@ impl Table {
     }
     /// Turns the headers into links that sort. `keys` has one per column, empty if it
     /// can't be sorted, and `current` is the one in use, with a `-` in front if it is
-    /// in reverse. `url` receives the same and returns its address. It only draws the
-    /// headers: whoever provides the rows sorts them, and must check the key.
+    /// in reverse. `url` receives the next one and returns its address: the key, then in
+    /// reverse and then empty, for the usual order. It only draws the headers: whoever
+    /// provides the rows sorts them, and must check the key.
     pub fn sortable(
         mut self,
         keys: impl IntoIterator<Item = &'static str>,
@@ -39,10 +40,10 @@ impl Table {
         url: impl Fn(&str) -> String,
     ) -> Self {
         let link = |key: &str| {
-            let next = if key == current {
-                format!("-{key}")
-            } else {
-                key.into()
+            let next = match current.strip_prefix('-') {
+                None if key == current => format!("-{key}"),
+                Some(reversed) if key == reversed => String::new(),
+                _ => key.into(),
             };
             (key.to_owned(), url(&next))
         };
@@ -181,6 +182,6 @@ mod tests {
         assert!(up.contains("<th scope=\"col\"><a id=\"sort-email\" href=\"/x?s=email\""));
         assert!(up.contains("<th scope=\"col\">Notes</th>"));
         let down = html("-name");
-        assert!(down.contains("aria-sort=\"descending\"><a id=\"sort-name\" href=\"/x?s=name\""));
+        assert!(down.contains("aria-sort=\"descending\"><a id=\"sort-name\" href=\"/x?s=\""));
     }
 }

@@ -172,6 +172,45 @@ pub struct RequestFilter {
     pub due_between: Option<(NaiveDate, NaiveDate)>,
     /// Only the ones that are overdue on this day.
     pub overdue_on: Option<NaiveDate>,
+    /// `None` puts first what is most urgent.
+    pub order: Option<RequestOrder>,
+}
+
+/// What requests are sorted by, and whether in reverse.
+#[derive(Clone, Copy, Debug)]
+pub struct RequestOrder {
+    pub by: RequestColumn,
+    pub reverse: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum RequestColumn {
+    Number,
+    Status,
+    Priority,
+    /// Without a date, always at the end.
+    Due,
+    Requester,
+    /// Without anyone, always at the end.
+    Assignee,
+}
+
+impl RequestOrder {
+    /// Reads the name of a column, with a `-` in front if in reverse.
+    pub fn from_name(name: &str) -> Option<Self> {
+        let column = name.strip_prefix('-');
+        let by = match column.unwrap_or(name) {
+            "number" => RequestColumn::Number,
+            "status" => RequestColumn::Status,
+            "priority" => RequestColumn::Priority,
+            "due" => RequestColumn::Due,
+            "requester" => RequestColumn::Requester,
+            "assignee" => RequestColumn::Assignee,
+            _ => return None,
+        };
+        let reverse = column.is_some();
+        Some(Self { by, reverse })
+    }
 }
 
 /// A comment or a change in the history of a request.

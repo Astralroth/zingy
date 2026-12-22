@@ -8,12 +8,12 @@ use crate::{
 };
 use axum::{
     Extension, Form, Router,
-    extract::{Path, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use zingy::prelude::*;
 
 /// Event that makes the list reload.
@@ -28,12 +28,38 @@ pub fn routes() -> Router<AppState> {
         .route("/users/{id}/link", post(link))
 }
 
+#[derive(Deserialize, Serialize)]
+struct Order {
+    #[serde(default)]
+    sort: String,
+}
+
+impl Order {
+    fn url(sort: &str) -> String {
+        let query = serde_urlencoded::to_string(Self { sort: sort.into() });
+        format!("/users?{}", query.expect("text always encodes"))
+    }
+}
+
 async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
     HtmxRequest(fragment): HtmxRequest,
+    Query(Order { sort }): Query<Order>,
 ) -> Result<Html, WebError> {
-    let list = list_view(&state.db.list_users().await?);
+    let mut users = state.db.list_users().await?;
+    // They come by name, and stay so among equals. There are never many.
+    match sort.trim_start_matches('-') {
+        "name" => users.sort_by_key(|u| u.name.to_lowercase()),
+        "email" => users.sort_by_key(|u| u.email.to_lowercase()),
+        "role" => users.sort_by_key(|u| u.role),
+        "status" => users.sort_by_key(|u| !u.active),
+        _ => {}
+    }
+    if sort.starts_with('-') {
+        users.reverse();
+    }
+    let list = list_view(&users, &sort);
     if fragment {
         return Ok(list);
     }
@@ -45,8 +71,13 @@ async fn list(
     }))
 }
 
-fn list_view(users: &[User]) -> Html {
-    let mut table = Table::new(["Name", "Email", "Role", "Status", ""]);
+fn list_view(users: &[User], sort: &str) -> Html {
+    let mut table = Table::new(["Name", "Email", "Role", "Status", ""]).sortable(
+        ["name", "email", "role", "status", ""],
+        sort,
+        "#list",
+        Order::url,
+    );
     for u in users {
         let url = format!("/users/{}", u.id);
         let (status, tone) = if u.active {
@@ -73,7 +104,7 @@ fn list_view(users: &[User]) -> Html {
         ]);
     }
     html! {
-        div id="list" hx-get="/users" hx-trigger={ (CHANGED) " from:body" }
+        div id="list" hx-get=(Order::url(sort)) hx-trigger={ (CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
         { (table) }
     }

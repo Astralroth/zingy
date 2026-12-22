@@ -1,7 +1,7 @@
 use super::{FILE_TIME, Store, column, internal, like_pattern};
 use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
-    Priority, RequestFilter, Status, WorkRequest, bounds,
+    Priority, RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest, bounds,
 };
 use chrono::NaiveDate;
 use mssql_rs::{Row, ToSql};
@@ -32,10 +32,32 @@ const FILTER: &str = r"
                                   AND CONVERT(DATE, NULLIF(@P11, ''), 23))";
 
 /// What is left to do first, then the most urgent and then the closest date.
-const ORDER: &str = "
-    ORDER BY CASE WHEN r.status IN ('open', 'in_progress') THEN 0 ELSE 1 END, r.priority DESC,
-             CASE WHEN r.due IS NULL THEN 1 ELSE 0 END, r.due, r.id DESC
-    OFFSET @P12 ROWS FETCH NEXT @P13 ROWS ONLY";
+const URGENT_FIRST: &str = "
+    CASE WHEN r.status IN ('open', 'in_progress') THEN 0 ELSE 1 END, r.priority DESC,
+             CASE WHEN r.due IS NULL THEN 1 ELSE 0 END, r.due, r.id DESC";
+
+/// What goes after `ORDER BY`. Always up to the number, so that no page repeats another's.
+fn order_by(order: Option<RequestOrder>) -> String {
+    let Some(RequestOrder { by, reverse }) = order else {
+        return URGENT_FIRST.into();
+    };
+    let way = if reverse { "DESC" } else { "ASC" };
+    match by {
+        RequestColumn::Number => format!("r.id {way}"),
+        RequestColumn::Status => format!(
+            "CASE r.status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'done' THEN 2
+                           ELSE 3 END {way}, r.id DESC"
+        ),
+        RequestColumn::Priority => format!("r.priority {way}, r.id DESC"),
+        RequestColumn::Due => {
+            format!("CASE WHEN r.due IS NULL THEN 1 ELSE 0 END, r.due {way}, r.id DESC")
+        }
+        RequestColumn::Requester => format!("c.name {way}, r.id DESC"),
+        RequestColumn::Assignee => {
+            format!("CASE WHEN a.name IS NULL THEN 1 ELSE 0 END, a.name {way}, r.id DESC")
+        }
+    }
+}
 
 /// Empty if there is no date.
 fn day(date: Option<NaiveDate>) -> String {
@@ -101,7 +123,11 @@ impl Store {
         params.push(Box::new(skip as i64));
         params.push(Box::new(take as i64));
         let params: Vec<&dyn ToSql> = params.iter().map(|p| &**p).collect();
-        let sql = format!("{SELECT} {FILTER} {ORDER}");
+        let sql = format!(
+            "{SELECT} {FILTER} ORDER BY {}
+             OFFSET @P12 ROWS FETCH NEXT @P13 ROWS ONLY",
+            order_by(filter.order)
+        );
         self.rows(&sql, &params)
             .await?
             .iter()

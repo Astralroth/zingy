@@ -1,10 +1,10 @@
 use super::{Data, Store, same};
 use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
-    RequestFilter, Status, WorkRequest, bounds,
+    RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest, bounds,
 };
 use chrono::{NaiveDate, Utc};
-use std::cmp::Reverse;
+use std::cmp::{Ordering, Reverse};
 use zingy::WebError;
 
 impl Store {
@@ -55,7 +55,8 @@ impl Store {
                 && (!filter.pending || pending)
                 && (!filter.unassigned || pending && r.assigned_to.is_none())
         };
-        let mut found: Vec<_> = data.requests.iter().filter(matches).collect();
+        let found = data.requests.iter().filter(matches);
+        let mut found: Vec<_> = found.map(|r| data.with_names(r)).collect();
         found.sort_by_key(|r| {
             let due = (r.due.is_none(), r.due);
             (
@@ -65,11 +66,11 @@ impl Store {
                 Reverse(r.id),
             )
         });
-        Ok(found
-            .into_iter()
-            .take(max)
-            .map(|r| data.with_names(r))
-            .collect())
+        if let Some(order) = filter.order {
+            found.sort_by(|a, b| compare(order, a, b));
+        }
+        found.truncate(max);
+        Ok(found)
     }
 
     pub fn get_request(&self, id: i32) -> Result<WorkRequest, WebError> {
@@ -301,4 +302,32 @@ impl Data {
 /// Current date and time in UTC, such as `2026-12-22T15:04:05Z`.
 fn now() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
+fn compare(
+    RequestOrder { by, reverse }: RequestOrder,
+    a: &WorkRequest,
+    b: &WorkRequest,
+) -> Ordering {
+    let (first, second) = if reverse { (b, a) } else { (a, b) };
+    let position = |r: &WorkRequest| Status::ALL.iter().position(|status| *status == r.status);
+    let person = |r: &WorkRequest| r.assignee.as_ref().map(|name| name.to_lowercase());
+    let order = match by {
+        RequestColumn::Number => first.id.cmp(&second.id),
+        RequestColumn::Status => position(first).cmp(&position(second)),
+        RequestColumn::Priority => first.priority.cmp(&second.priority),
+        RequestColumn::Due => {
+            let nothing = a.due.is_none().cmp(&b.due.is_none());
+            nothing.then(first.due.cmp(&second.due))
+        }
+        RequestColumn::Requester => {
+            let name = |r: &WorkRequest| r.requester.to_lowercase();
+            name(first).cmp(&name(second))
+        }
+        RequestColumn::Assignee => {
+            let nobody = person(a).is_none().cmp(&person(b).is_none());
+            nobody.then_with(|| person(first).cmp(&person(second)))
+        }
+    };
+    order.then(b.id.cmp(&a.id))
 }

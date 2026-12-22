@@ -8,7 +8,7 @@ mod sql;
 use chrono::NaiveDate;
 pub use requests::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
-    RequestFilter, Status, WorkRequest,
+    RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest,
 };
 pub use sql::Settings;
 use std::time::Duration;

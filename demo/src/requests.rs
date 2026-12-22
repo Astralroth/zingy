@@ -10,7 +10,8 @@ use crate::{
     AppState,
     account::{only, own_form},
     data::{
-        Category, Entry, NewRequest, Page, Priority, RequestFilter, Role, Status, User, WorkRequest,
+        Category, Entry, NewRequest, Page, Priority, RequestFilter, RequestOrder, Role, Status,
+        User, WorkRequest,
     },
 };
 use axum::{
@@ -88,6 +89,9 @@ struct Filter {
     /// Number of the category, or nothing.
     #[serde(default)]
     category: String,
+    /// See [`RequestOrder::from_name`]. Empty for what is most urgent first.
+    #[serde(default)]
+    sort: String,
     #[serde(default)]
     page: usize,
 }
@@ -116,6 +120,7 @@ impl Filter {
             unassigned: view == "unassigned",
             due_between: (view == "soon").then(|| (today(), today() + Days::new(7))),
             overdue_on: (view == "overdue").then(today),
+            order: RequestOrder::from_name(&self.sort),
         }
     }
 }
@@ -149,7 +154,7 @@ async fn list(
 fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
     html! {
         form."row filters" action="/requests" hx-get="/requests" hx-target="#list" hx-swap="outerHTML"
-            hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true"
+            hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true" hx-include="#list [name=sort]"
         {
             input type="hidden" name="view" value=(filter.view);
             input.search type="search" name="q" value=(filter.q) autocomplete="off"
@@ -203,7 +208,27 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
         "Requested by",
         "Assigned to",
     ])
-    .empty_text("There are no requests here.");
+    .empty_text("There are no requests here.")
+    .sortable(
+        [
+            "number",
+            "status",
+            "priority",
+            "due",
+            "requester",
+            "assignee",
+        ],
+        &filter.sort,
+        "#list",
+        |sort| {
+            Filter {
+                sort: sort.into(),
+                page: 1,
+                ..filter.clone()
+            }
+            .url()
+        },
+    );
     for r in &page.rows {
         table = table.row([
             html! {
@@ -219,6 +244,7 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
     }
     html! {
         div id="list" {
+            input type="hidden" name="sort" value=(filter.sort);
             nav.views aria-label="Filter" {
                 @for (text, view) in views {
                     a href=(view_url(view)) aria-current=[(filter.view == view).then_some("true")] { (text) }

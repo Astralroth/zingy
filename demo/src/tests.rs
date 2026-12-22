@@ -158,6 +158,48 @@ async fn sorts_customers(app: &App) {
     assert_eq!(all("id;DROP+TABLE+customers").await, names);
 }
 
+async fn sorts_requests_and_users(app: &App) {
+    let (_, editor) = new_user(app, "sorts@example.com", Role::Editor).await;
+    for (title, more) in [
+        ("one", "priority=low&due=2090-03-01"),
+        ("two", "priority=urgent"),
+        ("three", "priority=normal&due=2090-01-01"),
+    ] {
+        let body = format!("title=Sorted+{title}&description=x&{more}");
+        let r = submit(app, "POST", "/requests", &editor, &body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let order = async |sort: &str| {
+        let url = format!("/requests?q=Sorted&sort={sort}");
+        let request = Request::get(url).header("cookie", &editor);
+        let html = text(call(&app.router, request.body(Body::empty()).unwrap()).await).await;
+        let found = html.split("Sorted ").skip(1);
+        found
+            .map(|t| t.split('<').next().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    for (sort, expected) in [
+        ("", ["two", "three", "one"]),
+        ("nonsense;--", ["two", "three", "one"]),
+        ("number", ["one", "two", "three"]),
+        ("-number", ["three", "two", "one"]),
+        ("priority", ["one", "three", "two"]),
+        ("-priority", ["two", "three", "one"]),
+        // Without a date, always at the end.
+        ("due", ["three", "one", "two"]),
+        ("-due", ["one", "three", "two"]),
+        ("status", ["three", "two", "one"]),
+        ("-requester", ["three", "two", "one"]),
+        ("assignee", ["three", "two", "one"]),
+    ] {
+        assert_eq!(order(sort).await, expected, "{sort}");
+    }
+    let (_, up) = view(app, "/users?sort=email").await;
+    let (_, down) = view(app, "/users?sort=-email").await;
+    let first = |html: &str| html.find("sorts@example.com") < html.find(&format!(">{EMAIL}<"));
+    assert!(first(&up) && !first(&down));
+}
+
 async fn creates_edits_and_deletes(app: &App) {
     let (status, trigger, _) = send(
         app,
@@ -1372,6 +1414,7 @@ macro_rules! in_memory {
 in_memory!(
     whole_page_or_fragment,
     sorts_customers,
+    sorts_requests_and_users,
     searches_and_paginates,
     creates_edits_and_deletes,
     notices_simultaneous_edits,
@@ -1707,6 +1750,7 @@ async fn sql_server() {
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;
         sorts_customers(app).await;
+        sorts_requests_and_users(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;
