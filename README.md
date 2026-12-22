@@ -57,7 +57,8 @@ once and changes every time the application starts.
 
 `zingy::auth` has the building blocks: Argon2id passwords, session cookies and a limit on
 attempts. `demo/src/account.rs` puts them together. Sessions last 12 hours, and the database
-only keeps a digest of each one.
+only keeps a digest of each one. In their account, each person can close the ones they have open
+elsewhere.
 
 Administrators add people in *Users* and send them a link to choose their password. It works
 once, for 24 hours. There are three roles, and each includes the previous one: viewers
@@ -106,6 +107,11 @@ to the standard error output or, with `LOG_DIR`, to a file per day that is delet
 days, without what follows `?` in the address, since it can hold
 secrets. A proxy in front of the application should leave it out of its logs too.
 
+## Creating a project
+
+`cargo run -p zingy --example tasks` starts the smallest application, in a single file.
+[docs/new-project.md](docs/new-project.md) uses it to begin your own.
+
 ## Creating a screen
 
 [docs/new-screen.md](docs/new-screen.md) adds one to the demo step by step, from the table to
@@ -144,10 +150,14 @@ impl maud::ToHtml for Greeting {
 
 ## Other languages
 
-Built-in texts default to English. Change them with `Site::lang`, `Site::cancel_text`, `Site::menu_text`, `Site::error_texts`, `Site::discard_texts`, `Selection::texts`, `HxForm::sending_text`, `ThemeButton::label`, `HxForm::save_text`,
-`HxForm::cancel_text`, `Modal::close_label`, `Pagination::texts`, `Pagination::label`, `Breadcrumbs::label`,
-`Lazy::texts`, `CopyText::texts`, `Options::empty_text`, `Table::empty_text` and
-`SearchBox::label`. The connection error messages are in `zingy/assets/zingy.js`.
+Built-in texts default to English. To change them:
+
+- `Site`: `lang`, `menu_text`, `skip_text`, `cancel_text`, `discard_texts` and `error_texts`.
+- Forms: `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
+  `Options::empty_text` and `SearchBox::label`.
+- Lists: `Table::empty_text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
+- The rest: `Modal::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts` and
+  `ThemeButton::label`.
 
 ## Security
 

@@ -213,3 +213,17 @@ tr:has(.choice :checked) { background: color-mix(in srgb, var(--primary) 8%, var
 .selection { position: sticky; bottom: .75rem; margin-top: .75rem; padding: .6rem 1rem; background: var(--surface); border: 1px solid var(--primary); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
 .selection span { margin-right: auto; }
 .upload { display: block; margin-bottom: 1rem; }
+
+/* Only appears with the keyboard. */
+.skip { position: absolute; z-index: 2; top: .6rem; left: 1rem; }
+.skip:not(:focus) { width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+main:focus { outline: none; }
+
+@media print {
+  :root, :root[data-theme] { color-scheme: light; --background: #fff; }
+  .skip, .topbar, .toolbar, .views, .button, .pagination, .selection, .choice, [role=tablist], #toasts { display: none !important; }
+  main { max-width: none; padding: 0; }
+  .table { overflow: visible; }
+  tr, .stats > *, .timeline li { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}

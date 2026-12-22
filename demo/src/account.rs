@@ -76,6 +76,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/account", get(account_page).post(change_password))
         .route("/account/emails", post(set_emails))
+        .route("/account/sessions", post(close_others))
         .route("/logout", post(logout))
 }
 
@@ -489,8 +490,50 @@ fn change_form(current: Option<&str>, errors: [Option<&'static str>; 2]) -> Html
     )
 }
 
-async fn account_page(State(state): State<AppState>, Extension(user): Extension<User>) -> Html {
-    state.site(&user).page(
+/// The other sessions of whoever is signed in.
+fn others_view(count: usize) -> Html {
+    let close = Hx::post("/account/sessions")
+        .target("closest .others")
+        .swap("outerHTML")
+        .confirm("Close your other sessions? Whoever is using them will have to sign in again.");
+    html! {
+        div.others {
+            @match count {
+                0 => p { "You aren't signed in anywhere else." },
+                1 => p { "You have another session open, on another device or browser." },
+                _ => p { "You have " (count) " other sessions open, on other devices or browsers." },
+            }
+            @if count > 0 { (Button::new("Close the others").tone(Tone::Danger).hx(close)) }
+        }
+    }
+}
+
+/// Digest of the session a request belongs to. There is always one after [`require_login`].
+fn this_session(headers: &HeaderMap) -> Result<Vec<u8>, WebError> {
+    let token = SessionToken::from_headers(headers).ok_or(WebError::Forbidden)?;
+    Ok(token.digest().to_vec())
+}
+
+async fn close_others(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+) -> Result<Response, WebError> {
+    let this = this_session(&headers)?;
+    state.db.delete_other_sessions(user.id, &this).await?;
+    state.record(&user, "Closed their other sessions").await;
+    let toast = Actions::new().toast(Tone::Success, "Your other sessions were closed.");
+    Ok((toast, others_view(0)).into_response())
+}
+
+async fn account_page(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+) -> Result<Html, WebError> {
+    let this = this_session(&headers)?;
+    let others = state.db.count_other_sessions(user.id, &this).await?;
+    Ok(state.site(&user).page(
         "Your account",
         "/account",
         html! {
@@ -504,9 +547,10 @@ async fn account_page(State(state): State<AppState>, Extension(user): Extension<
                     (change_form(None, [None; 2]))
                 }).title("Password"))
                 @if state.mailer.is_some() { (Card::new(emails_form(user.emails)).title("Emails")) }
+                (Card::new(others_view(others)).title("Other sessions"))
             }
         },
-    )
+    ))
 }
 
 #[derive(Deserialize)]

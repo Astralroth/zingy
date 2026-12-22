@@ -15,4 +15,5 @@ tokio.workspace = true
 tracing = "0.1"
 
 [dev-dependencies]
+serde.workspace = true
 tower.workspace = true

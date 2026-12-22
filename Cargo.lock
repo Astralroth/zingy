@@ -2793,6 +2793,7 @@ dependencies = [
  "axum",
  "getrandom 0.4.4",
  "maud",
+ "serde",
  "serde_json",
  "sha2",
  "tokio",

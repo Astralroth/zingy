@@ -588,6 +588,19 @@ impl Store {
             .transpose()
     }
 
+    pub async fn count_other_sessions(&self, user: i32, this: &[u8]) -> Result<usize, WebError> {
+        let sql = "SELECT COUNT(*) AS n FROM sessions
+                   WHERE user_id = @P1 AND digest <> @P2 AND expires_at > SYSUTCDATETIME()";
+        let rows = self.rows(sql, &[&user, &this]).await?;
+        let count: i32 = column(rows.first().ok_or(WebError::NotFound)?, "n")?;
+        Ok(count as usize)
+    }
+
+    pub async fn delete_other_sessions(&self, user: i32, this: &[u8]) -> Result<(), WebError> {
+        let sql = "DELETE FROM sessions WHERE user_id = @P1 AND digest <> @P2";
+        self.execute(sql, &[&user, &this]).await.map(drop)
+    }
+
     pub async fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
         self.execute("DELETE FROM sessions WHERE digest = @P1", &[&digest])
             .await?;

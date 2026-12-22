@@ -371,6 +371,21 @@ impl Store {
             .cloned())
     }
 
+    pub fn count_other_sessions(&self, user: i32, this: &[u8]) -> Result<usize, WebError> {
+        let (data, now) = (self.data()?, Instant::now());
+        let others = data.sessions.iter().filter(|(digest, (id, expires))| {
+            *id == user && digest.as_slice() != this && *expires > now
+        });
+        Ok(others.count())
+    }
+
+    pub fn delete_other_sessions(&self, user: i32, this: &[u8]) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        data.sessions
+            .retain(|digest, (id, _)| *id != user || digest == this);
+        Ok(())
+    }
+
     pub fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
         self.data()?.sessions.remove(digest);
         Ok(())

@@ -1,0 +1,36 @@
+# Starting a project
+
+To try things out, or for an application that has little to do with the demo. If it needs
+people to sign in, SQL Server or emails, it is quicker to copy the demo and remove what is
+left over.
+
+1. Create it next to this folder:
+
+   ```sh
+   cargo new tasks
+   ```
+
+2. In its `Cargo.toml`:
+
+   ```toml
+   [dependencies]
+   axum = "0.8"
+   maud = { version = "0.28", features = ["axum"] }
+   serde = { version = "1", features = ["derive"] }
+   tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+   zingy = { path = "../zingy/zingy" }
+   ```
+
+3. Replace its `src/main.rs` with
+   [zingy/examples/tasks.rs](../zingy/examples/tasks.rs), and run it with `cargo run`.
+
+It is a list of tasks in a hundred lines:
+
+- `page` answers with the whole page, inside `Site`.
+- `add` and `finish` answer only with the part that changes, `#tasks`, which is the `target` of
+  the form and of the buttons.
+- With an error, `add` answers 422 and the form, with the message next to the field.
+- `zingy::serve` adds the styles, the scripts, the protection against requests from other sites
+  and the log. To see the log, start `tracing_subscriber`, as the demo does.
+
+[components.md](components.md) has the rest of the pieces.

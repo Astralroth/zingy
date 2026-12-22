@@ -1457,6 +1457,32 @@ async fn changes_own_password(app: &App) {
     assert!(sign_in(app, email, "a+new+password").await.is_some());
 }
 
+async fn closes_other_sessions(app: &App) {
+    let email = "sessions@example.com";
+    let (_, here) = new_user(app, email, Role::Viewer).await;
+    let page = async || {
+        let request = Request::get("/account").header("cookie", &here);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    assert!(page().await.contains("anywhere else"));
+    let first = sign_in(app, email, "only+for+tests").await.unwrap();
+    assert!(page().await.contains("another session open"));
+    let second = sign_in(app, email, "only+for+tests").await.unwrap();
+    assert!(page().await.contains("2 other sessions"));
+    let r = submit(app, "POST", "/account/sessions", &here, "").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    for (session, expected) in [
+        (&here, StatusCode::OK),
+        (&first, StatusCode::SEE_OTHER),
+        (&second, StatusCode::SEE_OTHER),
+        // Nobody else's.
+        (&app.cookie, StatusCode::OK),
+    ] {
+        assert_eq!(visit(app, "/account", session).await, expected);
+    }
+    assert!(page().await.contains("anywhere else"));
+}
+
 /// Needs a database without users.
 async fn creates_the_first_account(db: &Database) {
     let router = router(db);
@@ -1541,6 +1567,7 @@ in_memory!(
     records_activity,
     keeps_an_administrator,
     changes_own_password,
+    closes_other_sessions,
     identifies_who_acts,
     organizes_requests,
     corrects_and_deletes_requests,
@@ -1873,6 +1900,7 @@ async fn sql_server() {
         records_activity(app).await;
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
+        closes_other_sessions(app).await;
         identifies_who_acts(app).await;
         organizes_requests(app).await;
         corrects_and_deletes_requests(app).await;

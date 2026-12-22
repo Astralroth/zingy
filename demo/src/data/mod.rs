@@ -409,6 +409,13 @@ impl Database {
     pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
         forward!(self.session_user(digest))
     }
+    /// How many other sessions this person has open.
+    pub async fn count_other_sessions(&self, user: i32, this: &[u8]) -> Result<usize, WebError> {
+        forward!(self.count_other_sessions(user, this))
+    }
+    pub async fn delete_other_sessions(&self, user: i32, this: &[u8]) -> Result<(), WebError> {
+        forward!(self.delete_other_sessions(user, this))
+    }
     pub async fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
         forward!(self.delete_session(digest))
     }

@@ -41,6 +41,7 @@ pub struct Site {
     cancel: String,
     discard: [String; 2],
     menu: String,
+    skip: String,
     errors: ErrorTexts,
 }
 
@@ -57,6 +58,7 @@ impl Site {
                 "Close without saving".into(),
             ],
             menu: "Menu".into(),
+            skip: "Skip to the content".into(),
             errors: ErrorTexts::default(),
         }
     }
@@ -81,6 +83,12 @@ impl Site {
     /// Text of the button that opens the menu on small screens.
     pub fn menu_text(mut self, text: impl Into<String>) -> Self {
         self.menu = text.into();
+        self
+    }
+
+    /// Text of the link that lets the keyboard skip the menu.
+    pub fn skip_text(mut self, text: impl Into<String>) -> Self {
+        self.skip = text.into();
         self
     }
 
@@ -122,6 +130,7 @@ impl Site {
                     @if STARTED.is_some() { script src={ "/_zingy/reload.js?v=" (v) } defer {} }
                 }
                 body {
+                    a."button neutral skip" href="#content" { (self.skip) }
                     header.topbar {
                         a.brand href="/" { (self.name) }
                         @if !self.links.is_empty() || self.account.is_some() {
@@ -136,7 +145,7 @@ impl Site {
                             @if let Some(account) = &self.account { div.account { (account) } }
                         }
                     }
-                    main { h1 { (title) } (content) }
+                    main id="content" tabindex="-1" { h1 { (title) } (content) }
                     div id="modal" {}
                     dialog id="confirm" role="alertdialog" aria-labelledby="confirm-question"
                         data-discard=(self.discard[0]) data-discard-button=(self.discard[1]) {
