@@ -2,12 +2,16 @@
 //! methods and insert them in `html!` with `(component)`.
 
 mod basics;
+mod display;
 mod forms;
 mod lists;
+mod navigation;
 
 pub use basics::{Alert, Badge, Button, Card, LocalTime, Modal, Tabs, Tone};
-pub use forms::{Checkbox, Field, FileField, HxForm, SearchBox, Select, TextArea};
+pub use display::{Avatar, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
+pub use forms::{Checkbox, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea};
 pub use lists::{Pagination, Table};
+pub use navigation::{Breadcrumbs, Details, Lazy, Menu};
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -21,6 +25,32 @@ macro_rules! insertable {
 }
 
 insertable!(
-    Alert, Badge, Button, Card, Checkbox, Field, FileField, HxForm, LocalTime, Modal, Pagination,
-    SearchBox, Select, Table, Tabs, TextArea,
+    Alert,
+    Avatar,
+    Badge,
+    Breadcrumbs,
+    Button,
+    Card,
+    Checkbox,
+    DescriptionList,
+    Details,
+    EmptyState,
+    Field,
+    FileField,
+    HxForm,
+    Lazy,
+    LocalTime,
+    Menu,
+    Modal,
+    Pagination,
+    Progress,
+    RadioGroup,
+    SearchBox,
+    Select,
+    Stats,
+    Steps,
+    Table,
+    Tabs,
+    TextArea,
+    Timeline,
 );

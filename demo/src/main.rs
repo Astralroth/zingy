@@ -70,6 +70,7 @@ fn routes(state: AppState) -> Router {
     Router::new()
         .route("/", get(async || Redirect::to("/requests")))
         .route("/components", get(components))
+        .route("/components/slow", get(slow_component))
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
@@ -236,11 +237,50 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Field::new("example", "Field with an error").value("abc").error(Some("Enter a number.")))
             (Select::new("region", "Region").option("rm", "Metropolitana").option("an", "Antofagasta").value("an"))
             (TextArea::new("notes", "Notes").value("Text on\nseveral lines"))
+            (Field::new("city", "City").hint("Type one or choose a suggestion.").suggestions(["Antofagasta", "Iquique", "Santiago"]))
+            (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
             (Checkbox::new("news", "Receive news").checked(true))
+            (Checkbox::new("dark", "Quiet hours").switch().checked(true))
         }).title("Fields"))
         (Card::new(Tabs::new("info")
             .panel("Summary", html! { p { "Summary content." } })
             .panel("History", html! { p { "History content." } })
             .to_html()).title("Tabs"))
+        (Stats::new().stat("Visits", 1280).stat("Sales", "$ 4.2 M").link("Customers", 36, "/customers"))
+        (Card::new(html! {
+            (Steps::new(["Order", "Payment", "Delivery"], 1))
+            (Progress::new("Files used", 7, 20))
+        }).title("Steps and progress"))
+        (Card::new(html! {
+            div.row {
+                (Menu::new("example-menu", "Actions")
+                    .link("See customers", "/customers")
+                    .button(Button::new("Does nothing"))
+                    .button(Button::new("Delete").tone(Tone::Danger)))
+            }
+            (Breadcrumbs::new("This page").link("Start", "/").link("Customers", "/customers"))
+        }).title("Menu and breadcrumbs"))
+        (Card::new(html! {
+            (Details::new("What is Zingy?", html! { "Web pages in Rust, without WebAssembly." }).group("faq").open())
+            (Details::new("Does it need JavaScript?", html! { "Only what it already includes." }).group("faq"))
+        }).title("Details"))
+        (Card::new(DescriptionList::new()
+            .item("Name", html! { "Ana Rojas" })
+            .item("Registered", LocalTime::new("2026-12-22").to_html())
+            .item("Status", Badge::new("Active", Tone::Success).to_html())
+            .to_html()).title("Description list"))
+        (Card::new(Timeline::new()
+            .entry("Ana Rojas", LocalTime::new("2026-12-22T15:04:05Z").to_html(), html! { "Asked for a laptop." })
+            .entry("Luis Soto", LocalTime::new("2026-12-22T16:30:00Z").to_html(), html! { "Delivered it." })
+            .to_html()).title("Timeline"))
+        (Card::new(EmptyState::new("There are no orders yet").text("They will appear here.")
+            .action(Button::new("New order").tone(Tone::Primary).to_html()).to_html()).title("Empty state"))
+        (Card::new(Lazy::new("/components/slow").when_visible().to_html()).title("Loaded afterwards"))
     })
+}
+
+/// Example of something that takes long, for [`Lazy`].
+async fn slow_component() -> Html {
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    html! { p { "This arrived after the rest of the page." } }
 }

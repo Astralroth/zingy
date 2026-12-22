@@ -1,0 +1,241 @@
+//! Components that show data.
+
+use maud::{Html, html};
+
+/// Circle with the initials of a name. Show the name next to it: screen readers skip it.
+#[derive(Clone, Debug)]
+pub struct Avatar(String);
+
+impl Avatar {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self(name.into())
+    }
+
+    fn initials(&self) -> String {
+        let mut words = self.0.split_whitespace();
+        let ends = [words.next(), words.next_back()];
+        let letters = ends.into_iter().flatten().filter_map(|w| w.chars().next());
+        letters.flat_map(char::to_uppercase).collect()
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! { span.avatar aria-hidden="true" { (self.initials()) } }
+    }
+}
+
+/// Names and values, such as the details of an item.
+#[derive(Clone, Debug, Default)]
+pub struct DescriptionList(Vec<(String, Html)>);
+
+impl DescriptionList {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn item(mut self, name: impl Into<String>, value: Html) -> Self {
+        self.0.push((name.into(), value));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            dl.description {
+                @for (name, value) in &self.0 { div { dt { (name) } dd { (value) } } }
+            }
+        }
+    }
+}
+
+/// What to show instead of a list with nothing in it, and what to do about it.
+#[derive(Clone, Debug)]
+pub struct EmptyState {
+    title: String,
+    text: Option<String>,
+    action: Option<Html>,
+}
+
+impl EmptyState {
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            text: None,
+            action: None,
+        }
+    }
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+    /// Usually a [`Button`](super::Button).
+    pub fn action(mut self, action: Html) -> Self {
+        self.action = Some(action);
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            div.empty {
+                p { strong { (self.title) } }
+                @if let Some(text) = &self.text { p { (text) } }
+                @if let Some(action) = &self.action { (action) }
+            }
+        }
+    }
+}
+
+/// How much of something is done or used.
+#[derive(Clone, Debug)]
+pub struct Progress {
+    label: String,
+    value: u64,
+    max: u64,
+}
+
+impl Progress {
+    pub fn new(label: impl Into<String>, value: u64, max: u64) -> Self {
+        Self {
+            label: label.into(),
+            value,
+            max,
+        }
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            label.progress {
+                span { (self.label) }
+                span.muted { (self.value) " / " (self.max) }
+                // The browser doesn't accept a maximum of 0.
+                progress value=(self.value.min(self.max)) max=(self.max.max(1)) {}
+            }
+        }
+    }
+}
+
+/// Numbers at a glance. Each one can lead to its details.
+#[derive(Clone, Debug, Default)]
+pub struct Stats(Vec<(String, String, Option<String>)>);
+
+impl Stats {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn stat(mut self, label: impl Into<String>, value: impl ToString) -> Self {
+        self.0.push((label.into(), value.to_string(), None));
+        self
+    }
+    pub fn link(
+        mut self,
+        label: impl Into<String>,
+        value: impl ToString,
+        url: impl Into<String>,
+    ) -> Self {
+        let url = Some(url.into());
+        self.0.push((label.into(), value.to_string(), url));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            div.stats {
+                @for (label, value, url) in &self.0 {
+                    @let content = html! { strong { (value) } (label) };
+                    @if let Some(url) = url { a href=(url) { (content) } } @else { div { (content) } }
+                }
+            }
+        }
+    }
+}
+
+/// Stages of a process and which one it is at.
+#[derive(Clone, Debug)]
+pub struct Steps {
+    names: Vec<String>,
+    current: usize,
+}
+
+impl Steps {
+    /// `current` starts at 0. With the number of steps, all of them are done.
+    pub fn new<T: Into<String>>(names: impl IntoIterator<Item = T>, current: usize) -> Self {
+        Self {
+            names: names.into_iter().map(Into::into).collect(),
+            current,
+        }
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            ol.steps {
+                @for (i, name) in self.names.iter().enumerate() {
+                    li.done[i < self.current] aria-current=[(i == self.current).then_some("step")] { (name) }
+                }
+            }
+        }
+    }
+}
+
+/// What happened, in order, and who did it.
+#[derive(Clone, Debug, Default)]
+pub struct Timeline(Vec<(String, Html, Html)>);
+
+impl Timeline {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// `when` is usually a [`LocalTime`](super::LocalTime).
+    pub fn entry(mut self, who: impl Into<String>, when: Html, what: Html) -> Self {
+        self.0.push((who.into(), when, what));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            ol.timeline {
+                @for (who, when, what) in &self.0 {
+                    li {
+                        (Avatar::new(who).html())
+                        div { div.muted { (who) " · " (when) } (what) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn takes_initials_from_any_name() {
+        for (name, initials) in [
+            ("Ana", "A"),
+            ("ana maría de la fuente", "AF"),
+            ("  Ñandú  élite ", "ÑÉ"),
+            ("ßeta", "SS"),
+            ("", ""),
+        ] {
+            assert_eq!(Avatar::new(name).initials(), initials, "{name}");
+        }
+    }
+
+    #[test]
+    fn marks_the_current_step() {
+        let html = |current| Steps::new(["A", "<b>"], current).html().into_string();
+        let escaped = "&lt;b&gt;</li></ol>";
+        let first = "<ol class=\"steps\"><li aria-current=\"step\">A</li><li>";
+        assert_eq!(
+            html(0).replace(" class=\"\"", ""),
+            format!("{first}{escaped}")
+        );
+        assert!(html(1).contains("<li class=\"done\">A</li>"));
+        assert!(!html(2).contains("aria-current"));
+    }
+
+    #[test]
+    fn keeps_progress_within_its_limits() {
+        let html = Progress::new("Files", 7, 5).html().into_string();
+        assert!(html.contains("value=\"5\" max=\"5\""));
+        let html = Progress::new("Files", 0, 0).html().into_string();
+        assert!(html.contains("value=\"0\" max=\"1\""));
+    }
+}

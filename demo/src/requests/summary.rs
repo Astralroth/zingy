@@ -23,7 +23,7 @@ pub async fn summary(
     let count =
         |matches: &dyn Fn(&WorkRequest) -> bool| requests.iter().filter(|r| matches(r)).count();
     let soon = |r: &WorkRequest| r.due.is_some_and(|due| (today..=week).contains(&due));
-    let tiles = [
+    let stats = [
         ("Open", "open", count(&|r| r.status == Status::Open)),
         (
             "In progress",
@@ -43,6 +43,16 @@ pub async fn summary(
             count(&|r| r.assigned_to == Some(user.id)),
         ),
     ];
+    let stats = stats
+        .into_iter()
+        .fold(Stats::new(), |all, (text, view, count)| {
+            let view = view.into();
+            let filter = Filter {
+                view,
+                ..Filter::default()
+            };
+            all.link(text, count, filter.url())
+        });
     let link = |filter: Filter, text: &str| html! { a href=(filter.url()) { (text) } };
     let pending = || Filter {
         view: "pending".into(),
@@ -86,13 +96,7 @@ pub async fn summary(
         "Summary",
         "/summary",
         html! {
-            div.tiles {
-                @for (text, view, count) in tiles {
-                    a href=(Filter { view: view.into(), ..Filter::default() }.url()) {
-                        strong { (count) } (text)
-                    }
-                }
-            }
+            (stats)
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
             (Card::new(table("Person", by_person)).title("By person"))

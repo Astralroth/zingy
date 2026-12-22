@@ -30,6 +30,8 @@ pub struct Field {
     required: bool,
     max_length: Option<usize>,
     autocomplete: Option<&'static str>,
+    hint: Option<String>,
+    suggestions: Vec<String>,
     error: Option<String>,
 }
 
@@ -44,6 +46,8 @@ impl Field {
             required: false,
             max_length: None,
             autocomplete: None,
+            hint: None,
+            suggestions: Vec::new(),
             error: None,
         }
     }
@@ -71,6 +75,16 @@ impl Field {
         self.autocomplete = Some(purpose);
         self
     }
+    /// Help that is always visible, below the field.
+    pub fn hint(mut self, text: impl Into<String>) -> Self {
+        self.hint = Some(text.into());
+        self
+    }
+    /// Offers these values while typing, but accepts any other.
+    pub fn suggestions<T: Into<String>>(mut self, values: impl IntoIterator<Item = T>) -> Self {
+        self.suggestions = values.into_iter().map(Into::into).collect();
+        self
+    }
     pub fn max_length(mut self, characters: usize) -> Self {
         self.max_length = Some(characters);
         self
@@ -84,6 +98,14 @@ impl Field {
         let id = self.id.as_ref().unwrap_or(&self.name);
         // A password is never sent back to the browser.
         let value = (self.kind != "password").then_some(&self.value);
+        let list = (!self.suggestions.is_empty()).then(|| format!("suggestions-{id}"));
+        let hint = self.hint.as_ref().map(|_| format!("hint-{id}"));
+        let described: Vec<_> = hint
+            .clone()
+            .into_iter()
+            .chain(error_id(id, &self.error))
+            .collect();
+        let described = (!described.is_empty()).then(|| described.join(" "));
         wrap(
             id,
             &self.label,
@@ -91,8 +113,12 @@ impl Field {
             html! {
                 input id={ "field-" (id) } name=(self.name) type=(self.kind)
                     value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
-                    aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(id, &self.error)];
+                    list=[&list] aria-invalid=[self.error.as_ref().map(|_| "true")]
+                    aria-describedby=[described];
+                @if let Some(list) = &list {
+                    datalist id=(list) { @for value in &self.suggestions { option value=(value) {} } }
+                }
+                @if let Some(text) = &self.hint { p.hint id=[&hint] { (text) } }
             },
         )
     }
@@ -263,6 +289,7 @@ pub struct Checkbox {
     name: String,
     label: String,
     checked: bool,
+    switch: bool,
 }
 
 impl Checkbox {
@@ -271,7 +298,13 @@ impl Checkbox {
             name: name.into(),
             label: label.into(),
             checked: false,
+            switch: false,
         }
+    }
+    /// Looks like a switch, for something that is on or off.
+    pub fn switch(mut self) -> Self {
+        self.switch = true;
+        self
     }
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = checked;
@@ -281,8 +314,63 @@ impl Checkbox {
     pub(super) fn html(&self) -> Html {
         html! {
             label.checkbox {
-                input type="checkbox" name=(self.name) value="true" checked[self.checked];
+                input type="checkbox" role=[self.switch.then_some("switch")] name=(self.name) value="true" checked[self.checked];
                 (self.label)
+            }
+        }
+    }
+}
+
+/// A few options, all of them visible. With many, use [`Select`].
+#[derive(Clone, Debug)]
+pub struct RadioGroup {
+    name: String,
+    label: String,
+    options: Vec<(String, String)>,
+    value: String,
+    error: Option<String>,
+}
+
+impl RadioGroup {
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            options: Vec::new(),
+            value: String::new(),
+            error: None,
+        }
+    }
+    pub fn option(mut self, value: impl Into<String>, text: impl Into<String>) -> Self {
+        self.options.push((value.into(), text.into()));
+        self
+    }
+    /// The one chosen. If it isn't among the options, none is.
+    pub fn value(mut self, value: impl Into<String>) -> Self {
+        self.value = value.into();
+        self
+    }
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = error.map(Into::into);
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            fieldset.field role="radiogroup"
+                aria-invalid=[self.error.as_ref().map(|_| "true")]
+                aria-describedby=[error_id(&self.name, &self.error)]
+            {
+                legend { (self.label) }
+                @for (value, text) in &self.options {
+                    label.checkbox {
+                        input type="radio" name=(self.name) value=(value) checked[*value == self.value];
+                        (text)
+                    }
+                }
+                @if let Some(error) = &self.error {
+                    p.error id={ "error-" (self.name) } { (error) }
+                }
             }
         }
     }
@@ -383,5 +471,27 @@ impl SearchBox {
                 hx-get=(self.url) hx-target=(self.target) hx-swap="outerHTML"
                 hx-trigger="input changed delay:300ms" hx-sync="this:replace" hx-push-url="true";
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn describes_a_field_with_its_hint_and_error() {
+        let field = Field::new("city", "City").hint("Where you live.");
+        let html = field.clone().html().into_string();
+        assert!(html.contains("aria-describedby=\"hint-city\""));
+        assert!(!html.contains("list="));
+        let field = field.error(Some("Too long.")).suggestions(["\"Iquique\""]);
+        let html = field.html().into_string();
+        assert!(html.contains("aria-describedby=\"hint-city error-city\""));
+        assert!(html.contains("list=\"suggestions-city\""));
+        assert!(
+            html.contains(
+                "<datalist id=\"suggestions-city\"><option value=\"&quot;Iquique&quot;\">"
+            )
+        );
     }
 }

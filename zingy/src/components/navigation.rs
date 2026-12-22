@@ -1,0 +1,174 @@
+//! Components to move around, and to show things only when needed.
+
+use super::{Button, Tone};
+use crate::Hx;
+use maud::{Html, html};
+
+/// Where this page is. The last one, without a link, is the page itself.
+#[derive(Clone, Debug)]
+pub struct Breadcrumbs {
+    links: Vec<(String, String)>,
+    current: String,
+    label: String,
+}
+
+impl Breadcrumbs {
+    pub fn new(current: impl Into<String>) -> Self {
+        Self {
+            links: Vec::new(),
+            current: current.into(),
+            label: "Breadcrumbs".into(),
+        }
+    }
+    /// Adds a page above this one, starting with the one furthest up.
+    pub fn link(mut self, text: impl Into<String>, url: impl Into<String>) -> Self {
+        self.links.push((text.into(), url.into()));
+        self
+    }
+    /// Name of this navigation for screen readers.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.label = text.into();
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            nav.breadcrumbs aria-label=(self.label) {
+                ol {
+                    @for (text, url) in &self.links { li { a href=(url) { (text) } } }
+                    li { span aria-current="page" { (self.current) } }
+                }
+            }
+        }
+    }
+}
+
+/// Content that opens and closes. Works without JavaScript.
+#[derive(Clone, Debug)]
+pub struct Details {
+    title: String,
+    body: Html,
+    open: bool,
+    group: Option<String>,
+}
+
+impl Details {
+    pub fn new(title: impl Into<String>, body: Html) -> Self {
+        Self {
+            title: title.into(),
+            body,
+            open: false,
+            group: None,
+        }
+    }
+    pub fn open(mut self) -> Self {
+        self.open = true;
+        self
+    }
+    /// Opening one closes the others in the same group.
+    pub fn group(mut self, name: impl Into<String>) -> Self {
+        self.group = Some(name.into());
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            details open[self.open] name=[&self.group] {
+                summary { (self.title) }
+                div { (self.body) }
+            }
+        }
+    }
+}
+
+/// Part of the page that is requested once the rest is on screen, for whatever takes
+/// long. The response to `url` replaces it.
+#[derive(Clone, Debug)]
+pub struct Lazy {
+    url: String,
+    trigger: &'static str,
+    texts: [String; 3],
+}
+
+impl Lazy {
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            trigger: "load",
+            texts: [
+                "Loading…".into(),
+                "It could not be loaded.".into(),
+                "Try again".into(),
+            ],
+        }
+    }
+    /// Waits until it comes into view.
+    pub fn when_visible(mut self) -> Self {
+        self.trigger = "revealed";
+        self
+    }
+    /// Text while it loads, if it fails and of the button to try again.
+    pub fn texts(
+        mut self,
+        loading: impl Into<String>,
+        failed: impl Into<String>,
+        retry: impl Into<String>,
+    ) -> Self {
+        self.texts = [loading.into(), failed.into(), retry.into()];
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let [loading, failed, retry] = &self.texts;
+        let again = Hx::get(&self.url).target("closest .lazy").swap("outerHTML");
+        html! {
+            div.lazy hx-get=(self.url) hx-trigger=(self.trigger) hx-target="this" hx-swap="outerHTML" {
+                p.loading role="status" { span.spinner aria-hidden="true" {} (loading) }
+                // Shown by zingy.js.
+                div.failed hidden { p { (failed) } (Button::new(retry).hx(again)) }
+            }
+        }
+    }
+}
+
+/// Button that opens a list of actions. The `id` must be unique on the page.
+#[derive(Clone, Debug)]
+pub struct Menu {
+    id: String,
+    text: String,
+    label: Option<String>,
+    items: Vec<Html>,
+}
+
+impl Menu {
+    pub fn new(id: impl Into<String>, text: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            text: text.into(),
+            label: None,
+            items: Vec::new(),
+        }
+    }
+    /// Text for screen readers when the visible one is ambiguous ("Actions").
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.label = Some(text.into());
+        self
+    }
+    pub fn button(mut self, button: Button) -> Self {
+        self.items.push(button.html());
+        self
+    }
+    pub fn link(mut self, text: impl Into<String>, url: impl Into<String>) -> Self {
+        let (text, url) = (text.into(), url.into());
+        self.items
+            .push(html! { a class={ "button " (Tone::Neutral.class()) } href=(url) { (text) } });
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            button.button.neutral.menu-button type="button" popovertarget=(self.id) aria-label=[&self.label] { (self.text) }
+            ul.menu id=(self.id) popover { @for item in &self.items { li { (item) } } }
+        }
+    }
+}

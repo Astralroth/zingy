@@ -594,6 +594,7 @@ async fn details(
         &title,
         "/requests",
         html! {
+            (Breadcrumbs::new(format!("#{id}")).link("Requests", "/requests"))
             (details)
             (Card::new(comment_view(id, "", None)))
             (Card::new(files::form_view(id, None)))
@@ -615,6 +616,20 @@ async fn details_view(
         None
     };
     let url = format!("/requests/{}", r.id);
+    let step = match r.status {
+        Status::Open => Some(0),
+        Status::InProgress => Some(1),
+        Status::Done => Some(3),
+        Status::Rejected => None,
+    };
+    let assignee = r.assignee.as_deref().unwrap_or("Nobody");
+    let mut facts = DescriptionList::new()
+        .item("Requested by", html! { (r.requester) })
+        .item("Requested on", LocalTime::new(&r.created_at).to_html())
+        .item("Assigned to", html! { (assignee) });
+    if r.due.is_some() {
+        facts = facts.item("Needed by", due_view(&r));
+    }
     Ok(html! {
         div id="request" hx-get=(url) hx-trigger={ (CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
@@ -625,10 +640,9 @@ async fn details_view(
                     (badge(r.status))
                     (priority_badge(r.priority))
                     @if let Some(category) = &r.category { (Badge::new(category, Tone::Neutral)) }
-                    span.muted { (r.requester) " · " (LocalTime::new(&r.created_at)) }
-                    span.muted { "Assigned to " (r.assignee.as_deref().unwrap_or("nobody")) }
-                    @if r.due.is_some() { span.muted { "Needed by " (due_view(&r)) } }
                 }
+                @if let Some(step) = step { (Steps::new([Status::Open, Status::InProgress, Status::Done].map(Status::label), step)) }
+                (facts)
                 p.text { (r.description) }
                 @if can_edit(user, &r) || can_delete(user, &r) {
                     div.actions {
@@ -651,16 +665,12 @@ async fn details_view(
 }
 
 fn history_view(entries: &[Entry]) -> Html {
-    html! {
-        ol.history {
-            @for e in entries {
-                li {
-                    div.muted { (e.author) " · " (LocalTime::new(&e.created_at)) }
-                    @if e.comment { div.text { (e.text) } } @else { div.muted { (e.text) } }
-                }
-            }
-        }
-    }
+    let entry = |all: Timeline, e: &Entry| {
+        let class = if e.comment { "text" } else { "muted" };
+        let when = LocalTime::new(&e.created_at).to_html();
+        all.entry(&e.author, when, html! { div class=(class) { (e.text) } })
+    };
+    entries.iter().fold(Timeline::new(), entry).to_html()
 }
 
 async fn handle_view(state: &AppState, r: &WorkRequest) -> Result<Html, WebError> {

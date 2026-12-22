@@ -104,6 +104,22 @@ secrets. A proxy in front of the application should leave it out of its logs too
 [docs/new-screen.md](docs/new-screen.md) adds one to the demo step by step, from the table to
 the tests.
 
+## Components
+
+| For | Components |
+|---|---|
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `RadioGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Data | `Table`, `Pagination`, `DescriptionList`, `Stats`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Structure | `Card`, `Tabs`, `Details`, `Modal`, `Breadcrumbs`, `Lazy` |
+| Actions and messages | `Button`, `Menu`, `Alert`, `Actions::toast` |
+
+The demo shows them all at `/components`. `Lazy` requests a slow part of a page once the rest
+is on screen:
+
+```rust
+html! { (Card::new(Lazy::new("/reports/sales").to_html()).title("Sales")) }
+```
+
 ## Creating a component
 
 Implement `ToHtml` and you can insert it in `html!` with `(Greeting("Ana".into()))`:
@@ -121,7 +137,8 @@ impl maud::ToHtml for Greeting {
 ## Other languages
 
 Built-in texts default to English. Change them with `Site::lang`, `HxForm::save_text`,
-`HxForm::cancel_text`, `Modal::close_label`, `Pagination::texts`, `Pagination::label`, `Table::empty_text` and
+`HxForm::cancel_text`, `Modal::close_label`, `Pagination::texts`, `Pagination::label`, `Breadcrumbs::label`,
+`Lazy::texts`, `Table::empty_text` and
 `SearchBox::label`. The connection error messages are in `zingy/assets/zingy.js`.
 
 ## Security
