@@ -1,6 +1,6 @@
 //! What is left to do, at a glance. Only for whoever handles requests.
 
-use super::{Filter, today};
+use super::{Filter, LIST_CHANGED, today};
 use crate::{
     AppState,
     data::{Priority, RequestFilter, Status, User, WorkRequest},
@@ -13,6 +13,7 @@ use zingy::prelude::*;
 pub async fn summary(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
+    HtmxRequest(fragment): HtmxRequest,
 ) -> Result<Html, WebError> {
     let pending = RequestFilter {
         pending: true,
@@ -99,16 +100,20 @@ pub async fn summary(
                 found,
             )
         });
-    Ok(state.site(&user).page(
-        "Summary",
-        "/summary",
-        html! {
+    let view = html! {
+        div id="summary" hx-get="/summary" hx-trigger={ (LIST_CHANGED) " from:body" }
+            hx-target="this" hx-swap="outerHTML"
+        {
             (stats)
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
             (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))
-        },
-    ))
+        }
+    };
+    if fragment {
+        return Ok(view);
+    }
+    Ok(state.site(&user).page("Summary", "/summary", view))
 }
 
 /// Requests by name and number, in alphabetical order. The ones without go first.

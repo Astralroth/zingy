@@ -1,6 +1,6 @@
 //! What is pending, on the day it is needed.
 
-use super::{Filter, today};
+use super::{Filter, LIST_CHANGED, today};
 use crate::{
     AppState,
     data::{Priority, RequestFilter, User},
@@ -56,14 +56,17 @@ pub async fn calendar(
     for r in &requests {
         let Some(due) = r.due else { continue };
         let item = html! {
-            a href={ "/requests/" (r.id) } { (r.title) }
+            a id={ "request-" (r.id) } href={ "/requests/" (r.id) } { (r.title) }
             @if r.is_overdue(now) { " " (Badge::new("Overdue", Tone::Danger)) }
             @else if r.priority == Priority::Urgent { " " (Badge::new("Urgent", Tone::Danger)) }
         };
         calendar = calendar.item(due.day(), item);
     }
+    let url = format!("/requests/calendar?month={}", first.format("%Y-%m"));
     let view = html! {
-        div id="calendar" {
+        div id="calendar" hx-get=(url) hx-trigger={ (LIST_CHANGED) " from:body" }
+            hx-target="this" hx-swap="outerHTML"
+        {
             @if more { (Alert::new(format!("Only the {MAX} most urgent are shown."), Tone::Warning)) }
             (calendar)
         }
