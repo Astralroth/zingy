@@ -132,7 +132,7 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
@@ -163,7 +163,7 @@ impl maud::ToHtml for Greeting {
 Built-in texts default to English. To change them:
 
 - `Site`: `lang`, `menu_text`, `skip_text`, `cancel_text`, `discard_texts` and `error_texts`.
-- Forms: `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
+- Forms: `Field::reveal_texts`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.

@@ -6,7 +6,7 @@ use crate::{
     data::{Priority, RequestFilter, Status, User, WorkRequest},
 };
 use axum::{Extension, extract::State};
-use chrono::Days;
+use chrono::{Datelike, Days, Local};
 use std::collections::BTreeMap;
 use zingy::prelude::*;
 
@@ -100,11 +100,13 @@ pub async fn summary(
                 found,
             )
         });
+    let weeks = weeks(&state).await?;
     let view = html! {
         div id="summary" hx-get="/summary" hx-trigger={ (LIST_CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
         {
             (stats)
+            (Card::new(weeks.to_html()).title("Requested each week"))
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
             (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))
@@ -114,6 +116,35 @@ pub async fn summary(
         return Ok(view);
     }
     Ok(state.site(&user).page("Summary", "/summary", view))
+}
+
+/// How many were requested in each of the last weeks, which start on Monday.
+async fn weeks(state: &AppState) -> Result<Columns, WebError> {
+    const WEEKS: usize = 8;
+    let monday = today() - Days::new(today().weekday().num_days_from_monday().into());
+    let first = monday - Days::new(7 * (WEEKS as u64 - 1));
+    let mut counts = [0; WEEKS];
+    // Since a day before, because the hours are in UTC and the weeks are not.
+    for (hour, n) in state.db.requests_by_hour(first - Days::new(1)).await? {
+        let day = hour.and_utc().with_timezone(&Local).date_naive();
+        let week = (day - first).num_days().div_euclid(7);
+        if let Some(count) = usize::try_from(week)
+            .ok()
+            .and_then(|week| counts.get_mut(week))
+        {
+            *count += n;
+        }
+    }
+    let all = Columns::new("Requests made in each of the last 8 weeks");
+    Ok(counts.into_iter().enumerate().fold(all, |all, (i, count)| {
+        let name = match WEEKS - 1 - i {
+            0 => "This week".into(),
+            _ => (first + Days::new(7 * i as u64))
+                .format("%b %-d")
+                .to_string(),
+        };
+        all.column(name, count)
+    }))
 }
 
 /// Requests by name and number, in alphabetical order. The ones without go first.

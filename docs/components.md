@@ -41,7 +41,8 @@ fn form(name: &str, error: Option<&str>) -> Html {
 - A browser doesn't send a checkbox that is off: read it with `#[serde(default)]`.
 - If two forms on the same page have a field with the same name, give one of them an `id`, so
   that each label leads to its own.
-- For files, `FileField` and `HxForm::with_files`.
+- For files, `FileField` and `HxForm::with_files`. With `drop_area`, they can be dropped on it.
+- `Field` with `kind("password")` has a button to see what was typed.
 
 ### Choosing among many
 
@@ -166,6 +167,7 @@ fn order() -> Html {
     html! {
         (Breadcrumbs::new("#7").link("Orders", "/orders"))
         (Stats::new().stat("Items", 3).link("Pending", 1, "/orders?view=pending"))
+        (Columns::new("Orders by month").column("Nov", 9).column("Dec", 17))
         (Bars::new().bar("North", 12).link("South", 5, "/orders?area=south"))
         // From 0. With 3, the three of them are done.
         (Steps::new(["Order", "Payment", "Delivery"], 1))

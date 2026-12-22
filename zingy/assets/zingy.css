@@ -203,7 +203,19 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 /* Starts a little before, so that only the end is round. */
 .bars rect { x: -4px; rx: 4px; fill: var(--primary); }
 .bars .value { text-align: right; font-variant-numeric: tabular-nums; }
-@media (forced-colors: active) { .bars rect { fill: CanvasText; } }
+.columns-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; text-align: center; }
+.columns-chart li { display: grid; grid-template-rows: auto 1fr; }
+.columns-chart svg { justify-self: center; width: calc(100% - .5rem); max-width: 2.5rem; height: 9rem; }
+.columns-chart rect { rx: 4px; fill: var(--primary); }
+.columns-chart text { fill: var(--text); font-size: .9rem; text-anchor: middle; font-variant-numeric: tabular-nums; }
+.columns-chart span { padding-top: .35rem; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--border); }
+@media (forced-colors: active) { .bars rect, .columns-chart rect { fill: CanvasText; } }
+
+.password { display: flex; gap: .5rem; }
+.password input { min-width: 0; }
+/* Edge has its own button. */
+.password input::-ms-reveal { display: none; }
+.drop { padding: 2rem 1rem; border-style: dashed; cursor: pointer; }
 
 .choice { width: 0; padding-right: 0; }
 thead .choice { padding: .6rem 0 .6rem 1rem; }

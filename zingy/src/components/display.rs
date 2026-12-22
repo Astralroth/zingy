@@ -61,6 +61,50 @@ impl Bars {
     }
 }
 
+/// Columns for how an amount changes over a few periods, such as weeks. Each one says its
+/// number. To compare things with a name, [`Bars`] leaves more room for it.
+#[derive(Clone, Debug)]
+pub struct Columns {
+    label: String,
+    columns: Vec<(String, u64)>,
+}
+
+impl Columns {
+    /// `label` says what it shows, for screen readers.
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            columns: Vec::new(),
+        }
+    }
+    /// Adds one on the right, with a short name.
+    pub fn column(mut self, name: impl Into<String>, value: u64) -> Self {
+        self.columns.push((name.into(), value));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let max = self.columns.iter().map(|(_, value)| *value).max();
+        let max = max.unwrap_or(0).max(1) as f64;
+        // The number of the highest one goes above it.
+        let top = |value: u64| format!("{:.1}%", 100.0 - value as f64 * 85.0 / max);
+        html! {
+            ol.columns-chart aria-label=(self.label) {
+                @for (name, value) in &self.columns {
+                    li {
+                        svg {
+                            // It ends below what is seen, so that only the top is round.
+                            rect y=(top(*value)) width="100%" height="100%" {}
+                            text x="50%" y=(top(*value)) dy="-6" { (value) }
+                        }
+                        span { (name) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Names and values, such as the details of an item.
 #[derive(Clone, Debug, Default)]
 pub struct DescriptionList(Vec<(String, Html)>);
@@ -254,6 +298,19 @@ mod tests {
         ] {
             assert_eq!(Avatar::new(name).initials(), initials, "{name}");
         }
+    }
+
+    #[test]
+    fn draws_columns_from_the_bottom() {
+        let columns = Columns::new("Sales").column("May", 0).column("<June>", 8);
+        let html = columns.column("July", 2).html().into_string();
+        for y in ["100.0%", "15.0%", "78.8%"] {
+            assert_eq!(html.matches(&format!("y=\"{y}\"")).count(), 2, "{y}");
+        }
+        assert!(html.contains("&lt;June&gt;") && html.contains(">8</text>"));
+        // Without anything to compare with, it doesn't divide by zero.
+        let html = Columns::new("Sales").column("May", 0).html().into_string();
+        assert!(html.contains("y=\"100.0%\""));
     }
 
     #[test]

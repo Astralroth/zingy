@@ -1,6 +1,6 @@
 //! Types of what people ask for.
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 
 /// Something someone asks for. `Request` would be confused with HTTP ones.
 #[derive(Clone, Debug)]
@@ -193,6 +193,11 @@ pub enum RequestColumn {
     Requester,
     /// Without anyone, always at the end.
     Assignee,
+}
+
+/// Reads the hour of a moment, such as `2026-12-22T15:04:05Z`.
+pub fn hour(text: &str) -> Option<NaiveDateTime> {
+    NaiveDateTime::parse_from_str(&format!("{}:00", text.get(..13)?), "%Y-%m-%dT%H:%M").ok()
 }
 
 impl RequestOrder {

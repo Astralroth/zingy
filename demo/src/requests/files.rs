@@ -29,6 +29,7 @@ pub fn routes() -> Router<AppState> {
 
 pub fn form_view(id: i32, error: Option<&str>) -> Html {
     let field = FileField::new("file", "Add a file (up to 10 MB)")
+        .drop_area("Choose it or drop it here.")
         .max_size(MAX_SIZE, TOO_LARGE)
         .error(error);
     let hx = Hx::post(format!("/requests/{id}/files"))

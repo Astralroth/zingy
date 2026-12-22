@@ -1,5 +1,5 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
-// toasts, tabs, theme, autocomplete, copying, local times and retrying what didn't load.
+// toasts, tabs, theme, autocomplete, copying, seeing passwords, local times and retrying what didn't load.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -242,7 +242,21 @@
     }
   });
 
+  // The button has the text of what it will do next.
+  const reveal = (button, show) => {
+    const input = button.previousElementSibling;
+    if (show === (input.type === "text")) return;
+    input.type = show ? "text" : "password";
+    [button.textContent, button.dataset.reveal] = [button.dataset.reveal, button.textContent];
+  };
+  // Hidden before it is sent, so that the browser doesn't remember it as any other text.
+  document.addEventListener("submit", (e) => {
+    for (const button of e.target.querySelectorAll("[data-reveal]")) reveal(button, false);
+  }, true);
+
   document.addEventListener("click", (e) => {
+    const revealing = e.target.closest("[data-reveal]");
+    if (revealing) reveal(revealing, revealing.previousElementSibling.type === "password");
     const closing = e.target.closest("[data-close-modal]")?.closest("dialog");
     if (closing) closeModal(closing);
     e.target.closest(".menu .button")?.closest(".menu").hidePopover();

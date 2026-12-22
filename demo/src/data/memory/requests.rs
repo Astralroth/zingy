@@ -1,13 +1,27 @@
 use super::{Data, Store, same};
+use crate::data::requests::hour;
 use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
     RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest, bounds,
 };
-use chrono::{NaiveDate, Utc};
-use std::cmp::{Ordering, Reverse};
+use chrono::{NaiveDate, NaiveDateTime, Utc};
+use std::{
+    cmp::{Ordering, Reverse},
+    collections::BTreeMap,
+};
 use zingy::WebError;
 
 impl Store {
+    pub fn requests_by_hour(&self, from: NaiveDate) -> Result<Vec<(NaiveDateTime, u64)>, WebError> {
+        let data = self.data()?;
+        let mut hours = BTreeMap::new();
+        let all = data.requests.iter().filter_map(|r| hour(&r.created_at));
+        for hour in all.filter(|hour| hour.date() >= from) {
+            *hours.entry(hour).or_default() += 1;
+        }
+        Ok(hours.into_iter().collect())
+    }
+
     pub fn list_requests(
         &self,
         filter: &RequestFilter,

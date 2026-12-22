@@ -6,7 +6,7 @@ use maud::{Html, html};
 fn wrap(id: &str, label: &str, error: Option<&str>, control: Html) -> Html {
     html! {
         div.field {
-            label for={ "field-" (id) } { (label) }
+            label id={ "label-" (id) } for={ "field-" (id) } { (label) }
             (control)
             @if let Some(error) = error {
                 p.error id={ "error-" (id) } { (error) }
@@ -32,6 +32,7 @@ pub struct Field {
     autocomplete: Option<&'static str>,
     hint: Option<String>,
     suggestions: Vec<String>,
+    reveal: [String; 2],
     error: Option<String>,
 }
 
@@ -48,10 +49,11 @@ impl Field {
             autocomplete: None,
             hint: None,
             suggestions: Vec::new(),
+            reveal: ["Show".into(), "Hide".into()],
             error: None,
         }
     }
-    /// HTML type: `email`, `password`, `number`, `date`…
+    /// HTML type: `email`, `password`, `number`, `date`… Passwords have a button to see them.
     pub fn kind(mut self, kind: &'static str) -> Self {
         self.kind = kind;
         self
@@ -85,6 +87,11 @@ impl Field {
         self.suggestions = values.into_iter().map(Into::into).collect();
         self
     }
+    /// The button of passwords, when it shows them and when it hides them.
+    pub fn reveal_texts(mut self, show: impl Into<String>, hide: impl Into<String>) -> Self {
+        self.reveal = [show.into(), hide.into()];
+        self
+    }
     pub fn max_length(mut self, characters: usize) -> Self {
         self.max_length = Some(characters);
         self
@@ -106,15 +113,25 @@ impl Field {
             .chain(error_id(id, &self.error))
             .collect();
         let described = (!described.is_empty()).then(|| described.join(" "));
+        let input = html! {
+            input id={ "field-" (id) } name=(self.name) type=(self.kind)
+                value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
+                list=[&list] aria-invalid=[self.error.as_ref().map(|_| "true")]
+                aria-describedby=[described];
+        };
+        let [show, hide] = &self.reveal;
         wrap(
             id,
             &self.label,
             self.error.as_deref(),
             html! {
-                input id={ "field-" (id) } name=(self.name) type=(self.kind)
-                    value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
-                    list=[&list] aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[described];
+                @if self.kind == "password" {
+                    div.password {
+                        (input)
+                        button.button.neutral type="button" data-reveal=(hide)
+                            aria-describedby={ "label-" (id) } { (show) }
+                    }
+                } @else { (input) }
                 @if let Some(list) = &list {
                     datalist id=(list) { @for value in &self.suggestions { option value=(value) {} } }
                 }
@@ -182,6 +199,7 @@ pub struct FileField {
     name: String,
     label: String,
     max_size: Option<(usize, String)>,
+    drop_text: Option<String>,
     error: Option<String>,
 }
 
@@ -191,8 +209,14 @@ impl FileField {
             name: name.into(),
             label: label.into(),
             max_size: None,
+            drop_text: None,
             error: None,
         }
+    }
+    /// Makes it larger, to drop a file on it, and says so with `text`.
+    pub fn drop_area(mut self, text: impl Into<String>) -> Self {
+        self.drop_text = Some(text.into());
+        self
     }
     /// Warns with `text` when choosing a file with more bytes, before sending it.
     /// The server must check it too.
@@ -207,16 +231,27 @@ impl FileField {
 
     pub(super) fn html(&self) -> Html {
         let max_size = self.max_size.as_ref();
+        let hint = self
+            .drop_text
+            .as_ref()
+            .map(|_| format!("hint-{}", self.name));
+        let described: Vec<_> = hint
+            .iter()
+            .cloned()
+            .chain(error_id(&self.name, &self.error))
+            .collect();
+        let described = (!described.is_empty()).then(|| described.join(" "));
         wrap(
             &self.name,
             &self.label,
             self.error.as_deref(),
             html! {
-                input type="file" id={ "field-" (self.name) } name=(self.name)
+                input.drop[self.drop_text.is_some()] type="file" id={ "field-" (self.name) } name=(self.name)
                     data-max-size=[max_size.map(|(bytes, _)| bytes)]
                     data-too-large=[max_size.map(|(_, text)| text)]
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
-                    aria-describedby=[error_id(&self.name, &self.error)];
+                    aria-describedby=[described];
+                @if let Some(text) = &self.drop_text { p.hint id=[&hint] { (text) } }
             },
         )
     }

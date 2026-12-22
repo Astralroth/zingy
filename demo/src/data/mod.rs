@@ -5,7 +5,7 @@ mod memory;
 mod requests;
 mod sql;
 
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 pub use requests::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
     RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest,
@@ -315,6 +315,13 @@ impl Database {
         max: usize,
     ) -> Result<Vec<WorkRequest>, WebError> {
         forward!(self.all_requests(filter, max))
+    }
+    /// How many were made in each hour, in UTC, from a day on. Only hours with any.
+    pub async fn requests_by_hour(
+        &self,
+        from: NaiveDate,
+    ) -> Result<Vec<(NaiveDateTime, u64)>, WebError> {
+        forward!(self.requests_by_hour(from))
     }
     /// Returns `false`, without adding it, if the request has as many as it can.
     pub async fn add_attachment(&self, file: NewAttachment) -> Result<bool, WebError> {

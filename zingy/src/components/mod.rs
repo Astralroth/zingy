@@ -14,7 +14,9 @@ pub use autocomplete::{Autocomplete, Options};
 pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, ThemeButton, Tone};
 pub use board::Board;
 pub use calendar::Calendar;
-pub use display::{Avatar, Bars, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
+pub use display::{
+    Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
+};
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
@@ -48,6 +50,7 @@ insertable!(
     Card,
     Checkbox,
     CheckboxGroup,
+    Columns,
     DescriptionList,
     Details,
     EmptyState,

@@ -1,9 +1,10 @@
 use super::{FILE_TIME, Store, column, internal, like_pattern};
+use crate::data::requests::hour;
 use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
     Priority, RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest, bounds,
 };
-use chrono::NaiveDate;
+use chrono::{NaiveDate, NaiveDateTime};
 use mssql_rs::{Row, ToSql};
 use zingy::WebError;
 
@@ -103,6 +104,23 @@ impl Store {
             current,
             total,
         })
+    }
+
+    pub async fn requests_by_hour(
+        &self,
+        from: NaiveDate,
+    ) -> Result<Vec<(NaiveDateTime, u64)>, WebError> {
+        let sql = "SELECT CONVERT(NVARCHAR(13), created_at, 126) AS hour, COUNT(*) AS n
+                   FROM requests WHERE created_at >= CONVERT(DATE, @P1, 23)
+                   GROUP BY CONVERT(NVARCHAR(13), created_at, 126)";
+        let rows = self.rows(sql, &[&day(Some(from))]).await?;
+        rows.iter()
+            .map(|row| {
+                let (text, n): (String, i32) = (column(row, "hour")?, column(row, "n")?);
+                let hour = hour(&text).ok_or_else(|| internal(format!("unknown hour {text}")))?;
+                Ok((hour, n as u64))
+            })
+            .collect()
     }
 
     pub async fn all_requests(

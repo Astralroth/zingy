@@ -1166,6 +1166,13 @@ async fn summarizes_and_exports_requests(app: &App) {
     );
     let html = text(get("/summary", &editing).await).await;
     assert!(html.contains("<strong>1</strong>Assigned to me"));
+    // All of them were made just now.
+    let all = crate::data::RequestFilter::default();
+    let all = app.db.all_requests(&all, 1000).await.unwrap().len();
+    let week = html.split("<li>").find(|li| li.contains(">This week<"));
+    assert!(week.unwrap().contains(&format!(">{all}</text>")));
+    let later = today + chrono::Days::new(2);
+    assert!(app.db.requests_by_hour(later).await.unwrap().is_empty());
 
     // The file has what the list shows, and only what each person can see.
     let r = get("/requests/export?q=qq&view=pending", &viewer).await;
