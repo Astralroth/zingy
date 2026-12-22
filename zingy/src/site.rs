@@ -11,6 +11,7 @@ pub struct Site {
     lang: String,
     links: Vec<(String, String)>,
     account: Option<Html>,
+    cancel: String,
 }
 
 impl Site {
@@ -20,6 +21,7 @@ impl Site {
             lang: "en".into(),
             links: Vec::new(),
             account: None,
+            cancel: "Cancel".into(),
         }
     }
 
@@ -37,6 +39,12 @@ impl Site {
     /// Content at the end of the top bar, such as the user's name and a sign-out button.
     pub fn account(mut self, content: Html) -> Self {
         self.account = Some(content);
+        self
+    }
+
+    /// Text of the button that cancels what [`Hx::confirm`](crate::Hx::confirm) asks.
+    pub fn cancel_text(mut self, text: impl Into<String>) -> Self {
+        self.cancel = text.into();
         self
     }
 
@@ -68,6 +76,13 @@ impl Site {
                     }
                     main { h1 { (title) } (content) }
                     div id="modal" {}
+                    dialog id="confirm" role="alertdialog" aria-labelledby="confirm-question" {
+                        p id="confirm-question" {}
+                        form.actions method="dialog" {
+                            button.button.neutral value="" { (self.cancel) }
+                            button value="ok" {}
+                        }
+                    }
                     div id="toasts" popover="manual" role="status" aria-live="polite" {}
                 }
             }

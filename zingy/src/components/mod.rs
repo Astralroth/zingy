@@ -1,13 +1,15 @@
 //! Interface components. Create them with `new`, adjust them by chaining
 //! methods and insert them in `html!` with `(component)`.
 
+mod autocomplete;
 mod basics;
 mod display;
 mod forms;
 mod lists;
 mod navigation;
 
-pub use basics::{Alert, Badge, Button, Card, LocalTime, Modal, Tabs, Tone};
+pub use autocomplete::{Autocomplete, Options};
+pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, Tone};
 pub use display::{Avatar, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline};
 pub use forms::{Checkbox, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea};
 pub use lists::{Pagination, Table};
@@ -25,6 +27,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Autocomplete,
+    CopyText,
+    Options,
     Alert,
     Avatar,
     Badge,

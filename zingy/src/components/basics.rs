@@ -151,12 +151,46 @@ impl Card {
     }
 }
 
+/// Text to take somewhere else, such as a link, with a button to copy it.
+#[derive(Clone, Debug)]
+pub struct CopyText {
+    text: String,
+    button: String,
+    copied: String,
+}
+
+impl CopyText {
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            button: "Copy".into(),
+            copied: "Copied.".into(),
+        }
+    }
+    /// Text of the button, and of the message once copied.
+    pub fn texts(mut self, button: impl Into<String>, copied: impl Into<String>) -> Self {
+        self.button = button.into();
+        self.copied = copied.into();
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            div.copy {
+                code { (self.text) }
+                button.button.neutral type="button" data-copied=(self.copied) { (self.button) }
+            }
+        }
+    }
+}
+
 /// Modal window. Opens by itself when it arrives as a response targeting `#modal`.
 #[derive(Clone, Debug)]
 pub struct Modal {
     title: String,
     body: Html,
     close_label: String,
+    side: bool,
 }
 
 impl Modal {
@@ -165,7 +199,13 @@ impl Modal {
             title: title.into(),
             body,
             close_label: "Close".into(),
+            side: false,
         }
+    }
+    /// Takes one side of the screen, from top to bottom, for longer content.
+    pub fn side(mut self) -> Self {
+        self.side = true;
+        self
     }
     /// Text of the close button for screen readers.
     pub fn close_label(mut self, text: impl Into<String>) -> Self {
@@ -175,7 +215,7 @@ impl Modal {
 
     pub(super) fn html(&self) -> Html {
         html! {
-            dialog aria-labelledby="modal-title" {
+            dialog.side[self.side] aria-labelledby="modal-title" {
                 header {
                     h2 id="modal-title" { (self.title) }
                     (Button::new("×").label(&self.close_label).close_modal())

@@ -160,7 +160,7 @@ fn link_view(user: &User, link: &str) -> Html {
         "Password link",
         html! {
             p { "Send this link to " strong { (user.name) } " so they can choose their password." }
-            p { code { (link) } }
+            (CopyText::new(link))
             p { "It works once, for 24 hours, and won't be shown again." }
             div.actions { (Button::new("Done").tone(Tone::Primary).close_modal()) }
         },

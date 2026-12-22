@@ -60,7 +60,8 @@ impl Hx {
         self.swap = Some(mode.into());
         self
     }
-    /// Asks before sending the request.
+    /// Asks before sending the request. The button to accept has the same text as the
+    /// one that was pressed.
     pub fn confirm(mut self, question: impl Into<String>) -> Self {
         self.confirm = Some(question.into());
         self

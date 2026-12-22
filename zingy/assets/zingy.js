@@ -1,5 +1,5 @@
-// The only things the server can't do on its own: modals, menus, toasts, tabs, local
-// times and what to do when something doesn't load.
+// The only things the server can't do on its own: modals, menus, confirmations,
+// toasts, tabs, autocomplete, copying, local times and retrying what didn't load.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -35,6 +35,94 @@
 
   // If what had the focus was replaced, the keyboard goes on from what replaced it
   // instead of going back to the start of the page.
+  document.addEventListener("htmx:confirm", (e) => {
+    const { question, elt, issueRequest } = e.detail;
+    if (!question) return;
+    e.preventDefault();
+    const dialog = document.getElementById("confirm");
+    const pressed = elt.matches("form") ? elt.querySelector("[type=submit]") : elt;
+    const accept = dialog.querySelector("[value=ok]");
+    dialog.querySelector("p").textContent = question;
+    accept.textContent = pressed.textContent;
+    accept.className = `button ${pressed.classList.contains("danger") ? "danger" : "primary"}`;
+    dialog.returnValue = "";
+    dialog.onclose = () => {
+      if (dialog.returnValue === "ok" && elt.isConnected) issueRequest(true);
+    };
+    dialog.showModal();
+  });
+
+  const copy = async (button) => {
+    const code = button.parentElement.querySelector("code");
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      showToast("success", button.dataset.copied);
+    } catch {
+      // Without permission, at least it is ready for Ctrl+C.
+      getSelection().selectAllChildren(code);
+    }
+  };
+
+  // Autocomplete. The focus stays in the text, and the hidden field before it has the value.
+  const optionsOf = (input) => document.getElementById(input.getAttribute("aria-controls"));
+  const setActive = (input, option) => {
+    const options = optionsOf(input);
+    options.querySelector("[aria-selected=true]")?.setAttribute("aria-selected", "false");
+    if (option) {
+      option.id = `${options.id}-active`;
+      for (const other of options.children) if (other !== option) other.removeAttribute("id");
+      option.setAttribute("aria-selected", "true");
+      option.scrollIntoView({ block: "nearest" });
+      input.setAttribute("aria-activedescendant", option.id);
+    } else input.removeAttribute("aria-activedescendant");
+  };
+  const showOptions = (input, open) => {
+    optionsOf(input).hidden = !open;
+    input.setAttribute("aria-expanded", open);
+    setActive(input, null);
+  };
+  const choose = (input, option) => {
+    input.value = option.textContent;
+    input.previousElementSibling.value = option.dataset.value;
+    showOptions(input, false);
+  };
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches("[role=combobox]")) return;
+    e.target.previousElementSibling.value = "";
+    if (!e.target.value) showOptions(e.target, false);
+  });
+  document.addEventListener("htmx:afterSwap", (e) => {
+    if (!e.detail.target.matches(".options")) return;
+    const input = e.detail.target.parentElement.querySelector("[role=combobox]");
+    // It can arrive late: after choosing, deleting the text or leaving.
+    const waiting = document.activeElement === input && input.value && !input.previousElementSibling.value;
+    showOptions(input, Boolean(waiting));
+  });
+  // Otherwise, pressing an option would take the focus away before choosing it.
+  document.addEventListener("mousedown", (e) => {
+    if (e.target.closest(".options")) e.preventDefault();
+  });
+  document.addEventListener("focusout", (e) => {
+    if (!e.target.matches("[role=combobox]")) return;
+    showOptions(e.target, false);
+    // Text that isn't an option would look as if it had been chosen.
+    if (!e.target.previousElementSibling.value) e.target.value = "";
+  });
+  document.addEventListener("keydown", (e) => {
+    const input = e.target;
+    if (!input.matches?.("[role=combobox]") || optionsOf(input).hidden) return;
+    const options = [...optionsOf(input).querySelectorAll("[data-value]")];
+    const active = options.findIndex((option) => option.getAttribute("aria-selected") === "true");
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step && options.length) {
+      const from = active < 0 && step < 0 ? 0 : active;
+      setActive(input, options[(from + step + options.length) % options.length]);
+    } else if (e.key === "Enter" && active >= 0) choose(input, options[active]);
+    else if (e.key === "Escape") showOptions(input, false);
+    else return;
+    e.preventDefault();
+  });
+
   const hadFocus = new WeakSet();
   document.addEventListener("htmx:beforeSwap", (e) => {
     const { target, xhr } = e.detail;
@@ -89,6 +177,10 @@
   document.addEventListener("click", (e) => {
     e.target.closest("[data-close-modal]")?.closest("dialog")?.close();
     e.target.closest(".menu .button")?.closest(".menu").hidePopover();
+    const copied = e.target.closest("[data-copied]");
+    if (copied) copy(copied);
+    const option = e.target.closest(".options [data-value]");
+    if (option) choose(option.closest(".autocomplete").querySelector("[role=combobox]"), option);
     const tab = e.target.closest("[role=tab]");
     if (tab) selectTab(tab);
   });

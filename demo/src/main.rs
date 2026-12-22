@@ -9,7 +9,11 @@ mod tests;
 mod users;
 
 use axum::{
-    Extension, Router, extract::State, http::StatusCode, middleware, response::Redirect,
+    Extension, Router,
+    extract::{Query, State},
+    http::StatusCode,
+    middleware,
+    response::Redirect,
     routing::get,
 };
 use data::{Database, Role, Settings, User};
@@ -71,6 +75,8 @@ fn routes(state: AppState) -> Router {
         .route("/", get(async || Redirect::to("/requests")))
         .route("/components", get(components))
         .route("/components/slow", get(slow_component))
+        .route("/components/side", get(side_component))
+        .route("/components/regions", get(regions))
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
@@ -238,6 +244,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Select::new("region", "Region").option("rm", "Metropolitana").option("an", "Antofagasta").value("an"))
             (TextArea::new("notes", "Notes").value("Text on\nseveral lines"))
             (Field::new("city", "City").hint("Type one or choose a suggestion.").suggestions(["Antofagasta", "Iquique", "Santiago"]))
+            (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
             (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
             (Checkbox::new("news", "Receive news").checked(true))
             (Checkbox::new("dark", "Quiet hours").switch().checked(true))
@@ -261,6 +268,14 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Breadcrumbs::new("This page").link("Start", "/").link("Customers", "/customers"))
         }).title("Menu and breadcrumbs"))
         (Card::new(html! {
+            div.row {
+                (Button::new("Open at the side").hx(Hx::get("/components/side").target("#modal")))
+                (Button::new("Ask first").tone(Tone::Danger)
+                    .hx(Hx::get("/components/side").target("#modal").confirm("Do you want to go on?")))
+            }
+            (CopyText::new("https://example.com/a-link"))
+        }).title("Side panel, confirmation and copying"))
+        (Card::new(html! {
             (Details::new("What is Zingy?", html! { "Web pages in Rust, without WebAssembly." }).group("faq").open())
             (Details::new("Does it need JavaScript?", html! { "Only what it already includes." }).group("faq"))
         }).title("Details"))
@@ -283,4 +298,50 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
 async fn slow_component() -> Html {
     tokio::time::sleep(Duration::from_secs(1)).await;
     html! { p { "This arrived after the rest of the page." } }
+}
+
+async fn side_component() -> Html {
+    Modal::new(
+        "Side panel",
+        html! { p { "For longer content, such as the details of an item." } },
+    )
+    .side()
+    .to_html()
+}
+
+#[derive(serde::Deserialize)]
+struct Search {
+    #[serde(default)]
+    q: String,
+}
+
+/// Example of a search for [`Autocomplete`].
+async fn regions(Query(Search { q }): Query<Search>) -> Html {
+    const REGIONS: [&str; 16] = [
+        "Antofagasta",
+        "Araucanía",
+        "Arica y Parinacota",
+        "Atacama",
+        "Aysén",
+        "Biobío",
+        "Coquimbo",
+        "Los Lagos",
+        "Los Ríos",
+        "Magallanes",
+        "Maule",
+        "Metropolitana",
+        "Ñuble",
+        "O'Higgins",
+        "Tarapacá",
+        "Valparaíso",
+    ];
+    let q = q.trim().to_lowercase();
+    let found = REGIONS
+        .iter()
+        .enumerate()
+        .filter(|(_, name)| name.to_lowercase().contains(&q));
+    found
+        .take(8)
+        .fold(Options::new(), |all, (id, name)| all.option(id + 1, *name))
+        .to_html()
 }
