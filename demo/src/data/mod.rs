@@ -50,10 +50,28 @@ pub struct User {
     pub email: String,
     pub role: Role,
     pub active: bool,
-    /// Whether they want emails about requests.
-    pub emails: bool,
+    pub emails: Emails,
     /// Goes up with every change by an administrator.
     pub version: i32,
+}
+
+/// What someone wants emails about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Emails {
+    /// Changes and comments in the requests they made or have.
+    pub changes: bool,
+    /// New requests, for those who handle them.
+    pub new: bool,
+    /// Requests about to be due, for the same people.
+    pub due: bool,
+}
+
+impl Emails {
+    pub const ALL: Self = Self {
+        changes: true,
+        new: true,
+        due: true,
+    };
 }
 
 /// What customers are sorted by, and whether in reverse.
@@ -326,7 +344,7 @@ impl Database {
     pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
         forward!(self.take_due_requests(by))
     }
-    pub async fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
+    pub async fn set_emails(&self, user_id: i32, emails: Emails) -> Result<(), WebError> {
         forward!(self.set_emails(user_id, emails))
     }
     /// Comments and changes, oldest first.

@@ -28,6 +28,7 @@ fn form(name: &str, error: Option<&str>) -> Html {
         (Field::new("city", "City").hint("Any city.").suggestions(["Arica", "Iquique"]))
         (Select::new("area", "Area").option("it", "IT").option("hr", "People").value("it"))
         (RadioGroup::new("size", "Size").option("s", "Small").option("l", "Large").value("s"))
+        (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("fri", "Friday", false))
         (Checkbox::new("active", "Active").checked(true))
         (Checkbox::new("alerts", "Alerts").switch())
         (TextArea::new("notes", "Notes"))

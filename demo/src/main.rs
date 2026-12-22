@@ -262,6 +262,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Field::new("city", "City").hint("Type one or choose a suggestion.").suggestions(["Antofagasta", "Iquique", "Santiago"]))
             (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
             (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
+            (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("wed", "Wednesday", false).option("fri", "Friday", true))
             (Checkbox::new("news", "Receive news").checked(true))
             (Checkbox::new("dark", "Quiet hours").switch().checked(true))
         }).title("Fields"))

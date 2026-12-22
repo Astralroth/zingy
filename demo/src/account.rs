@@ -546,32 +546,45 @@ async fn account_page(
                     p { "Changing it closes your sessions on other devices." }
                     (change_form(None, [None; 2]))
                 }).title("Password"))
-                @if state.mailer.is_some() { (Card::new(emails_form(user.emails)).title("Emails")) }
+                @if state.mailer.is_some() { (Card::new(emails_form(&user)).title("Emails")) }
                 (Card::new(others_view(others)).title("Other sessions"))
             }
         },
     ))
 }
 
-#[derive(Deserialize)]
-struct Emails {
-    #[serde(default)]
-    emails: bool,
-}
-
-fn emails_form(emails: bool) -> Html {
-    let field = Checkbox::new("emails", "Email me about requests").checked(emails);
-    own_form("/account/emails", "Save", field.to_html())
+fn emails_form(user: &User) -> Html {
+    let emails = user.emails;
+    let mut group = CheckboxGroup::new("email", "Email me about").option(
+        "changes",
+        "Changes and comments in my requests",
+        emails.changes,
+    );
+    // The others don't receive these.
+    if user.role >= Role::Editor {
+        group = group.option("new", "New requests", emails.new).option(
+            "due",
+            "Requests about to be due",
+            emails.due,
+        );
+    }
+    own_form("/account/emails", "Save", group.to_html())
 }
 
 async fn set_emails(
     State(state): State<AppState>,
-    Extension(user): Extension<User>,
-    Form(Emails { emails }): Form<Emails>,
+    Extension(mut user): Extension<User>,
+    Form(fields): Form<Vec<(String, String)>>,
 ) -> Result<Response, WebError> {
-    state.db.set_emails(user.id, emails).await?;
+    let chosen = |what: &str| fields.iter().any(|(n, v)| n == "email" && v == what);
+    user.emails.changes = chosen("changes");
+    if user.role >= Role::Editor {
+        user.emails.new = chosen("new");
+        user.emails.due = chosen("due");
+    }
+    state.db.set_emails(user.id, user.emails).await?;
     let toast = Actions::new().toast(Tone::Success, "Your preference was saved.");
-    Ok((toast, emails_form(emails)).into_response())
+    Ok((toast, emails_form(&user)).into_response())
 }
 
 async fn change_password(

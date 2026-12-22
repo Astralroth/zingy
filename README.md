@@ -84,7 +84,7 @@ With a mail server in the `SMTP_*` variables of `.env.example`, editors and admi
 get an email for each new request, and whoever made or has a request gets one when it is
 changed or commented on. Nobody gets one about what they did themselves. The day before a
 request is needed, whoever has it gets a reminder; if nobody does, every editor. Each person
-can turn emails off in their account.
+chooses in their account which of these they want.
 
 `cargo run -p demo -- test-email ADDRESS` sends one to check the settings. They are sent in
 the background, up to three times if the server fails. What can't be sent goes to the log,
@@ -131,7 +131,7 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |

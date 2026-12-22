@@ -3,8 +3,8 @@
 mod requests;
 
 use super::{
-    Activity, Customer, CustomerColumn, CustomerOrder, PER_PAGE, Page, Role, User, UserSaved,
-    bounds,
+    Activity, Customer, CustomerColumn, CustomerOrder, Emails, PER_PAGE, Page, Role, User,
+    UserSaved, bounds,
 };
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
@@ -13,7 +13,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 11] = [
+const MIGRATIONS: [(&str, &str); 12] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -54,6 +54,10 @@ const MIGRATIONS: [(&str, &str); 11] = [
     (
         "011_activity",
         include_str!("../../migrations/011_activity.sql"),
+    ),
+    (
+        "012_email_choices",
+        include_str!("../../migrations/012_email_choices.sql"),
     ),
 ];
 
@@ -451,13 +455,12 @@ impl Store {
     }
 
     pub async fn list_users(&self) -> Result<Vec<User>, WebError> {
-        let sql =
-            "SELECT id, name, email, role, active, emails, version FROM users ORDER BY name, id";
+        let sql = "SELECT id, name, email, role, active, emails, emails_new, emails_due, version FROM users ORDER BY name, id";
         self.rows(sql, &[]).await?.iter().map(user).collect()
     }
 
     pub async fn get_user(&self, id: i32) -> Result<User, WebError> {
-        let sql = "SELECT id, name, email, role, active, emails, version FROM users WHERE id = @P1";
+        let sql = "SELECT id, name, email, role, active, emails, emails_new, emails_due, version FROM users WHERE id = @P1";
         user(
             self.rows(sql, &[&id])
                 .await?
@@ -513,13 +516,15 @@ impl Store {
         }
     }
 
-    pub async fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
-        let sql = "UPDATE users SET emails = @P2 WHERE id = @P1";
-        self.change(sql, &[&user_id, &emails]).await
+    pub async fn set_emails(&self, user_id: i32, emails: Emails) -> Result<(), WebError> {
+        let sql =
+            "UPDATE users SET emails = @P2, emails_new = @P3, emails_due = @P4 WHERE id = @P1";
+        let Emails { changes, new, due } = emails;
+        self.change(sql, &[&user_id, &changes, &new, &due]).await
     }
 
     pub async fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
-        let sql = "SELECT id, name, email, role, active, emails, version, password_hash FROM users WHERE email = @P1";
+        let sql = "SELECT id, name, email, role, active, emails, emails_new, emails_due, version, password_hash FROM users WHERE email = @P1";
         let rows = self.rows(sql, &[&email]).await?;
         rows.first()
             .map(|row| Ok((user(row)?, column(row, "password_hash")?)))
@@ -560,7 +565,8 @@ impl Store {
     }
 
     pub async fn password_link_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
-        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.emails_new,
+                          u.emails_due, u.version
                    FROM password_links l JOIN users u ON u.id = l.user_id
                    WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -572,7 +578,8 @@ impl Store {
 
     pub async fn use_password_link(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
         // Deleting it is what decides who used it, if there are two at once.
-        let sql = "DELETE l OUTPUT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
+        let sql = "DELETE l OUTPUT u.id, u.name, u.email, u.role, u.active, u.emails, u.emails_new,
+                          u.emails_due, u.version
                    FROM password_links l JOIN users u ON u.id = l.user_id
                    WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -597,7 +604,8 @@ impl Store {
     }
 
     pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
-        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.version
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active, u.emails, u.emails_new,
+                          u.emails_due, u.version
                    FROM sessions s JOIN users u ON u.id = s.user_id
                    WHERE s.digest = @P1 AND s.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
@@ -667,7 +675,11 @@ fn user(row: &Row) -> Result<User, WebError> {
         email: column(row, "email")?,
         role: Role::from_name(&role).ok_or_else(|| internal(format!("unknown role {role}")))?,
         active: column(row, "active")?,
-        emails: column(row, "emails")?,
+        emails: Emails {
+            changes: column(row, "emails")?,
+            new: column(row, "emails_new")?,
+            due: column(row, "emails_due")?,
+        },
         version: column(row, "version")?,
     })
 }

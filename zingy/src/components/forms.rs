@@ -376,6 +376,58 @@ impl RadioGroup {
     }
 }
 
+/// Several options that can be chosen at once. The request brings the name once for each one
+/// chosen: read them with `Form<Vec<(String, String)>>`.
+#[derive(Clone, Debug)]
+pub struct CheckboxGroup {
+    name: String,
+    label: String,
+    options: Vec<(String, String, bool)>,
+    error: Option<String>,
+}
+
+impl CheckboxGroup {
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            options: Vec::new(),
+            error: None,
+        }
+    }
+    pub fn option(
+        mut self,
+        value: impl Into<String>,
+        text: impl Into<String>,
+        checked: bool,
+    ) -> Self {
+        self.options.push((value.into(), text.into(), checked));
+        self
+    }
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = error.map(Into::into);
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            fieldset.field aria-describedby=[error_id(&self.name, &self.error)] {
+                legend { (self.label) }
+                @for (value, text, checked) in &self.options {
+                    label.checkbox {
+                        input type="checkbox" name=(self.name) value=(value) checked[*checked]
+                            aria-invalid=[self.error.as_ref().map(|_| "true")];
+                        (text)
+                    }
+                }
+                @if let Some(error) = &self.error {
+                    p.error id={ "error-" (self.name) } { (error) }
+                }
+            }
+        }
+    }
+}
+
 /// Form sent by htmx, with its save and cancel buttons.
 ///
 /// It isn't called `Form` so that it doesn't clash with `axum::Form`.

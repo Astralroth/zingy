@@ -28,7 +28,7 @@ pub async fn send(state: &AppState, today: NaiveDate) -> Result<(), WebError> {
     };
     let users = state.db.list_users().await?;
     let requests = state.db.take_due_requests(today + Days::new(1)).await?;
-    for user in users.iter().filter(|user| user.emails) {
+    for user in users.iter().filter(|user| user.emails.due) {
         let theirs: Vec<_> = requests
             .iter()
             .filter(|r| is_for(r, user, &users))

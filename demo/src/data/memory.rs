@@ -3,8 +3,8 @@
 mod requests;
 
 use super::{
-    Activity, Attachment, Category, Customer, CustomerColumn, CustomerOrder, Entry, PER_PAGE, Page,
-    Role, User, UserSaved, WorkRequest, bounds,
+    Activity, Attachment, Category, Customer, CustomerColumn, CustomerOrder, Emails, Entry,
+    PER_PAGE, Page, Role, User, UserSaved, WorkRequest, bounds,
 };
 use std::{
     collections::HashMap,
@@ -246,7 +246,7 @@ impl Store {
             email: email.into(),
             role: Role::Admin,
             active: true,
-            emails: true,
+            emails: Emails::ALL,
             version: 1,
         };
         data.users.push((user, hash.into()));
@@ -271,7 +271,7 @@ impl Store {
             email: email.into(),
             role,
             active: true,
-            emails: true,
+            emails: Emails::ALL,
             version: 1,
         };
         data.users.push((user, String::new()));
@@ -316,7 +316,7 @@ impl Store {
         Ok(UserSaved::Yes)
     }
 
-    pub fn set_emails(&self, user_id: i32, emails: bool) -> Result<(), WebError> {
+    pub fn set_emails(&self, user_id: i32, emails: Emails) -> Result<(), WebError> {
         let mut data = self.data()?;
         let row = data.users.iter_mut().find(|(u, _)| u.id == user_id);
         row.ok_or(WebError::NotFound)?.0.emails = emails;

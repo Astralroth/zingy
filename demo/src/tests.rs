@@ -1,6 +1,6 @@
 use crate::{
     account::SESSION,
-    data::{Database, Role, Settings, User, UserSaved},
+    data::{Database, Emails, Role, Settings, User, UserSaved},
 };
 use axum::{
     Router,
@@ -1073,12 +1073,25 @@ async fn reminds_once_per_deadline(app: &App) {
     assert_eq!(take(day(2)).await, ids[..1]);
 
     // Each person decides whether they want emails.
-    let (user, cookie) = new_user(app, "emails.p@example.com", Role::Viewer).await;
-    for (body, emails) in [("", false), ("emails=true", true)] {
-        let r = submit(app, "POST", "/account/emails", &cookie, body).await;
+    let choose = async |user: &User, cookie: &str, body: &str| {
+        let r = submit(app, "POST", "/account/emails", cookie, body).await;
         assert_eq!(r.status(), StatusCode::OK);
-        assert_eq!(app.db.get_user(user.id).await.unwrap().emails, emails);
-    }
+        let emails = app.db.get_user(user.id).await.unwrap().emails;
+        ([emails.changes, emails.new, emails.due], text(r).await)
+    };
+    let (user, cookie) = new_user(app, "emails.e@example.com", Role::Editor).await;
+    let (emails, html) = choose(&user, &cookie, "email=new&email=changes").await;
+    assert_eq!(emails, [true, true, false]);
+    assert_eq!(html.matches(" checked").count(), 2);
+    assert_eq!(choose(&user, &cookie, "").await.0, [false; 3]);
+    assert_eq!(
+        choose(&user, &cookie, "email=due").await.0,
+        [false, false, true]
+    );
+    // The ones viewers don't get stay as they were, in case they handle requests some day.
+    let (user, cookie) = new_user(app, "emails.v@example.com", Role::Viewer).await;
+    let (emails, html) = choose(&user, &cookie, "").await;
+    assert!(emails == [false, true, true] && !html.contains("New requests"));
 }
 
 async fn summarizes_and_exports_requests(app: &App) {
@@ -1384,7 +1397,11 @@ async fn save_user(app: &App, user: &User, cookie: &str, body: &str) -> Response
 /// Two administrators with the same user open don't undo what the other does.
 async fn notices_simultaneous_user_edits(app: &App) {
     let (user, cookie) = new_user(app, "edited.u@example.com", Role::Editor).await;
-    app.db.set_emails(user.id, false).await.unwrap();
+    let some = Emails {
+        new: false,
+        ..Emails::ALL
+    };
+    app.db.set_emails(user.id, some).await.unwrap();
     let url = format!("/users/{}", user.id);
     let save = async |body: &str| {
         let r = submit(app, "PUT", &url, &app.cookie, body).await;
@@ -1400,7 +1417,7 @@ async fn notices_simultaneous_user_edits(app: &App) {
     let now = app.db.get_user(user.id).await.unwrap();
     assert_eq!(
         (now.active, now.role, now.emails),
-        (false, Role::Viewer, false)
+        (false, Role::Viewer, some)
     );
 
     // A wrong email can be corrected, but not to someone else's.
@@ -1930,8 +1947,12 @@ async fn sends_emails_about_requests() {
         })
         .await
         .unwrap();
+    let none = Emails {
+        changes: false,
+        ..Emails::ALL
+    };
     app.db
-        .set_emails(app.db.get_request(1).await.unwrap().created_by, false)
+        .set_emails(app.db.get_request(1).await.unwrap().created_by, none)
         .await
         .unwrap();
     assert_eq!(
