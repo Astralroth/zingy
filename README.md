@@ -58,6 +58,9 @@ once, for 24 hours. There are three roles, and each includes the previous one: v
 make requests and follow their own, editors handle everyone's and change customers, and
 administrators manage users and the categories of the requests.
 
+*Summary* shows editors what is pending. The list of requests can be saved as an Excel file, with
+the filters in use and only what each person can see.
+
 If no administrator can sign in, whoever manages the server can create a link with
 `cargo run -p demo -- reset-password EMAIL`. Set `PUBLIC_URL` so that links have the right
 address.

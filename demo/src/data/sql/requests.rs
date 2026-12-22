@@ -25,17 +25,42 @@ const FILTER: &str = r"
       AND (@P5 = 0 OR r.priority = @P5)
       AND (@P6 = 0 OR r.category_id = @P6)
       AND (@P7 = '' OR (r.status IN ('open', 'in_progress')
-                        AND r.due < CONVERT(DATE, NULLIF(@P7, ''), 23)))";
+                        AND r.due < CONVERT(DATE, NULLIF(@P7, ''), 23)))
+      AND (@P8 = 0 OR r.status IN ('open', 'in_progress'))
+      AND (@P9 = 0 OR r.assigned_to IS NULL)
+      AND (@P10 = '' OR r.due BETWEEN CONVERT(DATE, NULLIF(@P10, ''), 23)
+                                  AND CONVERT(DATE, NULLIF(@P11, ''), 23))";
 
 /// What is left to do first, then the most urgent and then the closest date.
 const ORDER: &str = "
     ORDER BY CASE WHEN r.status IN ('open', 'in_progress') THEN 0 ELSE 1 END, r.priority DESC,
              CASE WHEN r.due IS NULL THEN 1 ELSE 0 END, r.due, r.id DESC
-    OFFSET @P8 ROWS FETCH NEXT @P9 ROWS ONLY";
+    OFFSET @P12 ROWS FETCH NEXT @P13 ROWS ONLY";
 
 /// Empty if there is no date.
 fn day(date: Option<NaiveDate>) -> String {
     date.map(|date| date.to_string()).unwrap_or_default()
+}
+
+/// Parameters of [`FILTER`], in order.
+fn filter_params(filter: &RequestFilter) -> Vec<Box<dyn ToSql>> {
+    let number = |filter: Option<i32>| Box::new(filter.unwrap_or(0));
+    let (from, to) = filter.due_between.unzip();
+    // Unassigned ones and the ones needed soon are only of interest while pending.
+    let pending = filter.pending || filter.unassigned || from.is_some();
+    vec![
+        Box::new(like_pattern(&filter.text)),
+        Box::new(filter.status.map_or("", Status::name)),
+        number(filter.created_by),
+        number(filter.assigned_to),
+        number(filter.priority.map(|priority| priority as i32)),
+        number(filter.category_id),
+        Box::new(day(filter.overdue_on)),
+        Box::new(pending),
+        Box::new(filter.unassigned),
+        Box::new(day(from)),
+        Box::new(day(to)),
+    ]
 }
 
 impl Store {
@@ -44,37 +69,44 @@ impl Store {
         filter: &RequestFilter,
         page: usize,
     ) -> Result<Page<WorkRequest>, WebError> {
-        let pattern = like_pattern(&filter.text);
-        let status = filter.status.map_or("", Status::name);
-        let number = |filter: Option<i32>| filter.unwrap_or(0);
-        let (created_by, assigned_to) = (number(filter.created_by), number(filter.assigned_to));
-        let priority = number(filter.priority.map(|priority| priority as i32));
-        let (category, overdue_on) = (number(filter.category_id), day(filter.overdue_on));
-        let mut params: Vec<&dyn ToSql> = vec![
-            &pattern,
-            &status,
-            &created_by,
-            &assigned_to,
-            &priority,
-            &category,
-            &overdue_on,
-        ];
+        let params = filter_params(filter);
+        let params: Vec<&dyn ToSql> = params.iter().map(|p| &**p).collect();
         let sql = format!("SELECT COUNT_BIG(*) AS n FROM requests r {FILTER}");
         let count = self.rows(&sql, &params).await?;
         let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
         let (current, total) = bounds(count as usize, page);
-        let (skip, take) = (((current - 1) * PER_PAGE) as i64, PER_PAGE as i64);
-        params.push(&skip);
-        params.push(&take);
-        let rows = self
-            .rows(&format!("{SELECT} {FILTER} {ORDER}"), &params)
-            .await?;
-        let rows = rows.iter().map(request).collect::<Result<_, _>>()?;
+        let rows = self.some_requests(filter, (current - 1) * PER_PAGE, PER_PAGE);
         Ok(Page {
-            rows,
+            rows: rows.await?,
             current,
             total,
         })
+    }
+
+    pub async fn all_requests(
+        &self,
+        filter: &RequestFilter,
+        max: usize,
+    ) -> Result<Vec<WorkRequest>, WebError> {
+        self.some_requests(filter, 0, max).await
+    }
+
+    async fn some_requests(
+        &self,
+        filter: &RequestFilter,
+        skip: usize,
+        take: usize,
+    ) -> Result<Vec<WorkRequest>, WebError> {
+        let mut params = filter_params(filter);
+        params.push(Box::new(skip as i64));
+        params.push(Box::new(take as i64));
+        let params: Vec<&dyn ToSql> = params.iter().map(|p| &**p).collect();
+        let sql = format!("{SELECT} {FILTER} {ORDER}");
+        self.rows(&sql, &params)
+            .await?
+            .iter()
+            .map(request)
+            .collect()
     }
 
     pub async fn get_request(&self, id: i32) -> Result<WorkRequest, WebError> {

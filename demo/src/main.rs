@@ -34,8 +34,11 @@ struct AppState {
 impl AppState {
     /// Menu and sign-out button for whoever has signed in.
     fn site(&self, user: &User) -> Site {
-        let mut site = Site::new("Zingy")
-            .link("Requests", "/requests")
+        let mut site = Site::new("Zingy").link("Requests", "/requests");
+        if user.role >= Role::Editor {
+            site = site.link("Summary", "/summary");
+        }
+        site = site
             .link("Customers", "/customers")
             .link("Components", "/components");
         if user.role == Role::Admin {

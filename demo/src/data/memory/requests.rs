@@ -13,10 +13,32 @@ impl Store {
         filter: &RequestFilter,
         page: usize,
     ) -> Result<Page<WorkRequest>, WebError> {
+        let found = self.all_requests(filter, usize::MAX)?;
+        let (current, total) = bounds(found.len(), page);
+        let rows = found
+            .into_iter()
+            .skip((current - 1) * PER_PAGE)
+            .take(PER_PAGE);
+        Ok(Page {
+            rows: rows.collect(),
+            current,
+            total,
+        })
+    }
+
+    pub fn all_requests(
+        &self,
+        filter: &RequestFilter,
+        max: usize,
+    ) -> Result<Vec<WorkRequest>, WebError> {
         let data = self.data()?;
         let text = filter.text.to_lowercase();
+        let contains = |value: &str| value.to_lowercase().contains(&text);
         let matches = |r: &&WorkRequest| {
-            (r.title.to_lowercase().contains(&text) || r.description.to_lowercase().contains(&text))
+            let pending = !r.status.is_closed();
+            let needed =
+                |(from, to)| pending && r.due.is_some_and(|due| (from..=to).contains(&due));
+            (contains(&r.title) || contains(&r.description))
                 && filter.status.is_none_or(|status| r.status == status)
                 && filter.created_by.is_none_or(|id| r.created_by == id)
                 && filter
@@ -29,27 +51,25 @@ impl Store {
                     .category_id
                     .is_none_or(|id| r.category_id == Some(id))
                 && filter.overdue_on.is_none_or(|day| r.is_overdue(day))
+                && filter.due_between.is_none_or(needed)
+                && (!filter.pending || pending)
+                && (!filter.unassigned || pending && r.assigned_to.is_none())
         };
         let mut found: Vec<_> = data.requests.iter().filter(matches).collect();
         found.sort_by_key(|r| {
+            let due = (r.due.is_none(), r.due);
             (
                 r.status.is_closed(),
                 Reverse(r.priority),
-                r.due.is_none(),
-                r.due,
+                due,
                 Reverse(r.id),
             )
         });
-        let (current, total) = bounds(found.len(), page);
-        let rows = found
+        Ok(found
             .into_iter()
-            .skip((current - 1) * PER_PAGE)
-            .take(PER_PAGE);
-        Ok(Page {
-            rows: rows.map(|r| data.with_names(r)).collect(),
-            current,
-            total,
-        })
+            .take(max)
+            .map(|r| data.with_names(r))
+            .collect())
     }
 
     pub fn get_request(&self, id: i32) -> Result<WorkRequest, WebError> {

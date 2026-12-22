@@ -220,6 +220,14 @@ impl Database {
     pub async fn update_category(&self, category: &Category) -> Result<bool, WebError> {
         forward!(self.update_category(category))
     }
+    /// The first ones of the list, without pages.
+    pub async fn all_requests(
+        &self,
+        filter: &RequestFilter,
+        max: usize,
+    ) -> Result<Vec<WorkRequest>, WebError> {
+        forward!(self.all_requests(filter, max))
+    }
     /// Returns `false`, without adding it, if the request has as many as it can.
     pub async fn add_attachment(&self, file: NewAttachment) -> Result<bool, WebError> {
         forward!(self.add_attachment(file))

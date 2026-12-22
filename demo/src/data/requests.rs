@@ -164,6 +164,12 @@ pub struct RequestFilter {
     pub category_id: Option<i32>,
     pub created_by: Option<i32>,
     pub assigned_to: Option<i32>,
+    /// Only the ones with something left to do.
+    pub pending: bool,
+    /// Only pending ones that nobody has.
+    pub unassigned: bool,
+    /// Only pending ones needed between these days, both included.
+    pub due_between: Option<(NaiveDate, NaiveDate)>,
     /// Only the ones that are overdue on this day.
     pub overdue_on: Option<NaiveDate>,
 }

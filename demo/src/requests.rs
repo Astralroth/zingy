@@ -1,8 +1,10 @@
 //! Requests: everyone makes and follows theirs, and editors handle them all.
 
+mod export;
 mod files;
 mod notices;
 pub mod reminders;
+mod summary;
 
 use crate::{
     AppState,
@@ -18,7 +20,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post, put},
 };
-use chrono::{Datelike, NaiveDate};
+use chrono::{Datelike, Days, NaiveDate};
 use serde::{Deserialize, Serialize};
 use zingy::prelude::*;
 
@@ -26,10 +28,13 @@ use zingy::prelude::*;
 const CHANGED: &str = "request-changed";
 
 pub fn routes() -> Router<AppState> {
-    let handling = Router::new().route("/requests/{id}", put(handle));
+    let handling = Router::new()
+        .route("/requests/{id}", put(handle))
+        .route("/summary", get(summary::summary));
     Router::new()
         .route("/requests", get(list).post(create))
         .route("/requests/new", get(new))
+        .route("/requests/export", get(export::export))
         .route("/requests/{id}", get(details).delete(delete))
         .route("/requests/{id}/edit", get(edit).put(update))
         .route("/requests/{id}/comments", post(comment))
@@ -75,7 +80,7 @@ fn today() -> NaiveDate {
 struct Filter {
     #[serde(default)]
     q: String,
-    /// Name of a status, `mine` or `overdue`. Empty for all.
+    /// Name of a status or of another of the views in the list. Empty for all.
     #[serde(default)]
     view: String,
     #[serde(default)]
@@ -89,11 +94,29 @@ struct Filter {
 
 impl Filter {
     fn url(&self) -> String {
-        let query = serde_urlencoded::to_string(self);
-        format!(
-            "/requests?{}",
-            query.expect("text and numbers always encode")
-        )
+        format!("/requests?{}", self.query())
+    }
+
+    fn query(&self) -> String {
+        serde_urlencoded::to_string(self).expect("text and numbers always encode")
+    }
+
+    /// What to look for: people who don't handle requests only see their own.
+    fn wanted(&self, user: &User) -> RequestFilter {
+        let sees_all = user.role >= Role::Editor;
+        let view = self.view.as_str();
+        RequestFilter {
+            text: self.q.trim().into(),
+            status: Status::from_name(view),
+            priority: Priority::from_name(&self.priority),
+            category_id: self.category.parse().ok(),
+            created_by: (!sees_all).then_some(user.id),
+            assigned_to: (sees_all && view == "mine").then_some(user.id),
+            pending: view == "pending" || view == "mine",
+            unassigned: view == "unassigned",
+            due_between: (view == "soon").then(|| (today(), today() + Days::new(7))),
+            overdue_on: (view == "overdue").then(today),
+        }
     }
 }
 
@@ -104,16 +127,10 @@ async fn list(
     Query(filter): Query<Filter>,
 ) -> Result<Html, WebError> {
     let sees_all = user.role >= Role::Editor;
-    let wanted = RequestFilter {
-        text: filter.q.trim().into(),
-        status: Status::from_name(&filter.view),
-        priority: Priority::from_name(&filter.priority),
-        category_id: filter.category.parse().ok(),
-        created_by: (!sees_all).then_some(user.id),
-        assigned_to: (sees_all && filter.view == "mine").then_some(user.id),
-        overdue_on: (filter.view == "overdue").then(today),
-    };
-    let page = state.db.list_requests(&wanted, filter.page).await?;
+    let page = state
+        .db
+        .list_requests(&filter.wanted(&user), filter.page)
+        .await?;
     let list = list_view(&filter, &page, sees_all);
     if fragment {
         return Ok(list);
@@ -156,10 +173,11 @@ fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
 }
 
 fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html {
-    let mut views = vec![("All", "")];
+    let mut views = vec![("All", ""), ("Pending", "pending")];
     views.extend(Status::ALL.map(|s| (s.label(), s.name())));
-    views.push(("Overdue", "overdue"));
+    views.extend([("Overdue", "overdue"), ("Next 7 days", "soon")]);
     if sees_all {
+        views.push(("Unassigned", "unassigned"));
         views.push(("Assigned to me", "mine"));
     }
     let view_url = |view: &str| {
@@ -208,6 +226,9 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
             }
             (table)
             (Pagination::new(page.current, page.total, "#list", page_url))
+            @if !page.rows.is_empty() {
+                p { a href={ "/requests/export?" (filter.query()) } { "Export to Excel" } }
+            }
         }
     }
 }

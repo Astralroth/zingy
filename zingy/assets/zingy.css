@@ -105,3 +105,9 @@ time { white-space: nowrap; }
 .files { margin: 0; padding: 0; list-style: none; }
 .files li + li { margin-top: .5rem; }
 .files a { overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; margin-bottom: 1.25rem; }
+@media (min-width: 40rem) { .tiles { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 70rem) { .tiles { grid-template-columns: repeat(6, 1fr); } }
+.tiles a { padding: 1rem; color: var(--muted); text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.tiles a:hover { border-color: var(--primary); }
+.tiles strong { display: block; font-size: 1.75rem; color: var(--text); }

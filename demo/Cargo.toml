@@ -12,6 +12,7 @@ dotenvy = "0.15"
 lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-native-tls"] }
 maud.workspace = true
 mssql-rs = "0.5"
+rust_xlsxwriter = { version = "0.107.0", features = ["chrono"] }
 serde.workspace = true
 serde_urlencoded = "0.7"
 tokio.workspace = true

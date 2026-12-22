@@ -906,6 +906,69 @@ async fn reminds_once_per_deadline(app: &App) {
     }
 }
 
+async fn summarizes_and_exports_requests(app: &App) {
+    let (_, viewer) = new_user(app, "viewer.s@example.com", Role::Viewer).await;
+    let (editor, editing) = new_user(app, "editor.s@example.com", Role::Editor).await;
+    let today = chrono::Local::now().date_naive();
+    let mut ids = Vec::new();
+    for (title, due) in [
+        ("%3DQqa", today.to_string()),
+        ("Qqb", String::new()),
+        ("Qqc", String::new()),
+    ] {
+        let body = format!("title={title}&description=x&priority=low&due={due}");
+        let r = submit(app, "POST", "/requests", &viewer, &body).await;
+        ids.push(
+            header(&r, "hx-redirect")
+                .rsplit('/')
+                .next()
+                .unwrap()
+                .parse::<i32>()
+                .unwrap(),
+        );
+    }
+    for (id, status) in [(ids[1], "in_progress"), (ids[2], "done")] {
+        let body = format!(
+            "status={status}&assigned_to={}&priority=low&version=1",
+            editor.id
+        );
+        let r = submit(app, "PUT", &format!("/requests/{id}"), &editing, &body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let get = async |url: &str, cookie: &str| {
+        let request = Request::get(url).header("cookie", cookie);
+        call(&app.router, request.body(Body::empty()).unwrap()).await
+    };
+    for (view, expected) in [
+        ("", &[0, 1, 2][..]),
+        ("pending", &[0, 1]),
+        ("unassigned", &[0]),
+        ("soon", &[0]),
+        ("mine", &[1]),
+        ("done", &[2]),
+    ] {
+        let html = text(get(&format!("/requests?q=qq&view={view}"), &editing).await).await;
+        let shown = |n: &usize| html.contains(&format!("\"/requests/{}\"", ids[*n]));
+        assert_eq!((0..3).filter(shown).collect::<Vec<_>>(), expected, "{view}");
+    }
+
+    assert_eq!(
+        get("/summary", &viewer).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    let html = text(get("/summary", &editing).await).await;
+    assert!(html.contains("<strong>1</strong>Assigned to me"));
+
+    // The file has what the list shows, and only what each person can see.
+    let r = get("/requests/export?q=qq&view=pending", &viewer).await;
+    assert!(header(&r, "content-disposition").ends_with(".xlsx\""));
+    let file = to_bytes(r.into_body(), usize::MAX).await.unwrap();
+    assert!(file.starts_with(b"PK") && file.len() > 5000);
+    let (_, other) = new_user(app, "other.s@example.com", Role::Viewer).await;
+    let empty = get("/requests/export?q=qq", &other).await.into_body();
+    assert!(to_bytes(empty, usize::MAX).await.unwrap().len() < file.len());
+}
+
 async fn follows_requests(app: &App) {
     let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
@@ -1194,6 +1257,7 @@ in_memory!(
     attaches_files,
     returns_after_signing_in,
     reminds_once_per_deadline,
+    summarizes_and_exports_requests,
     follows_requests,
 );
 
@@ -1503,6 +1567,7 @@ async fn sql_server() {
         attaches_files(app).await;
         returns_after_signing_in(app).await;
         reminds_once_per_deadline(app).await;
+        summarizes_and_exports_requests(app).await;
         follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });
