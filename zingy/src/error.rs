@@ -1,5 +1,5 @@
 use axum::{
-    http::StatusCode,
+    http::{StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
 
@@ -9,6 +9,9 @@ pub enum WebError {
     NotFound,
     /// Whoever has signed in isn't allowed to do it.
     Forbidden,
+    /// Something it needs, such as the database, doesn't answer in time. Trying again
+    /// later may work. The detail goes to the server log, never to the browser.
+    Busy(String),
     /// The detail goes to the server log, never to the browser.
     Internal(String),
 }
@@ -18,6 +21,16 @@ impl IntoResponse for WebError {
         match self {
             Self::NotFound => (StatusCode::NOT_FOUND, "Not found").into_response(),
             Self::Forbidden => (StatusCode::FORBIDDEN, "Not allowed").into_response(),
+            Self::Busy(detail) => {
+                tracing::error!("busy: {detail}");
+                let later = [(RETRY_AFTER, "10")];
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    later,
+                    "Busy, try again later",
+                )
+                    .into_response()
+            }
             Self::Internal(detail) => {
                 tracing::error!("internal error: {detail}");
                 (StatusCode::INTERNAL_SERVER_ERROR, "Internal error").into_response()
@@ -31,9 +44,21 @@ impl std::fmt::Display for WebError {
         match self {
             Self::NotFound => f.write_str("not found"),
             Self::Forbidden => f.write_str("not allowed"),
-            Self::Internal(detail) => f.write_str(detail),
+            Self::Busy(detail) | Self::Internal(detail) => f.write_str(detail),
         }
     }
 }
 
 impl std::error::Error for WebError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn asks_to_come_back_later() {
+        let r = WebError::Busy("secret".into()).into_response();
+        assert_eq!(r.status(), StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(r.headers()[RETRY_AFTER], "10");
+    }
+}

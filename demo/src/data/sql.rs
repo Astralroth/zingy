@@ -210,7 +210,8 @@ impl Store {
     }
 
     async fn client(&self) -> Result<PooledConnection, WebError> {
-        self.0.get().await.map_err(internal)
+        let busy = |error| WebError::Busy(format!("no connection to the database: {error}"));
+        self.0.get().await.map_err(busy)
     }
 
     /// Runs a query and returns its rows. It can run more than once, as [`try_again`]
@@ -551,7 +552,7 @@ async fn in_time<T, E: std::fmt::Display>(
 ) -> Result<T, WebError> {
     let result = tokio::time::timeout(limit, query).await;
     result
-        .map_err(|_| internal("the query took too long"))?
+        .map_err(|_| WebError::Busy("the query took too long".into()))?
         .map_err(internal)
 }
 
@@ -669,7 +670,10 @@ impl Store {
                    WAITFOR DELAY '00:00:00.500';
                    UPDATE users SET name = name WHERE id = @P2;
                    COMMIT;";
-        self.execute(sql, &[&first, &second]).await.map(drop)
+        // SQL Server can take 5 seconds to notice, the same as the limit of the tests.
+        self.execute_within(FILE_TIME, sql, &[&first, &second])
+            .await
+            .map(drop)
     }
 
     /// Closes every connection from the server, as when it restarts.

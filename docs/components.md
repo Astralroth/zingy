@@ -1,0 +1,147 @@
+# Components
+
+Create them with `new`, adjust them by chaining methods and insert them in `html!` with
+`(component)`. The demo shows them all at `/components`. Every text is escaped.
+
+```rust
+use zingy::prelude::*;
+
+fn page() -> Html {
+    html! {
+        (Card::new(html! { p { "Hello." } }).title("Welcome"))
+        (Button::new("New").tone(Tone::Primary).hx(Hx::get("/items/new").target("#modal")))
+    }
+}
+```
+
+## Forms
+
+`HxForm` sends its fields without reloading. The server always decides: if something is wrong,
+answer 422 with the same form and its errors, and it replaces the one on screen.
+
+```rust
+use zingy::prelude::*;
+
+fn form(name: &str, error: Option<&str>) -> Html {
+    let fields = html! {
+        (Field::new("name", "Name").value(name).required().max_length(80).error(error))
+        (Field::new("city", "City").hint("Any city.").suggestions(["Arica", "Iquique"]))
+        (Select::new("area", "Area").option("it", "IT").option("hr", "People").value("it"))
+        (RadioGroup::new("size", "Size").option("s", "Small").option("l", "Large").value("s"))
+        (Checkbox::new("active", "Active").checked(true))
+        (Checkbox::new("alerts", "Alerts").switch())
+        (TextArea::new("notes", "Notes"))
+    };
+    let hx = Hx::post("/items").target("this").swap("outerHTML");
+    HxForm::new(hx, fields).without_cancel().to_html()
+}
+```
+
+- A browser doesn't send a checkbox that is off: read it with `#[serde(default)]`.
+- If two forms on the same page have a field with the same name, give one of them an `id`, so
+  that each label leads to its own.
+- For files, `FileField` and `HxForm::with_files`.
+
+### Choosing among many
+
+`Autocomplete` searches in the server while typing. The form sends the value of the option
+chosen, or nothing if none was.
+
+```rust
+use zingy::prelude::*;
+
+fn field() -> Html {
+    Autocomplete::new("customer", "Customer", "/customers/options").value(7, "Ana Rojas").to_html()
+}
+
+/// What `/customers/options?q=…` answers. Send only the first ones.
+fn options(found: &[(i32, String)]) -> Html {
+    let add = |all: Options, (id, name): &(i32, String)| all.option(id, name);
+    found.iter().fold(Options::new(), add).to_html()
+}
+```
+
+Someone can send any value without going through the list, so check that it exists and that
+they can use it.
+
+## Lists
+
+```rust
+use zingy::prelude::*;
+
+fn list(rows: &[(String, u32)], sort: &str, page: usize, pages: usize) -> Html {
+    let url = move |sort: &str, page: usize| format!("/items?sort={sort}&page={page}");
+    let mut table = Table::new(["Name", "Stock", ""])
+        .empty_text("There are no items.")
+        .sortable(["name", "stock", ""], sort, "#list", |sort| url(sort, 1));
+    for (name, stock) in rows {
+        let delete = Button::new("Delete").tone(Tone::Danger).label(format!("Delete {name}"));
+        table = table.row([html! { (name) }, html! { (stock) }, delete.to_html()]);
+    }
+    html! {
+        div id="list" {
+            (table)
+            (Pagination::new(page, pages, "#list", |page| url(sort, page)))
+        }
+    }
+}
+```
+
+`sortable` only draws the headers. Each one goes through the key, the key with a `-` in front
+and nothing, for the usual order. Compare what arrives with the ones you know, and never put
+it in a query: see `CustomerOrder` in the demo.
+
+## Actions
+
+| To | Use |
+|---|---|
+| Ask first | `Hx::confirm("Delete it?")`. The button to accept repeats the text of the one pressed |
+| Group several | `Menu::new("id", "Actions").button(…).link(…)` |
+| Open a window | Answer a `Modal` to a request with `target("#modal")`. With `.side()`, at the side |
+| Say what happened | `Actions::new().toast(Tone::Success, "Saved.")`, next to the content |
+| Make a list reload | `Actions::new().event("items-changed")`, and `hx-trigger="items-changed from:body"` in it |
+
+## What takes long
+
+`Lazy` requests a part of the page once the rest is on screen, and offers to try again if it
+fails. With `when_visible`, it waits until someone scrolls to it.
+
+```rust
+use zingy::prelude::*;
+
+fn report() -> Html {
+    Card::new(Lazy::new("/reports/sales").when_visible().to_html()).title("Sales").to_html()
+}
+```
+
+What `/reports/sales` answers replaces it. Protect that address as much as the page.
+
+## Showing data
+
+```rust
+use zingy::prelude::*;
+
+fn order() -> Html {
+    html! {
+        (Breadcrumbs::new("#7").link("Orders", "/orders"))
+        (Stats::new().stat("Items", 3).link("Pending", 1, "/orders?view=pending"))
+        // From 0. With 3, the three of them are done.
+        (Steps::new(["Order", "Payment", "Delivery"], 1))
+        (Progress::new("Delivered", 1, 3))
+        (DescriptionList::new()
+            .item("Customer", html! { "Ana Rojas" })
+            .item("Date", LocalTime::new("2026-12-22T15:04:05Z").to_html()))
+        (Timeline::new().entry("Ana Rojas", html! { "today" }, html! { "Paid." }))
+        (Details::new("Conditions", html! { p { "None." } }))
+    }
+}
+```
+
+`LocalTime` receives UTC, and shows it in the time zone and format of whoever is looking.
+
+## Appearance
+
+The colors are variables at the start of `zingy/assets/zingy.css`, each with its light and
+dark values. `ThemeButton` lets people choose; otherwise, the page follows the system.
+
+The CSP forbids inline scripts and styles, so `style="…"` does nothing: add a class.

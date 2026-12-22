@@ -119,7 +119,8 @@ the tests.
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
 | Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
-The demo shows them all at `/components`. `Lazy` requests a slow part of a page once the rest
+The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
+example of each kind. `Lazy` requests a slow part of a page once the rest
 is on screen:
 
 ```rust

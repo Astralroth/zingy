@@ -10,6 +10,7 @@ use axum::{
 };
 use std::time::Duration;
 use tower::ServiceExt;
+use zingy::WebError;
 use zingy::auth::{SessionToken, hash_password};
 
 const EMAIL: &str = "test@example.com";
@@ -773,7 +774,7 @@ async fn corrects_and_deletes_requests(app: &App) {
     assert!(app.db.request_entries(id).await.unwrap().is_empty());
     // Someone commenting at that very moment finds out that it is gone.
     let late = app.db.comment_request(id, 1, "late").await;
-    assert!(matches!(late, Err(zingy::WebError::NotFound)));
+    assert!(matches!(late, Err(WebError::NotFound)));
 
     // Before that, they can delete it, and its number is not used again.
     let url = create().await;
@@ -1462,7 +1463,7 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
     // Nor that another query got stuck, even if it happens to every connection.
     let stuck = (0..10).map(|_| {
         let db = app.db.clone();
-        tokio::spawn(async move { db.slow_query().await.is_err() })
+        tokio::spawn(async move { matches!(db.slow_query().await, Err(WebError::Busy(_))) })
     });
     for query in stuck.collect::<Vec<_>>() {
         assert!(query.await.unwrap());

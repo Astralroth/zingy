@@ -41,10 +41,11 @@
     e.preventDefault();
     const dialog = document.getElementById("confirm");
     const pressed = elt.matches("form") ? elt.querySelector("[type=submit]") : elt;
+    const danger = pressed?.classList.contains("danger");
     const accept = dialog.querySelector("[value=ok]");
     dialog.querySelector("p").textContent = question;
-    accept.textContent = pressed.textContent;
-    accept.className = `button ${pressed.classList.contains("danger") ? "danger" : "primary"}`;
+    accept.textContent = pressed?.textContent || "OK";
+    accept.className = `button ${danger ? "danger" : "primary"}`;
     dialog.returnValue = "";
     dialog.onclose = () => {
       if (dialog.returnValue === "ok" && elt.isConnected) issueRequest(true);
@@ -92,8 +93,8 @@
     if (!e.target.value) showOptions(e.target, false);
   });
   document.addEventListener("htmx:afterSwap", (e) => {
-    if (!e.detail.target.matches(".options")) return;
-    const input = e.detail.target.parentElement.querySelector("[role=combobox]");
+    const input = e.detail.target.closest(".autocomplete")?.querySelector("[role=combobox]");
+    if (!input || !e.detail.target.matches(".options")) return;
     // It can arrive late: after choosing, deleting the text or leaving.
     const waiting = document.activeElement === input && input.value && !input.previousElementSibling.value;
     showOptions(input, Boolean(waiting));
@@ -216,10 +217,15 @@
   });
 
   document.addEventListener("zingy:toast", (e) => showToast(e.detail.tone, e.detail.text));
+  // It may have been done, only too late to answer.
+  const busy = "The server is taking too long. Check whether it was done before trying again.";
   document.addEventListener("htmx:responseError", (e) =>
     showToast("danger", {
       403: "You don't have permission to do that.",
       404: "That item no longer exists.",
+      502: busy,
+      503: busy,
+      504: busy,
     }[e.detail.xhr.status] ?? "The action could not be completed."));
   document.addEventListener("htmx:sendError", () =>
     showToast("danger", "Can't reach the server."));

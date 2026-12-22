@@ -39,6 +39,31 @@ sign-ins and changes to users.
 
 Watch `/health` with whatever monitoring you use.
 
+## If it is slow
+
+`busy` in the log means that the database didn't answer in time or that every connection was
+in use. The usual cause is a server without enough memory, above all when saving files. To
+check it, in SQL Server:
+
+```sql
+-- 1 in the first column: Windows is running out of memory.
+SELECT process_physical_memory_low, physical_memory_in_use_kb / 1024 AS mb
+FROM sys.dm_os_process_memory;
+-- SLEEP_BPOOL_STEAL or RESOURCE_SEMAPHORE: waiting for memory. LCK_…: for someone else.
+SELECT session_id, wait_type, wait_time, blocking_session_id
+FROM sys.dm_exec_requests WHERE session_id > 50;
+```
+
+When Windows is short of memory, SQL Server gives its own back until it can hardly work: with
+some 250 MB, everything can stop for minutes. Leave at least 2 GB free for it, don't run
+several instances on a small computer and, if other programs still take it, reserve some.
+It affects every database of that instance:
+
+```sql
+EXEC sp_configure 'show advanced options', 1; RECONFIGURE;
+EXEC sp_configure 'min server memory (MB)', 1024; RECONFIGURE;
+```
+
 ## On the internet
 
 - Only open ports 80 and 443. Never SQL Server's (1433) or Zingy's (3000).

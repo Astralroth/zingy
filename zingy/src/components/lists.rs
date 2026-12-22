@@ -65,6 +65,12 @@ impl Table {
         let Some(Some((key, url))) = self.sort.get(i) else {
             return html! { th scope="col" { (text) } };
         };
+        // Another table on the page can have the same keys.
+        let list: String = self
+            .target
+            .chars()
+            .filter(|c| c.is_alphanumeric())
+            .collect();
         let sorted = match self.sorted.strip_prefix('-') {
             Some(current) if current == key => Some("descending"),
             None if self.sorted == *key => Some("ascending"),
@@ -73,7 +79,7 @@ impl Table {
         html! {
             th scope="col" aria-sort=[sorted] {
                 // With an id, htmx gives it back the focus.
-                a id={ "sort-" (key) } href=(url) hx-get=(url) hx-target=(self.target)
+                a id={ (list) "-sort-" (key) } href=(url) hx-get=(url) hx-target=(self.target)
                     hx-swap="outerHTML" hx-push-url="true" { (text) }
             }
         }
@@ -178,10 +184,12 @@ mod tests {
             table.html().into_string()
         };
         let up = html("name");
-        assert!(up.contains("aria-sort=\"ascending\"><a id=\"sort-name\" href=\"/x?s=-name\""));
-        assert!(up.contains("<th scope=\"col\"><a id=\"sort-email\" href=\"/x?s=email\""));
+        assert!(
+            up.contains("aria-sort=\"ascending\"><a id=\"list-sort-name\" href=\"/x?s=-name\"")
+        );
+        assert!(up.contains("<th scope=\"col\"><a id=\"list-sort-email\" href=\"/x?s=email\""));
         assert!(up.contains("<th scope=\"col\">Notes</th>"));
         let down = html("-name");
-        assert!(down.contains("aria-sort=\"descending\"><a id=\"sort-name\" href=\"/x?s=\""));
+        assert!(down.contains("aria-sort=\"descending\"><a id=\"list-sort-name\" href=\"/x?s=\""));
     }
 }

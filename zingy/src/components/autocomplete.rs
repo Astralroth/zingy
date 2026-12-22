@@ -11,6 +11,7 @@ pub struct Autocomplete {
     url: String,
     value: String,
     text: String,
+    id: Option<String>,
     error: Option<String>,
 }
 
@@ -22,6 +23,7 @@ impl Autocomplete {
             url: url.into(),
             value: String::new(),
             text: String::new(),
+            id: None,
             error: None,
         }
     }
@@ -31,25 +33,31 @@ impl Autocomplete {
         self.text = text.into();
         self
     }
+    /// Needed when another field on the page has the same name, such as one behind a
+    /// modal.
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
     pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
         self.error = error.map(Into::into);
         self
     }
 
     pub(super) fn html(&self) -> Html {
-        let name = &self.name;
-        let error = self.error.as_ref().map(|_| format!("error-{name}"));
+        let id = self.id.as_ref().unwrap_or(&self.name);
+        let error = self.error.as_ref().map(|_| format!("error-{id}"));
         html! {
             div.field.autocomplete {
-                label for={ "field-" (name) } { (self.label) }
-                input type="hidden" name=(name) value=(self.value);
-                input id={ "field-" (name) } type="text" name="q" value=(self.text) autocomplete="off"
+                label for={ "field-" (id) } { (self.label) }
+                input type="hidden" name=(self.name) value=(self.value);
+                input id={ "field-" (id) } type="text" name="q" value=(self.text) autocomplete="off"
                     role="combobox" aria-autocomplete="list" aria-expanded="false"
-                    aria-controls={ "options-" (name) }
+                    aria-controls={ "options-" (id) }
                     aria-invalid=[self.error.as_ref().map(|_| "true")] aria-describedby=[&error]
-                    hx-get=(self.url) hx-target={ "#options-" (name) } hx-swap="innerHTML"
+                    hx-get=(self.url) hx-target={ "#options-" (id) } hx-swap="innerHTML"
                     hx-trigger="input changed delay:250ms" hx-sync="this:replace";
-                div.options id={ "options-" (name) } role="listbox" aria-label=(self.label) hidden {}
+                div.options id={ "options-" (id) } role="listbox" aria-label=(self.label) hidden {}
                 @if let Some(text) = &self.error { p.error id=[&error] { (text) } }
             }
         }

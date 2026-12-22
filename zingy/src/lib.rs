@@ -7,6 +7,11 @@
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
 
+/// Builds the examples of the guide.
+#[cfg(doctest)]
+#[doc = include_str!("../../docs/components.md")]
+struct Guide;
+
 mod assets;
 pub mod auth;
 mod client;
