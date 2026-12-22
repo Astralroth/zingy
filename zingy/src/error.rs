@@ -1,0 +1,24 @@
+use axum::{
+    http::StatusCode,
+    response::{IntoResponse, Response},
+};
+
+/// Error any route can return.
+#[derive(Debug)]
+pub enum WebError {
+    NotFound,
+    /// The detail goes to the server log, never to the browser.
+    Internal(String),
+}
+
+impl IntoResponse for WebError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::NotFound => (StatusCode::NOT_FOUND, "Not found").into_response(),
+            Self::Internal(detail) => {
+                eprintln!("internal error: {detail}");
+                (StatusCode::INTERNAL_SERVER_ERROR, "Internal error").into_response()
+            }
+        }
+    }
+}

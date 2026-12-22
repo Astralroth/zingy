@@ -1,0 +1,57 @@
+// The only things the server can't do on its own: modals, toasts and tabs.
+(() => {
+  const showToast = (tone, text) => {
+    const toast = document.createElement("div");
+    toast.className = `alert ${tone}`;
+    toast.textContent = text;
+    const toasts = document.getElementById("toasts");
+    toasts.append(toast);
+    // Reopening it places it above any open modal.
+    toasts.hidePopover();
+    toasts.showPopover();
+    setTimeout(() => toast.remove(), 5000);
+  };
+
+  const selectTab = (tab) => {
+    for (const other of tab.parentElement.children) {
+      const active = other === tab;
+      other.setAttribute("aria-selected", active);
+      other.tabIndex = active ? 0 : -1;
+      document.getElementById(other.getAttribute("aria-controls")).hidden = !active;
+    }
+  };
+
+  document.addEventListener("htmx:afterSwap", (e) => {
+    if (e.detail.target.id !== "modal") return;
+    const dialog = e.detail.target.querySelector("dialog");
+    if (!dialog) return;
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.showModal();
+    (dialog.querySelector("[aria-invalid=true]") ??
+      dialog.querySelector("input, select, textarea"))?.focus();
+  });
+
+  document.addEventListener("click", (e) => {
+    e.target.closest("[data-close-modal]")?.closest("dialog")?.close();
+    const tab = e.target.closest("[role=tab]");
+    if (tab) selectTab(tab);
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const tab = e.target.closest?.("[role=tab]");
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!tab || !step) return;
+    const tabs = [...tab.parentElement.children];
+    const next = tabs[(tabs.indexOf(tab) + step + tabs.length) % tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+
+  document.addEventListener("zingy:toast", (e) => showToast(e.detail.tone, e.detail.text));
+  document.addEventListener("htmx:responseError", (e) =>
+    showToast("danger", e.detail.xhr.status === 404
+      ? "That item no longer exists."
+      : "The action could not be completed."));
+  document.addEventListener("htmx:sendError", () =>
+    showToast("danger", "Can't reach the server."));
+})();

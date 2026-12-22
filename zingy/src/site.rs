@@ -1,0 +1,67 @@
+use crate::assets::VERSION;
+use maud::{DOCTYPE, Html, html};
+
+// No `eval`, no attribute inheritance, and 422 displays the form with its errors.
+const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
+
+/// Application name and menu, shared by every page.
+#[derive(Clone, Debug)]
+pub struct Site {
+    name: String,
+    lang: String,
+    links: Vec<(String, String)>,
+}
+
+impl Site {
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            lang: "en".into(),
+            links: Vec::new(),
+        }
+    }
+
+    /// Language of the content, such as `es`. Defaults to `en`.
+    pub fn lang(mut self, code: impl Into<String>) -> Self {
+        self.lang = code.into();
+        self
+    }
+
+    pub fn link(mut self, text: impl Into<String>, url: impl Into<String>) -> Self {
+        self.links.push((text.into(), url.into()));
+        self
+    }
+
+    /// Whole page. `active` is the menu URL marked as current.
+    pub fn page(&self, title: &str, active: &str, content: Html) -> Html {
+        let v = VERSION.as_str();
+        html! {
+            (DOCTYPE)
+            html lang=(self.lang) {
+                head {
+                    meta charset="utf-8";
+                    meta name="viewport" content="width=device-width, initial-scale=1";
+                    meta name="htmx-config" content=(HTMX_CONFIG);
+                    title { (title) " · " (self.name) }
+                    link rel="icon" href="data:,";
+                    link rel="stylesheet" href={ "/_zingy/zingy.css?v=" (v) };
+                    script src={ "/_zingy/htmx.js?v=" (v) } defer {}
+                    script src={ "/_zingy/zingy.js?v=" (v) } defer {}
+                }
+                body {
+                    header.topbar {
+                        a.brand href="/" { (self.name) }
+                        nav aria-label="Main" {
+                            @for (text, url) in &self.links {
+                                a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
+                            }
+                        }
+                    }
+                    main { h1 { (title) } (content) }
+                    div id="modal" {}
+                    div id="toasts" popover="manual" role="status" aria-live="polite" {}
+                }
+            }
+        }
+    }
+}
