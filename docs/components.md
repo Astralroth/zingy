@@ -29,6 +29,8 @@ fn form(name: &str, error: Option<&str>) -> Html {
         (Select::new("area", "Area").option("it", "IT").option("hr", "People").value("it"))
         (RadioGroup::new("size", "Size").option("s", "Small").option("l", "Large").value("s"))
         (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("fri", "Friday", false))
+        (NumberField::new("copies", "Copies").value(1).range(1..=20).unit("pages"))
+        (DateRange::new("from", "to", "Holidays"))
         (Checkbox::new("active", "Active").checked(true))
         (Checkbox::new("alerts", "Alerts").switch())
         (TextArea::new("notes", "Notes").max_length(500))
@@ -43,6 +45,23 @@ fn form(name: &str, error: Option<&str>) -> Html {
   that each label leads to its own.
 - For files, `FileField` and `HxForm::with_files`. With `drop_area`, they can be dropped on it.
 - `Field` with `kind("password")` has a button to see what was typed.
+
+### Changing a text in place
+
+`InlineEdit` turns into a field with a click. The server answers with another one:
+
+```rust
+use zingy::prelude::*;
+
+/// Also what `PUT /items/7/name` answers, with a 422 if there is an error.
+fn name(saved: &str, rejected: Option<(&str, &str)>) -> Html {
+    let edit = InlineEdit::new("item-7", "/items/7/name", "name", "Change the name").value(saved);
+    match rejected {
+        Some((typed, error)) => edit.rejected(typed, error).to_html(),
+        None => edit.to_html(),
+    }
+}
+```
 
 ### Choosing among many
 

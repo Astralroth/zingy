@@ -744,6 +744,22 @@ async fn organizes_requests(app: &App) {
     assert_eq!(rename("name=it&active=true").await, invalid);
     assert_eq!(rename("name=hr&active=true").await, ok);
 
+    // In the list itself, without changing whether it is offered.
+    let url = format!("/categories/{hr}/name");
+    assert_eq!(rename("name=hr").await, ok);
+    let r = submit(app, "PUT", &url, &viewer, "name=x").await;
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+    let r = submit(app, "PUT", &url, &app.cookie, "name=it").await;
+    assert_eq!(r.status(), invalid);
+    let html = text(r).await;
+    assert!(html.contains(">hr</button>") && html.contains("value=\"it\""));
+    let r = submit(app, "PUT", &url, &app.cookie, "name=+HR&active=true").await;
+    assert_eq!(r.status(), ok);
+    let categories = app.db.list_categories().await.unwrap();
+    let renamed = categories.iter().find(|c| c.id == hr).unwrap();
+    assert!(renamed.name == "HR" && !renamed.active);
+    assert_eq!(rename("name=HR&active=true").await, ok);
+
     let today = chrono::Local::now().date_naive();
     let tomorrow = today + chrono::Days::new(1);
     let yesterday = today - chrono::Days::new(1);
@@ -1523,6 +1539,19 @@ async fn records_activity(app: &App) {
             .await
             .contains("Added the customer &lt;i&gt;Active Co")
     );
+
+    let today = chrono::Local::now().date_naive();
+    let tomorrow = today + chrono::Days::new(1);
+    for (days, found) in [
+        (format!("from={today}&to={today}"), true),
+        (format!("from={tomorrow}"), false),
+        (format!("to={}", today - chrono::Days::new(1)), false),
+        // Someone can write anything in the address.
+        ("from=x&to=9999-12-31".into(), true),
+    ] {
+        let html = latest(&format!("Active+Co&{days}")).await;
+        assert_eq!(html.contains("Added the customer"), found, "{days}");
+    }
 
     // Only what changed, and without the email.
     let (user, _) = new_user(app, "act.v@example.com", Role::Viewer).await;

@@ -26,6 +26,17 @@ pub struct Customer {
     pub version: i32,
 }
 
+/// Which activity to list.
+#[derive(Default)]
+pub struct ActivityFilter {
+    /// In the action or in the name of who did it.
+    pub text: String,
+    /// In UTC, and included.
+    pub since: Option<NaiveDateTime>,
+    /// In UTC, and not included.
+    pub until: Option<NaiveDateTime>,
+}
+
 /// Part of a list.
 pub struct Page<T> {
     pub rows: Vec<T>,
@@ -361,9 +372,13 @@ impl Database {
     pub async fn record_activity(&self, user_id: i32, text: &str) -> Result<(), WebError> {
         forward!(self.record_activity(user_id, text))
     }
-    /// The latest first, if the text is in the action or in the name of who did it.
-    pub async fn list_activity(&self, text: &str, page: usize) -> Result<Page<Activity>, WebError> {
-        forward!(self.list_activity(text.trim(), page))
+    /// The latest first.
+    pub async fn list_activity(
+        &self,
+        filter: &ActivityFilter,
+        page: usize,
+    ) -> Result<Page<Activity>, WebError> {
+        forward!(self.list_activity(filter, page))
     }
     pub async fn has_users(&self) -> Result<bool, WebError> {
         forward!(self.has_users())

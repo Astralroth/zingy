@@ -217,6 +217,17 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .columns-chart span { padding-top: .35rem; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--border); }
 @media (forced-colors: active) { .bars rect, .columns-chart rect { fill: CanvasText; } }
 
+.number { display: flex; align-items: center; gap: .5rem; }
+.number input { width: 6rem; text-align: center; appearance: textfield; }
+.number input::-webkit-inner-spin-button { appearance: none; }
+.range label { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 400; }
+.range input { width: auto; }
+.inline-edit { margin: 0; }
+.inline-edit .value { padding: .1rem .3rem; margin-left: -.3rem; font: inherit; color: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; background: none; border: 1px solid transparent; border-radius: 6px; }
+.inline-edit .value::after { content: "✎" / ""; margin-left: .4rem; color: var(--muted); }
+.inline-edit .value:hover { border-color: var(--field-border); }
+.inline-edit input { flex: 1 1 10rem; width: auto; min-width: 0; }
+.inline-edit .error { flex-basis: 100%; }
 .password { display: flex; gap: .5rem; }
 .password input { min-width: 0; }
 /* Edge has its own button. */

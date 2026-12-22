@@ -262,6 +262,8 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Field::new("city", "City").hint("Type one or choose a suggestion.").suggestions(["Antofagasta", "Iquique", "Santiago"]))
             (Field::new("secret", "Password").kind("password").autocomplete("off"))
             (FileField::new("document", "Document").drop_area("Choose it or drop it here."))
+            (NumberField::new("copies", "Copies").value(5).range(0..=20).step(5).unit("pages"))
+            (DateRange::new("first", "last", "Holidays").values("2026-12-24", ""))
             (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
             (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
             (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("wed", "Wednesday", false).option("fri", "Friday", true))

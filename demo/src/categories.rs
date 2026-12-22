@@ -9,7 +9,7 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, put},
 };
 use serde::Deserialize;
 use zingy::prelude::*;
@@ -23,6 +23,7 @@ pub fn routes() -> Router<AppState> {
         .route("/categories", get(list).post(create))
         .route("/categories/new", get(new))
         .route("/categories/{id}", get(edit).put(update))
+        .route("/categories/{id}/name", put(rename))
 }
 
 async fn list(
@@ -52,7 +53,7 @@ fn list_view(categories: &[Category]) -> Html {
             ("Inactive", Tone::Neutral)
         };
         table = table.row([
-            html! { (c.name) },
+            name_view(c.id, &c.name).to_html(),
             Badge::new(status, tone).to_html(),
             html! {
                 div.row {
@@ -67,6 +68,14 @@ fn list_view(categories: &[Category]) -> Html {
             hx-target="this" hx-swap="outerHTML"
         { (table) }
     }
+}
+
+/// The name in the list, which can be changed right there.
+fn name_view(id: i32, name: &str) -> InlineEdit {
+    let url = format!("/categories/{id}/name");
+    InlineEdit::new(format!("category-{id}"), url, "name", "Change the name")
+        .value(name)
+        .max_length(50)
 }
 
 #[derive(Default, Deserialize)]
@@ -161,13 +170,26 @@ async fn update(
     if let Some(error) = input.error() {
         return Ok(with_error(Some(id), &input, error));
     }
+    if !save(&state, &me, &before, &input).await? {
+        return Ok(with_error(Some(id), &input, TAKEN));
+    }
+    Ok(saved(&input.name))
+}
+
+/// Returns `false`, without saving it, if the name is taken.
+async fn save(
+    state: &AppState,
+    me: &User,
+    before: &Category,
+    input: &Input,
+) -> Result<bool, WebError> {
     let category = Category {
-        id,
+        id: before.id,
         name: input.name.clone(),
         active: input.active,
     };
     if !state.db.update_category(&category).await? {
-        return Ok(with_error(Some(id), &input, TAKEN));
+        return Ok(false);
     }
     let mut text = format!("Edited the category {}", before.name);
     if category.name != before.name {
@@ -180,6 +202,26 @@ async fn update(
             ": no longer offered"
         };
     }
-    state.record(&me, &text).await;
-    Ok(saved(&input.name))
+    state.record(me, &text).await;
+    Ok(true)
+}
+
+async fn rename(
+    State(state): State<AppState>,
+    Extension(me): Extension<User>,
+    Path(id): Path<i32>,
+    Form(mut input): Form<Input>,
+) -> Result<Response, WebError> {
+    let before = find(&state, id).await?;
+    input.active = before.active;
+    let mut error = input.error();
+    if error.is_none() && input.name != before.name && !save(&state, &me, &before, &input).await? {
+        error = Some(TAKEN);
+    }
+    if let Some(error) = error {
+        let view = name_view(id, &before.name).rejected(&input.name, error);
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, view.to_html()).into_response());
+    }
+    let view = name_view(id, &input.name).to_html();
+    Ok((Actions::new().event(CHANGED), view).into_response())
 }

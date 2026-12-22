@@ -3,9 +3,10 @@
 mod requests;
 
 use super::{
-    Activity, Attachment, Category, Customer, CustomerColumn, CustomerOrder, Emails, Entry,
-    PER_PAGE, Page, Role, User, UserSaved, WorkRequest, bounds,
+    Activity, ActivityFilter, Attachment, Category, Customer, CustomerColumn, CustomerOrder,
+    Emails, Entry, PER_PAGE, Page, Role, User, UserSaved, WorkRequest, bounds,
 };
+use chrono::NaiveDateTime;
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -138,8 +139,15 @@ impl Store {
         Ok(())
     }
 
-    pub fn list_activity(&self, text: &str, page: usize) -> Result<Page<Activity>, WebError> {
-        let text = text.to_lowercase();
+    pub fn list_activity(
+        &self,
+        filter: &ActivityFilter,
+        page: usize,
+    ) -> Result<Page<Activity>, WebError> {
+        let text = filter.text.to_lowercase();
+        // They sort like the times they say.
+        let time = |time: NaiveDateTime| time.format("%FT%TZ").to_string();
+        let (since, until) = (filter.since.map(time), filter.until.map(time));
         let data = self.data()?;
         let with_author = |(user, activity): &(i32, Activity)| Activity {
             author: data.name(*user),
@@ -148,7 +156,9 @@ impl Store {
         let all = data.activity.iter().rev().map(with_author);
         let found: Vec<_> = all
             .filter(|a| {
-                a.author.to_lowercase().contains(&text) || a.text.to_lowercase().contains(&text)
+                (a.author.to_lowercase().contains(&text) || a.text.to_lowercase().contains(&text))
+                    && since.as_ref().is_none_or(|since| a.created_at >= *since)
+                    && until.as_ref().is_none_or(|until| a.created_at < *until)
             })
             .collect();
         let (current, total) = bounds(found.len(), page);

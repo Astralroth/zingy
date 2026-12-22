@@ -1,5 +1,5 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
-// toasts, tabs, theme, autocomplete, copying, seeing passwords, local times and retrying what didn't load.
+// toasts, tabs, theme, autocomplete, copying, seeing passwords, editing in place, numbers, local times and retrying what didn't load.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -281,7 +281,65 @@
     for (const button of e.target.querySelectorAll("[data-reveal]")) reveal(button, false);
   }, true);
 
+  const editInline = (form, open) => {
+    const [value, row] = form.children;
+    const input = row.querySelector("input");
+    // What is saved, not what was rejected.
+    input.defaultValue = input.value = value.textContent;
+    value.hidden = open;
+    row.hidden = !open;
+    if (open) {
+      input.focus();
+      input.select();
+    } else value.focus();
+  };
+  document.addEventListener("keydown", (e) => {
+    const form = e.key === "Escape" && e.target.closest?.(".inline-edit");
+    if (!form || form.lastElementChild.hidden) return;
+    // Otherwise, it would close the modal it is in.
+    e.preventDefault();
+    editInline(form, false);
+  });
+  // Leaving without having changed anything closes it.
+  document.addEventListener("focusout", (e) => {
+    const form = e.target.closest?.(".inline-edit");
+    const input = form?.querySelector("input");
+    if (!e.relatedTarget || !input || form.contains(e.relatedTarget) || form.lastElementChild.hidden) return;
+    if (input.value !== form.firstElementChild.textContent) return;
+    form.firstElementChild.hidden = false;
+    form.lastElementChild.hidden = true;
+  });
+  // Once saved, the keyboard goes on from the text, even if its list has reloaded meanwhile.
+  let saving;
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    const { target } = e.detail;
+    if (target.matches?.(".inline-edit") && target.contains(document.activeElement)) saving = target.id;
+  });
+  document.addEventListener("htmx:load", () => {
+    const form = saving && document.getElementById(saving);
+    saving = undefined;
+    if (form && form.lastElementChild.hidden) form.firstElementChild.focus();
+  });
+
+  document.addEventListener("change", (e) => {
+    const range = e.target.closest?.(".range");
+    if (!range) return;
+    const [from, to] = range.querySelectorAll("input");
+    from.max = to.value;
+    to.min = from.value;
+  });
+
   document.addEventListener("click", (e) => {
+    const value = e.target.closest(".inline-edit > .value");
+    if (value) editInline(value.parentElement, true);
+    const step = e.target.closest("[data-step]");
+    if (step) {
+      const input = step.parentElement.querySelector("input");
+      if (step.dataset.step > 0) input.stepUp();
+      else input.stepDown();
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
     const revealing = e.target.closest("[data-reveal]");
     if (revealing) reveal(revealing, revealing.previousElementSibling.type === "password");
     const closing = e.target.closest("[data-close-modal]")?.closest("dialog");
@@ -336,7 +394,7 @@
     const pending = new Map();
     // Reloading now would lose what is being typed, chosen, asked or sent.
     const isBusy = () => isChanged(document.querySelector("main")) ||
-      document.querySelector(".selection:not([hidden]), .menu:popover-open, dialog[open], .htmx-request");
+      document.querySelector(".selection:not([hidden]), .menu:popover-open, .inline-edit > div:not([hidden]), dialog[open], .htmx-request");
     const reload = () => {
       timer = undefined;
       if (!pending.size) return;
