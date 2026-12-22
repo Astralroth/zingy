@@ -167,7 +167,8 @@ impl Menu {
 
     pub(super) fn html(&self) -> Html {
         html! {
-            button.button.neutral.menu-button type="button" popovertarget=(self.id) aria-label=[&self.label] { (self.text) }
+            // With an id, htmx gives it back the focus if what surrounds it reloads.
+            button.button.neutral.menu-button id={ "button-" (self.id) } type="button" popovertarget=(self.id) aria-label=[&self.label] { (self.text) }
             ul.menu id=(self.id) popover { @for item in &self.items { li { (item) } } }
         }
     }

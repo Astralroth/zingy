@@ -138,6 +138,10 @@ let board = Board::new()
 | Say what happened | `Actions::new().toast(Tone::Success, "Saved.")`, next to the content |
 | Make a list reload | `Actions::new().event("items-changed")`, and `hx-trigger="items-changed from:body"` in it |
 
+With `Live`, `event` reaches the pages that other people have open too. For something that this
+page already shows, `announce` tells only the others. Give an `id` to the links and buttons of
+what reloads: that way, whoever uses the keyboard stays where they were.
+
 ## What takes long
 
 `Lazy` requests a part of the page once the rest is on screen, and offers to try again if it
