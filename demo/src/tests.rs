@@ -1262,6 +1262,73 @@ async fn notices_simultaneous_user_edits(app: &App) {
     );
 }
 
+async fn records_activity(app: &App) {
+    let me = &app.cookie;
+    let (_, editor) = new_user(app, "act.e@example.com", Role::Editor).await;
+    let latest = async |q: &str| {
+        let (status, html) = view(app, &format!("/activity?q={q}")).await;
+        assert_eq!(status, StatusCode::OK);
+        html
+    };
+    let ok = async |method, url: &str, cookie: &str, body| {
+        let r = submit(app, method, url, cookie, body).await;
+        assert_eq!(r.status(), StatusCode::OK, "{method} {url}");
+        r
+    };
+    let body = "name=%3Ci%3EActive+Co&email=a%40example.com&active=true";
+    ok("POST", "/customers", &editor, body).await;
+    assert!(
+        latest("Active+Co")
+            .await
+            .contains("Added the customer &lt;i&gt;Active Co")
+    );
+
+    // Only what changed, and without the email.
+    let (user, _) = new_user(app, "act.v@example.com", Role::Viewer).await;
+    let (url, name) = (format!("/users/{}", user.id), &user.name);
+    let body = format!(
+        "version={}&name={name}&email=act.w%40example.com&role=editor",
+        user.version
+    );
+    ok("PUT", &url, me, &body).await;
+    let expected =
+        format!("Edited the user {name}: another email, from Viewer to Editor, can&#39;t");
+    let html = latest("another+email").await;
+    assert!(html.replace("can't", "can&#39;t").contains(&expected) && !html.contains("act.w"));
+    let same = format!(
+        "version={}&name={name}&email=act.w%40example.com&role=editor",
+        user.version + 1
+    );
+    ok("PUT", &url, me, &same).await;
+    assert_eq!(
+        latest("another+email")
+            .await
+            .matches("Edited the user")
+            .count(),
+        1
+    );
+
+    // Its own history goes away with it.
+    let r = ok(
+        "POST",
+        "/requests",
+        &editor,
+        "title=Act+gone&description=x&priority=low",
+    )
+    .await;
+    ok("DELETE", &header(&r, "hx-redirect"), &editor, "").await;
+    assert!(latest("Act+gone").await.contains("Deleted the request #"));
+
+    // What fails isn't there, and only administrators see it.
+    submit(app, "POST", "/customers", &editor, "name=Never+Co&email=x").await;
+    assert!(latest("Never+Co").await.contains("Nothing to show"));
+    assert!(latest("%25").await.contains("Nothing to show"));
+    assert_eq!(
+        visit(app, "/activity", &editor).await,
+        StatusCode::FORBIDDEN
+    );
+}
+
 async fn keeps_an_administrator(app: &App) {
     let (me, _) = app.db.find_login(EMAIL).await.unwrap().unwrap();
     for body in ["name=Test&role=viewer&active=true", "name=Test&role=admin"] {
@@ -1428,6 +1495,7 @@ in_memory!(
     limits_sign_in_attempts,
     invites_users,
     respects_roles,
+    records_activity,
     keeps_an_administrator,
     changes_own_password,
     identifies_who_acts,
@@ -1758,6 +1826,7 @@ async fn sql_server() {
         limits_sign_in_attempts(app).await;
         invites_users(app).await;
         respects_roles(app).await;
+        records_activity(app).await;
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
         identifies_who_acts(app).await;

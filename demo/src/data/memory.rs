@@ -3,8 +3,8 @@
 mod requests;
 
 use super::{
-    Attachment, Category, Customer, CustomerColumn, CustomerOrder, Entry, PER_PAGE, Page, Role,
-    User, UserSaved, WorkRequest, bounds,
+    Activity, Attachment, Category, Customer, CustomerColumn, CustomerOrder, Entry, PER_PAGE, Page,
+    Role, User, UserSaved, WorkRequest, bounds,
 };
 use std::{
     collections::HashMap,
@@ -28,6 +28,8 @@ struct Data {
     attachments: Vec<(i32, Attachment, Vec<u8>)>,
     /// Request and author of each entry.
     entries: Vec<(i32, i32, Entry)>,
+    /// Who did each thing. The name is filled in when reading it.
+    activity: Vec<(i32, Activity)>,
     /// Users with their password hash.
     users: Vec<(User, String)>,
     /// User of each session and when it expires.
@@ -121,6 +123,38 @@ impl Store {
             .collect();
         Ok(Page {
             rows,
+            current,
+            total,
+        })
+    }
+
+    pub fn record_activity(&self, user_id: i32, text: &str) -> Result<(), WebError> {
+        let activity = Activity {
+            author: String::new(),
+            text: text.into(),
+            created_at: requests::now(),
+        };
+        self.data()?.activity.push((user_id, activity));
+        Ok(())
+    }
+
+    pub fn list_activity(&self, text: &str, page: usize) -> Result<Page<Activity>, WebError> {
+        let text = text.to_lowercase();
+        let data = self.data()?;
+        let with_author = |(user, activity): &(i32, Activity)| Activity {
+            author: data.name(*user),
+            ..activity.clone()
+        };
+        let all = data.activity.iter().rev().map(with_author);
+        let found: Vec<_> = all
+            .filter(|a| {
+                a.author.to_lowercase().contains(&text) || a.text.to_lowercase().contains(&text)
+            })
+            .collect();
+        let (current, total) = bounds(found.len(), page);
+        let skipped = found.into_iter().skip((current - 1) * PER_PAGE);
+        Ok(Page {
+            rows: skipped.take(PER_PAGE).collect(),
             current,
             total,
         })

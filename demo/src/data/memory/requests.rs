@@ -269,7 +269,7 @@ impl Store {
 }
 
 impl Data {
-    fn name(&self, user_id: i32) -> String {
+    pub(super) fn name(&self, user_id: i32) -> String {
         self.user(user_id)
             .map_or_else(String::new, |u| u.name.clone())
     }
@@ -300,7 +300,7 @@ impl Data {
 }
 
 /// Current date and time in UTC, such as `2026-12-22T15:04:05Z`.
-fn now() -> String {
+pub(super) fn now() -> String {
     Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 

@@ -62,7 +62,8 @@ only keeps a digest of each one.
 Administrators add people in *Users* and send them a link to choose their password. It works
 once, for 24 hours. There are three roles, and each includes the previous one: viewers
 make requests and follow their own, editors handle everyone's and change customers, and
-administrators manage users and the categories of the requests.
+administrators manage users and the categories of the requests, and see in *Activity* who
+changed customers, categories, users and passwords, or deleted requests.
 
 *Summary* shows editors what is pending. The list of requests can be saved as an Excel file, with
 the filters in use and only what each person can see.

@@ -124,6 +124,7 @@ async fn new() -> Html {
 
 async fn create(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
     if let Some(error) = input.error() {
@@ -132,6 +133,8 @@ async fn create(
     if !state.db.create_category(&input.name).await? {
         return Ok(with_error(None, &input, TAKEN));
     }
+    let text = format!("Added the category {}", input.name);
+    state.record(&me, &text).await;
     Ok(saved(&input.name))
 }
 
@@ -150,10 +153,11 @@ async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html
 
 async fn update(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Path(id): Path<i32>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
-    find(&state, id).await?;
+    let before = find(&state, id).await?;
     if let Some(error) = input.error() {
         return Ok(with_error(Some(id), &input, error));
     }
@@ -165,5 +169,17 @@ async fn update(
     if !state.db.update_category(&category).await? {
         return Ok(with_error(Some(id), &input, TAKEN));
     }
+    let mut text = format!("Edited the category {}", before.name);
+    if category.name != before.name {
+        text += &format!(", now {}", category.name);
+    }
+    if category.active != before.active {
+        text += if category.active {
+            ": offered again"
+        } else {
+            ": no longer offered"
+        };
+    }
+    state.record(&me, &text).await;
     Ok(saved(&input.name))
 }

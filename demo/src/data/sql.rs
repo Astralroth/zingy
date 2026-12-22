@@ -3,7 +3,8 @@
 mod requests;
 
 use super::{
-    Customer, CustomerColumn, CustomerOrder, PER_PAGE, Page, Role, User, UserSaved, bounds,
+    Activity, Customer, CustomerColumn, CustomerOrder, PER_PAGE, Page, Role, User, UserSaved,
+    bounds,
 };
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
@@ -12,7 +13,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 10] = [
+const MIGRATIONS: [(&str, &str); 11] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -49,6 +50,10 @@ const MIGRATIONS: [(&str, &str); 10] = [
     (
         "010_user_version",
         include_str!("../../migrations/010_user_version.sql"),
+    ),
+    (
+        "011_activity",
+        include_str!("../../migrations/011_activity.sql"),
     ),
 ];
 
@@ -295,6 +300,40 @@ impl Store {
         let rows = rows.iter().map(customer).collect::<Result<_, _>>()?;
         Ok(Page {
             rows,
+            current,
+            total,
+        })
+    }
+
+    pub async fn record_activity(&self, user_id: i32, text: &str) -> Result<(), WebError> {
+        let sql = "INSERT INTO activity (user_id, text) VALUES (@P1, @P2)";
+        self.change(sql, &[&user_id, &text]).await
+    }
+
+    pub async fn list_activity(&self, text: &str, page: usize) -> Result<Page<Activity>, WebError> {
+        let pattern = like_pattern(text);
+        let sql = r"SELECT COUNT_BIG(*) AS n FROM activity a JOIN users u ON u.id = a.user_id
+                    WHERE a.text LIKE @P1 ESCAPE '\' OR u.name LIKE @P1 ESCAPE '\'";
+        let count = self.rows(sql, &[&pattern]).await?;
+        let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
+        let (current, total) = bounds(count as usize, page);
+        let sql = r"SELECT u.name AS author, a.text,
+                           CONVERT(NVARCHAR(19), a.created_at, 126) + 'Z' AS created_at
+                    FROM activity a JOIN users u ON u.id = a.user_id
+                    WHERE a.text LIKE @P1 ESCAPE '\' OR u.name LIKE @P1 ESCAPE '\'
+                    ORDER BY a.id DESC OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY";
+        let skipped = ((current - 1) * PER_PAGE) as i64;
+        let params: [&dyn ToSql; 3] = [&pattern, &skipped, &(PER_PAGE as i64)];
+        let activity = |row| {
+            Ok(Activity {
+                author: column(row, "author")?,
+                text: column(row, "text")?,
+                created_at: column(row, "created_at")?,
+            })
+        };
+        let rows = self.rows(sql, &params).await?;
+        Ok(Page {
+            rows: rows.iter().map(activity).collect::<Result<_, WebError>>()?,
             current,
             total,
         })

@@ -585,6 +585,8 @@ async fn delete(
         let view = details_view(&state, &user, request, warning).await?;
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, view).into_response());
     }
+    let text = format!("Deleted the request #{id}, {}", request.title);
+    state.record(&user, &text).await;
     Ok(go_to("/requests"))
 }
 

@@ -221,6 +221,7 @@ async fn new() -> Html {
 
 async fn create(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
     if let Err(errors) = input.validate() {
@@ -230,6 +231,8 @@ async fn create(
         .db
         .create_customer(&input.name, &input.email, input.active)
         .await?;
+    let text = format!("Added the customer {}", input.name);
+    state.record(&me, &text).await;
     Ok(done(format!("{} was added.", input.name)))
 }
 
@@ -246,6 +249,7 @@ async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html
 
 async fn update(
     State(state): State<AppState>,
+    Extension(me): Extension<User>,
     Path(id): Path<i32>,
     Form(mut input): Form<Input>,
 ) -> Result<Response, WebError> {
@@ -268,11 +272,19 @@ async fn update(
         };
         return Ok(with_errors(Some(id), &input, errors));
     }
+    let text = format!("Edited the customer {}", input.name);
+    state.record(&me, &text).await;
     Ok(done(format!("{} was saved.", input.name)))
 }
 
-async fn delete(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Response, WebError> {
+async fn delete(
+    State(state): State<AppState>,
+    Extension(me): Extension<User>,
+    Path(id): Path<i32>,
+) -> Result<Response, WebError> {
     let customer = state.db.get_customer(id).await?;
     state.db.delete_customer(id).await?;
+    let text = format!("Deleted the customer {}", customer.name);
+    state.record(&me, &text).await;
     Ok(done(format!("{} was deleted.", customer.name)))
 }

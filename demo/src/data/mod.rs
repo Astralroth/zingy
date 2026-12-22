@@ -33,6 +33,15 @@ pub struct Page<T> {
     pub total: usize,
 }
 
+/// Something that someone did.
+#[derive(Clone, Debug)]
+pub struct Activity {
+    pub author: String,
+    pub text: String,
+    /// In UTC, such as `2026-12-22T15:04:05Z`.
+    pub created_at: String,
+}
+
 /// Someone who can sign in.
 #[derive(Clone, Debug)]
 pub struct User {
@@ -314,6 +323,13 @@ impl Database {
     /// Comments and changes, oldest first.
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
         forward!(self.request_entries(id))
+    }
+    pub async fn record_activity(&self, user_id: i32, text: &str) -> Result<(), WebError> {
+        forward!(self.record_activity(user_id, text))
+    }
+    /// The latest first, if the text is in the action or in the name of who did it.
+    pub async fn list_activity(&self, text: &str, page: usize) -> Result<Page<Activity>, WebError> {
+        forward!(self.list_activity(text.trim(), page))
     }
     pub async fn has_users(&self) -> Result<bool, WebError> {
         forward!(self.has_users())

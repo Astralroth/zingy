@@ -1,4 +1,5 @@
 mod account;
+mod activity;
 mod categories;
 mod customers;
 mod data;
@@ -48,7 +49,8 @@ impl AppState {
         if user.role == Role::Admin {
             site = site
                 .link("Categories", "/categories")
-                .link("Users", "/users");
+                .link("Users", "/users")
+                .link("Activity", "/activity");
         }
         site.account(html! {
             (ThemeButton::new())
@@ -81,7 +83,9 @@ fn routes(state: AppState) -> Router {
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
-            users::routes().merge(categories::routes()),
+            users::routes()
+                .merge(categories::routes())
+                .merge(activity::routes()),
         ))
         .merge(customers::routes())
         .merge(requests::routes())

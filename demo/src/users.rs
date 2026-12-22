@@ -241,6 +241,8 @@ async fn create(
         user.actor().0,
         role.name()
     );
+    let text = format!("Added the user {} as {}", user.name, role.label());
+    state.record(&me, &text).await;
     let link = password_link(&state, id).await?;
     Ok((Actions::new().event(CHANGED), link_view(&user, &link)).into_response())
 }
@@ -300,12 +302,44 @@ async fn update(
         me.actor().0,
         changed.actor().0
     );
+    if let Some(text) = changes(&user, &changed) {
+        state.record(&me, &text).await;
+    }
     let text = format!("{} was saved.", changed.name);
     Ok((
         Actions::new().toast(Tone::Success, text).event(CHANGED),
         html! {},
     )
         .into_response())
+}
+
+/// What was changed about a user, without saying their email.
+fn changes(before: &User, now: &User) -> Option<String> {
+    let mut all = Vec::new();
+    if now.name != before.name {
+        all.push(format!("now called {}", now.name));
+    }
+    if now.email != before.email {
+        all.push("another email".into());
+    }
+    if now.role != before.role {
+        all.push(format!(
+            "from {} to {}",
+            before.role.label(),
+            now.role.label()
+        ));
+    }
+    if now.active != before.active {
+        all.push(
+            if now.active {
+                "can sign in again"
+            } else {
+                "can't sign in any more"
+            }
+            .into(),
+        );
+    }
+    (!all.is_empty()).then(|| format!("Edited the user {}: {}", before.name, all.join(", ")))
 }
 
 async fn link(
@@ -323,5 +357,7 @@ async fn link(
         me.actor().0,
         user.actor().0
     );
+    let text = format!("Created a password link for {}", user.name);
+    state.record(&me, &text).await;
     Ok(link_view(&user, &link))
 }

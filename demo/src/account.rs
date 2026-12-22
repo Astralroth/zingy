@@ -462,6 +462,7 @@ async fn choose_password(
         .await?
         .ok_or(WebError::NotFound)?;
     state.db.set_password(user.id, &hash, None).await?;
+    state.record(&user, "Chose a password with a link").await;
     state
         .limits
         .clear(&user.email.to_lowercase(), &client.key());
@@ -563,6 +564,7 @@ async fn change_password(
         .db
         .set_password(user.id, &hash, session.as_deref())
         .await?;
+    state.record(&user, "Changed their password").await;
     let toast = Actions::new().toast(Tone::Success, "Your password was changed.");
     Ok((toast, change_form(None, errors)).into_response())
 }
