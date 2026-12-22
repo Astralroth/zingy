@@ -10,8 +10,9 @@ use axum::{
     routing::get,
 };
 use data::{Database, Role, Settings, User};
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 use tracing::level_filters::LevelFilter;
+use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
 use zingy::{auth, prelude::*};
 
@@ -67,25 +68,46 @@ fn routes(state: AppState) -> Router {
         .with_state(state)
 }
 
-/// The libraries only log errors: the database driver is very detailed.
-fn start_log() {
+/// Logs to the standard error output or, with `LOG_DIR`, to a file per day in
+/// that folder. The libraries only log errors: the database driver is very detailed.
+fn start_log() -> Result<(), Box<dyn std::error::Error>> {
     let ours = Targets::new()
         .with_default(LevelFilter::ERROR)
         .with_targets([("zingy", LevelFilter::INFO), ("demo", LevelFilter::INFO)]);
-    let output = tracing_subscriber::fmt::layer()
-        .with_target(false)
-        .with_writer(std::io::stderr);
-    tracing_subscriber::registry()
-        .with(output)
-        .with(ours)
-        .init();
+    let layer = tracing_subscriber::fmt::layer().with_target(false);
+    let log = tracing_subscriber::registry().with(ours);
+    match std::env::var("LOG_DIR").ok().filter(|v| !v.is_empty()) {
+        Some(folder) => {
+            std::fs::create_dir_all(&folder).map_err(|e| format!("can't create {folder}: {e}"))?;
+            let files = RollingFileAppender::builder()
+                .rotation(Rotation::DAILY)
+                .filename_prefix("zingy")
+                .filename_suffix("log")
+                .max_log_files(30)
+                .build(&folder)
+                .map_err(|e| format!("can't log to {folder}: {e}"))?;
+            log.with(layer.with_ansi(false).with_writer(files)).init();
+        }
+        None => log.with(layer.with_writer(std::io::stderr)).init(),
+    }
+    Ok(())
 }
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    start_log();
+    let env_file = dotenvy::dotenv();
+    start_log()?;
+    let result = run(env_file).await;
+    if let Err(error) = &result {
+        // Without a console, the log is the only place to see it.
+        tracing::error!("{error}");
+    }
+    result
+}
+
+async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
     // The file is optional, but one with mistakes must not be ignored.
-    if let Err(error) = dotenvy::dotenv()
+    if let Err(error) = env_file
         && !error.not_found()
     {
         return Err(format!("can't read .env: {error}").into());
@@ -128,7 +150,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     if !state.db.has_users().await? {
         let token = auth::random_token()?;
-        println!(
+        tracing::info!(
             "Create the first account at {}/setup?token={token}",
             state.public_url
         );

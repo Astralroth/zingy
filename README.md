@@ -72,8 +72,14 @@ both.
 ## Operation
 
 `/health` returns 200, or 503 if the database doesn't respond. Requests and errors are logged
-to the standard error output, without what follows `?` in the address, since it can hold
+to the standard error output or, with `LOG_DIR`, to a file per day that is deleted after 30
+days, without what follows `?` in the address, since it can hold
 secrets. A proxy in front of the application should leave it out of its logs too.
+
+## Creating a screen
+
+[docs/new-screen.md](docs/new-screen.md) adds one to the demo step by step, from the table to
+the tests.
 
 ## Creating a component
 

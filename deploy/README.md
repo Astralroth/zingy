@@ -28,8 +28,8 @@ not optional: without it, browsers don't keep the session.
    | IIS | `iis/setup-iis.ps1` and `iis/web.config` | You install and renew it |
 
    Each file explains its own steps. If you change `PORT`, change it there too.
-5. Open the setup link to create the first account. It is in the log; on Linux, in
-   `journalctl -u zingy`.
+5. Open the setup link to create the first account. It is in the log: the
+   `logs` folder on Windows, `journalctl -u zingy` on Linux.
 6. Schedule `backup-sqlserver.ps1`, and try restoring a copy before you need it.
 
 Watch `/health` with whatever monitoring you use.

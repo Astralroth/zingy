@@ -637,6 +637,35 @@ in_memory!(
     changes_own_password,
 );
 
+/// Nobody notices that the server closed the connections that were waiting.
+async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
+    let ten = async || {
+        let visits = (0..10).map(|_| {
+            let (router, cookie) = (app.router.clone(), app.cookie.clone());
+            let request = Request::get("/customers")
+                .header("cookie", cookie)
+                .body(Body::empty());
+            tokio::spawn(async move { call(&router, request.unwrap()).await.status() })
+        });
+        for visit in visits.collect::<Vec<_>>() {
+            assert_eq!(visit.await.unwrap(), StatusCode::OK);
+        }
+    };
+    ten().await;
+    Database::cut_connections(settings).await.unwrap();
+    ten().await;
+
+    // Nor that another query got stuck, even if it happens to every connection.
+    let stuck = (0..10).map(|_| {
+        let db = app.db.clone();
+        tokio::spawn(async move { db.slow_query().await.is_err() })
+    });
+    for query in stuck.collect::<Vec<_>>() {
+        assert!(query.await.unwrap());
+    }
+    ten().await;
+}
+
 /// The same checks against SQL Server (LocalDB, or `TEST_DB_HOST`), in a database that is deleted afterwards.
 #[tokio::test]
 #[ignore = "needs SQL Server"]
@@ -671,6 +700,7 @@ async fn sql_server() {
         respects_roles(app).await;
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
+        recovers_from_lost_connections(app, &shared).await;
     });
     let result = checks.await;
     Database::drop_test_database(&settings).await.unwrap();

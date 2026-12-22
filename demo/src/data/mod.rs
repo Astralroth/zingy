@@ -112,6 +112,19 @@ impl Database {
         sql::Store::drop_database(settings).await
     }
 
+    #[cfg(test)]
+    pub async fn slow_query(&self) -> Result<(), WebError> {
+        match self {
+            Self::Sql(store) => store.slow_query().await,
+            Self::Memory(_) => Ok(()),
+        }
+    }
+
+    #[cfg(test)]
+    pub async fn cut_connections(settings: &Settings) -> Result<(), String> {
+        sql::Store::cut_connections(settings).await
+    }
+
     /// Checks that the data is available.
     pub async fn ping(&self) -> Result<(), WebError> {
         forward!(self.ping())

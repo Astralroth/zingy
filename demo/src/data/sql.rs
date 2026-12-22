@@ -27,6 +27,9 @@ const MIGRATIONS: [(&str, &str); 4] = [
 /// The only optional one.
 const SAMPLE: &str = "002_sample_customers";
 
+/// How long a query can take. The driver has no limit of its own.
+const QUERY_TIME: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 30 });
+
 const LOCALDB: &str = "(localdb)\\";
 
 /// Where the database is and how to sign in.
@@ -156,6 +159,8 @@ impl Store {
             .runtime(deadpool::Runtime::Tokio1)
             .wait_timeout(Some(Duration::from_secs(10)))
             .create_timeout(Some(Duration::from_secs(15)))
+            // Connections are checked before reusing them.
+            .recycle_timeout(Some(Duration::from_secs(5)))
             .build()
             .map_err(|e| e.to_string())?;
         let mut client = pool
@@ -174,8 +179,9 @@ impl Store {
     }
 
     async fn rows(&self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, WebError> {
-        let result = self.client().await?.query(sql, params).await;
-        Ok(result.map_err(internal)?.into_first_result())
+        let mut client = self.client().await?;
+        let result = in_time(client.query(sql, params)).await?;
+        Ok(result.into_first_result())
     }
 
     /// Runs a statement on one customer and fails if it doesn't exist.
@@ -247,8 +253,8 @@ impl Store {
 
     /// Runs a statement and returns how many rows it changed.
     async fn execute(&self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, WebError> {
-        let result = self.client().await?.execute(sql, params).await;
-        Ok(result.map_err(internal)?.total())
+        let mut client = self.client().await?;
+        Ok(in_time(client.execute(sql, params)).await?.total())
     }
 
     pub async fn has_users(&self) -> Result<bool, WebError> {
@@ -416,6 +422,16 @@ impl Store {
     }
 }
 
+/// Gives up on a query that takes too long. The driver discards its connection.
+async fn in_time<T, E: std::fmt::Display>(
+    query: impl Future<Output = Result<T, E>>,
+) -> Result<T, WebError> {
+    let result = tokio::time::timeout(QUERY_TIME, query).await;
+    result
+        .map_err(|_| internal("the query took too long"))?
+        .map_err(internal)
+}
+
 fn internal(error: impl ToString) -> WebError {
     WebError::Internal(error.to_string())
 }
@@ -502,6 +518,26 @@ async fn migrate(client: &mut Client, sample_data: bool) -> mssql_rs::Result<()>
 
 #[cfg(test)]
 impl Store {
+    /// Runs a query that never ends in time.
+    pub async fn slow_query(&self) -> Result<(), WebError> {
+        self.rows("WAITFOR DELAY '00:01:00'", &[]).await.map(drop)
+    }
+
+    /// Closes every connection from the server, as when it restarts.
+    pub async fn cut_connections(settings: &Settings) -> Result<(), String> {
+        let sql = "DECLARE @sql NVARCHAR(MAX) = N'';
+                   SELECT @sql += CONCAT(N'KILL ', session_id, N';')
+                   FROM sys.dm_exec_sessions WHERE database_id = DB_ID(@P1) AND session_id <> @@SPID;
+                   EXEC (@sql);";
+        let config = settings.config("master")?;
+        let mut client = Client::connect(&config).await.map_err(|e| e.to_string())?;
+        client
+            .execute(sql, &[&settings.database])
+            .await
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    }
+
     /// Deletes the test database.
     pub async fn drop_database(settings: &Settings) -> Result<(), String> {
         assert!(settings.database.starts_with("zingy_test_"));
