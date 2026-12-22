@@ -70,11 +70,9 @@ pub async fn board(
             hx-target="this" hx-swap="outerHTML"
         {
             @if handles {
-                nav.views aria-label="Filter" {
-                    @for (text, only) in [("Everyone's", false), ("Assigned to me", true)] {
-                        a href=(url(only)) aria-current=[(mine == only).then_some("true")] { (text) }
-                    }
-                }
+                (Tabs::new("whose").label("Filter").target("#board")
+                    .link("Everyone's", url(false), !mine)
+                    .link("Assigned to me", url(true), mine))
             }
             (board)
         }

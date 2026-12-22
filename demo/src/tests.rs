@@ -159,6 +159,26 @@ async fn sorts_customers(app: &App) {
     assert_eq!(all("id;DROP+TABLE+customers").await, names);
 }
 
+async fn changes_tabs_without_the_page(app: &App) {
+    let get = async |url: &str| {
+        let request = Request::get(url).header("cookie", &app.cookie);
+        let request = request.header("hx-request", "true");
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    let html = get("/requests?view=pending&q=abc&sort=due").await;
+    assert!(html.starts_with("<div id=\"list\"") && !html.contains("<html"));
+    // What the search sends too, so that it stays in the same tab.
+    assert!(html.contains("name=\"view\" value=\"pending\""));
+    assert!(html.contains("aria-current=\"true\">Pending</a>"));
+    // The other tabs keep the search and the order.
+    let done = html.split("<a ").find(|a| a.contains(">Done</a>")).unwrap();
+    assert!(done.contains("hx-get=\"/requests?q=abc&amp;view=done") && done.contains("sort=due"));
+
+    let html = get("/requests/board?mine=true").await;
+    assert!(html.starts_with("<div id=\"board\"") && !html.contains("<html"));
+    assert!(html.contains("aria-current=\"true\">Assigned to me</a>"));
+}
+
 async fn sorts_requests_and_users(app: &App) {
     let (_, editor) = new_user(app, "sorts@example.com", Role::Editor).await;
     for (title, more) in [
@@ -1723,6 +1743,7 @@ in_memory!(
     whole_page_or_fragment,
     sorts_customers,
     sorts_requests_and_users,
+    changes_tabs_without_the_page,
     searches_and_paginates,
     creates_edits_and_deletes,
     deletes_several_customers,
@@ -2072,6 +2093,7 @@ async fn sql_server() {
         rejects_cross_site_requests(app).await;
         sorts_customers(app).await;
         sorts_requests_and_users(app).await;
+        changes_tabs_without_the_page(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;

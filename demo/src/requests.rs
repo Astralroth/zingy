@@ -163,9 +163,8 @@ async fn list(
 fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
     html! {
         form."row filters" action="/requests" hx-get="/requests" hx-target="#list" hx-swap="outerHTML"
-            hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true" hx-include="#list [name=sort]"
+            hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true" hx-include="#list [type=hidden]"
         {
-            input type="hidden" name="view" value=(filter.view);
             input.search type="search" name="q" value=(filter.q) autocomplete="off"
                 placeholder="Search requests" aria-label="Search requests";
             select name="priority" aria-label="Priority" {
@@ -251,16 +250,18 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
             html! { (r.assignee.as_deref().unwrap_or("—")) },
         ]);
     }
+    let tabs = Tabs::new("views").label("Filter").target("#list");
+    let tabs = views.into_iter().fold(tabs, |tabs, (text, view)| {
+        tabs.link(text, view_url(view), filter.view == view)
+    });
     html! {
         div id="list" hx-get=(filter.url()) hx-trigger={ (LIST_CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
         {
+            // The search sends them too. They are here because they change with the list.
+            input type="hidden" name="view" value=(filter.view);
             input type="hidden" name="sort" value=(filter.sort);
-            nav.views aria-label="Filter" {
-                @for (text, view) in views {
-                    a href=(view_url(view)) aria-current=[(filter.view == view).then_some("true")] { (text) }
-                }
-            }
+            (tabs)
             (table)
             (Pagination::new(page.current, page.total, "#list", page_url))
             @if !page.rows.is_empty() {

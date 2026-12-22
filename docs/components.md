@@ -142,6 +142,17 @@ With `Live`, `event` reaches the pages that other people have open too. For some
 page already shows, `announce` tells only the others. Give an `id` to the links and buttons of
 what reloads: that way, whoever uses the keyboard stays where they were.
 
+`Tabs` with `link` changes part of the page and the address, without loading the rest. The tabs
+go inside what they replace:
+
+```rust
+use zingy::prelude::*;
+
+let tabs = Tabs::new("states").label("State").target("#list")
+    .link("All", "/orders", false)
+    .link("Sent", "/orders?state=sent", true);
+```
+
 ## What takes long
 
 `Lazy` requests a part of the page once the rest is on screen, and offers to try again if it
