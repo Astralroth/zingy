@@ -198,6 +198,13 @@
     elt.focus({ preventScroll: true });
   });
 
+  // A list that reloaded on its own while someone was searching in it: the result is for the
+  // new one. htmx:beforeSwap is too late, because it is fired on the old one.
+  document.addEventListener("htmx:beforeOnLoad", (e) => {
+    const { target } = e.detail;
+    if (target?.id && !target.isConnected) e.detail.target = document.getElementById(target.id) ?? target;
+  });
+
   // Next to its button, or above if it doesn't fit below.
   document.addEventListener("toggle", (e) => {
     const menu = e.target;
@@ -285,16 +292,16 @@
   if (liveUrl) {
     let source, seen, timer;
     const own = new Map();
-    const pending = new Set();
+    const pending = new Map();
     // Reloading now would lose what is being typed or chosen.
     const isBusy = () => isChanged(document.querySelector("main")) || document.querySelector(".selection:not([hidden])");
     const reload = () => {
       timer = undefined;
       if (!pending.size) return;
       if (isBusy()) return void (timer = setTimeout(reload, 2000));
-      for (const name of pending) {
-        // This same page did it, and already knows.
-        if (!(Date.now() - own.get(name) < 5000)) document.body.dispatchEvent(new CustomEvent(name, { bubbles: true }));
+      for (const [name, number] of pending) {
+        // This same page did it, and nobody else since then.
+        if (own.get(name) !== number) document.body.dispatchEvent(new CustomEvent(name, { bubbles: true }));
       }
       pending.clear();
     };
@@ -304,7 +311,7 @@
       source = new EventSource(liveUrl);
       source.onmessage = (e) => {
         const now = JSON.parse(e.data);
-        for (const name in now) if (seen && seen[name] !== now[name]) pending.add(name);
+        for (const name in now) if (seen && seen[name] !== now[name]) pending.set(name, now[name]);
         seen = now;
         // Not everybody at the same time.
         timer ??= setTimeout(reload, 300 + Math.random() * 700);
@@ -312,7 +319,10 @@
     };
     document.addEventListener("htmx:beforeOnLoad", (e) => {
       const names = e.detail.xhr.getResponseHeader("zingy-announced");
-      for (const name of names?.split(" ") ?? []) own.set(name, Date.now());
+      for (const event of names?.split(" ") ?? []) {
+        const [name, number] = event.split("=");
+        own.set(name, Number(number));
+      }
     });
     document.addEventListener("visibilitychange", listen);
     listen();

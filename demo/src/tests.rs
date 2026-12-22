@@ -1189,10 +1189,8 @@ async fn tells_other_people_what_changed(app: &App) {
         "title=Live&description=x&priority=low",
     )
     .await;
-    assert_eq!(
-        header(&r, "zingy-announced"),
-        "request-changed requests-changed"
-    );
+    let announced = header(&r, "zingy-announced");
+    assert!(announced.contains("request-changed=") && announced.contains(" requests-changed="));
     // What fails changes nothing.
     let r = submit(app, "POST", "/requests", &viewer, "title=").await;
     assert_eq!(header(&r, "zingy-announced"), "");

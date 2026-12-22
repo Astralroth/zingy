@@ -21,7 +21,8 @@ use tokio::{sync::watch, time::Instant};
 /// How long a page can listen before asking again, which checks its session.
 const LIFE: Duration = Duration::from_secs(10 * 60);
 
-/// Tells whoever made the change what was announced: their page is already up to date.
+/// Tells whoever made the change what was announced, and with which number: their page is
+/// already up to date.
 const ANNOUNCED: HeaderName = HeaderName::from_static("zingy-announced");
 
 /// Open pages that listen would keep the application from closing.
@@ -56,13 +57,21 @@ impl Live {
 
     /// Fires an event in every page. The ones in [`Actions`](crate::Actions) don't need it.
     pub fn announce(&self, event: &str) {
+        self.next(event);
+    }
+
+    /// The same, and returns its number.
+    fn next(&self, event: &str) -> u64 {
+        let mut number = 0;
         self.0.send_modify(|events| {
             // Never the same number again, not even after starting again.
             let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
             let now = now.unwrap_or_default().as_millis() as u64;
             let last = events.entry(event.into()).or_default();
             *last = now.max(*last + 1);
+            number = *last;
         });
+        number
     }
 
     /// Announces the events of the responses of these routes.
@@ -102,11 +111,12 @@ impl Live {
 async fn announce(State(live): State<Live>, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     if let Some(Announced(events)) = response.extensions_mut().remove() {
-        if let Ok(value) = HeaderValue::from_str(&events.join(" ")) {
+        let numbers: Vec<_> = events
+            .iter()
+            .map(|event| format!("{event}={}", live.next(event)))
+            .collect();
+        if let Ok(value) = HeaderValue::from_str(&numbers.join(" ")) {
             response.headers_mut().insert(ANNOUNCED, value);
-        }
-        for event in &events {
-            live.announce(event);
         }
     }
     response
@@ -150,14 +160,13 @@ mod tests {
         assert!(heard().await.is_none());
 
         let r = get("/change").await;
-        assert_eq!(r.headers()[ANNOUNCED], "items others");
+        let announced = r.headers()[ANNOUNCED].to_str().unwrap().to_owned();
         // Only the ones for its own page.
         assert_eq!(r.headers()["hx-trigger"], "{\"items\":true}");
         let first = heard().await.unwrap();
-        assert_eq!(
-            first.keys().collect::<Vec<_>>(),
-            ["before", "items", "others"]
-        );
+        let expected = format!("items={} others={}", first["items"], first["others"]);
+        assert_eq!(announced, expected);
+        assert_eq!(first.len(), 3);
         get("/change").await;
         let second = heard().await.unwrap();
         assert!(second["items"] > first["items"] && second["before"] == first["before"]);
