@@ -98,7 +98,7 @@
 
   // How much of a file has been sent. Once all of it has, the server is still busy with it.
   document.addEventListener("htmx:xhr:progress", (e) => {
-    const bar = e.target.querySelector?.("progress.upload");
+    const bar = e.target.querySelector?.(":scope > .upload");
     const { loaded, total, lengthComputable } = e.detail;
     if (!bar || !lengthComputable) return;
     bar.hidden = false;
@@ -106,7 +106,7 @@
     else bar.removeAttribute("value");
   });
   document.addEventListener("htmx:afterRequest", (e) => {
-    const bar = e.target.querySelector?.("progress.upload");
+    const bar = e.target.querySelector?.(":scope > .upload");
     if (bar) bar.hidden = true;
   });
 
