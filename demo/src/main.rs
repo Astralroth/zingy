@@ -2,6 +2,7 @@ mod account;
 mod categories;
 mod customers;
 mod data;
+mod mail;
 mod requests;
 #[cfg(test)]
 mod tests;
@@ -12,7 +13,7 @@ use axum::{
     routing::get,
 };
 use data::{Database, Role, Settings, User};
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
@@ -26,6 +27,8 @@ struct AppState {
     setup_token: Option<Arc<str>>,
     /// Address people use to open the application, for the links sent to them.
     public_url: Arc<str>,
+    /// `None` if there is no mail server.
+    mailer: Option<mail::Mailer>,
 }
 
 impl AppState {
@@ -54,6 +57,7 @@ impl AppState {
             limits: account::Limits::new(),
             setup_token: None,
             public_url: public_url.trim_end_matches('/').into(),
+            mailer: None,
         }
     }
 }
@@ -140,6 +144,7 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
     let public_url =
         std::env::var("PUBLIC_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
     let mut state = AppState::new(db, &public_url);
+    let mail = mail::Settings::from_env()?;
 
     // For whoever manages the server, if no administrator can sign in.
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -154,7 +159,14 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
             println!("{}", account::password_link(&state, user.id).await?);
             return Ok(());
         }
-        _ => return Err("usage: demo [reset-password EMAIL]".into()),
+        ["test-email", address] => {
+            mail.ok_or("set SMTP_HOST first")?
+                .send_test(address)
+                .await?;
+            println!("The mail server accepted the email for {address}.");
+            return Ok(());
+        }
+        _ => return Err("usage: demo [reset-password EMAIL | test-email ADDRESS]".into()),
     }
 
     if !state.db.has_users().await? {
@@ -165,7 +177,17 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         );
         state.setup_token = Some(token.into());
     }
+    let mut sending = None;
+    if let Some(settings) = &mail {
+        tracing::info!("Sending emails through {}", settings.host);
+        let (mailer, task) = mail::Mailer::start(settings)?;
+        (state.mailer, sending) = (Some(mailer), Some(task));
+    }
     zingy::serve(routes(state), &format!("{host}:{port}")).await?;
+    if let Some(task) = sending {
+        // The ones still waiting. The system doesn't let programs take long to close.
+        let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+    }
     Ok(())
 }
 

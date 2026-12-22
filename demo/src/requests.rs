@@ -1,6 +1,7 @@
 //! Requests: everyone makes and follows theirs, and editors handle them all.
 
 mod files;
+mod notices;
 
 use crate::{
     AppState,
@@ -421,6 +422,7 @@ async fn create(
         }
     };
     let id = state.db.create_request(user.id, &request).await?;
+    notices::created(&state, &user, id).await;
     Ok(go_to(&format!("/requests/{id}")))
 }
 
@@ -512,6 +514,9 @@ async fn update(
                 ..Errors::default()
             },
         );
+    }
+    if !changes.is_empty() {
+        notices::updated(&state, &user, id, "Updated", &changes).await;
     }
     Ok(go_to(&format!("/requests/{id}")))
 }
@@ -777,6 +782,7 @@ async fn handle(
     if !state.db.save_request(&after, user.id, &changes).await? {
         return failed(find(&state, &user, id).await?, CHANGED_MEANWHILE).await;
     }
+    notices::updated(&state, &user, id, "Updated", &changes).await;
     let request = find(&state, &user, id).await?;
     let view = details_view(&state, &user, request, None).await?;
     Ok((
@@ -816,5 +822,6 @@ async fn comment(
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
     }
     state.db.comment_request(id, user.id, &text).await?;
+    notices::updated(&state, &user, id, "Comment", &text).await;
     Ok((Actions::new().event(CHANGED), comment_view(id, "", None)).into_response())
 }

@@ -9,6 +9,7 @@ axum = { workspace = true, features = ["multipart"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 deadpool = { version = "0.12", features = ["rt_tokio_1"] }
 dotenvy = "0.15"
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-native-tls"] }
 maud.workspace = true
 mssql-rs = "0.5"
 serde.workspace = true

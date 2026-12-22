@@ -65,6 +65,17 @@ address.
 The cookie is only sent over HTTPS, except on `localhost`. In development, open the
 application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
 
+## Emails
+
+With a mail server in the `SMTP_*` variables of `.env.example`, editors and administrators
+get an email for each new request, and whoever made or has a request gets one when it is
+changed or commented on. Nobody gets one about what they did themselves.
+
+`cargo run -p demo -- test-email ADDRESS` sends one to check the settings. They are sent in
+the background, up to three times if the server fails. What can't be sent goes to the log,
+and closing the application discards what is left after a few seconds. Password links are
+never sent by email: administrators deliver them.
+
 ## Attached files
 
 Requests can have up to 20 files of 10 MB. They are kept in the database, so backups include
@@ -114,4 +125,4 @@ Built-in texts default to English. Change them with `Site::lang`, `HxForm::save_
 add a CSP that forbids inline scripts and styles. Behind a proxy, keep the original `Host`
 header.
 
-Not included: HTTPS, which the proxy in `deploy/` adds, and sending emails.
+Not included: HTTPS, which the proxy in `deploy/` adds.

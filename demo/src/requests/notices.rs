@@ -1,0 +1,66 @@
+//! Emails about requests. Nobody receives one about what they did themselves.
+
+use crate::{
+    AppState,
+    data::{Role, User, WorkRequest},
+};
+use zingy::WebError;
+
+/// Tells whoever can handle it that there is a new request.
+pub async fn created(state: &AppState, actor: &User, id: i32) {
+    notify(
+        state,
+        actor,
+        id,
+        "New request",
+        |r| {
+            let due = r
+                .due
+                .map(|due| format!("\nNeeded by: {due}"))
+                .unwrap_or_default();
+            format!("{}\n\nPriority: {}{due}", r.description, r.priority.label())
+        },
+        |user, _| user.role >= Role::Editor,
+    )
+    .await;
+}
+
+/// Tells whoever made it and whoever has it what changed or was said.
+pub async fn updated(state: &AppState, actor: &User, id: i32, what: &str, text: &str) {
+    let involved =
+        |user: &User, r: &WorkRequest| user.id == r.created_by || Some(user.id) == r.assigned_to;
+    notify(state, actor, id, what, |_| text.into(), involved).await;
+}
+
+/// The action is already done: if this fails, only the log says so.
+async fn notify(
+    state: &AppState,
+    actor: &User,
+    id: i32,
+    what: &str,
+    text: impl Fn(&WorkRequest) -> String,
+    to: impl Fn(&User, &WorkRequest) -> bool,
+) {
+    let Some(mailer) = &state.mailer else { return };
+    let data = async {
+        let request = state.db.get_request(id).await?;
+        Ok::<_, WebError>((request, state.db.list_users().await?))
+    };
+    let (r, users) = match data.await {
+        Ok(data) => data,
+        Err(error) => return tracing::error!("emails about request {id} not sent: {error}"),
+    };
+    let subject = format!("#{id} {}: {what}", r.title);
+    let text = format!(
+        "{what} by {}\n\n{}\n\n{}/requests/{id}\n",
+        actor.name,
+        text(&r),
+        state.public_url
+    );
+    for user in users
+        .iter()
+        .filter(|u| u.active && u.id != actor.id && to(u, &r))
+    {
+        mailer.send(&user.email, &subject, &text);
+    }
+}

@@ -1141,6 +1141,195 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
     ten().await;
 }
 
+/// Mail server that keeps what it receives, for one email per connection.
+fn mail_server() -> (u16, std::sync::mpsc::Receiver<String>) {
+    use std::io::{BufRead, BufReader, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (received, emails) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for (n, stream) in listener.incoming().enumerate() {
+            let mut stream = stream.unwrap();
+            let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+            let (mut email, mut content) = (String::new(), false);
+            stream.write_all(b"220 test\r\n").unwrap();
+            for line in lines.map_while(Result::ok) {
+                email += &format!("{line}\n");
+                let answer = match line.as_str() {
+                    "." => {
+                        content = false;
+                        received.send(std::mem::take(&mut email)).unwrap();
+                        "250 ok"
+                    }
+                    _ if content => continue,
+                    "DATA" => {
+                        content = true;
+                        "354 go on"
+                    }
+                    // The first one is rejected, which must not stop the rest.
+                    _ if n == 0 && line.starts_with("RCPT") => "550 unknown",
+                    _ => "250 ok",
+                };
+                if stream
+                    .write_all(format!("{answer}\r\n").as_bytes())
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }
+    });
+    (port, emails)
+}
+
+// Waiting for the emails blocks one thread, and another one sends them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sends_emails_about_requests() {
+    use crate::mail::{Mailer, Security, Settings};
+    let (port, emails) = mail_server();
+    let settings = Settings {
+        host: "127.0.0.1".into(),
+        port,
+        security: Security::None,
+        login: None,
+        from: "Zingy <zingy@example.com>".into(),
+    };
+    assert!(
+        settings
+            .send_test("someone@example.com")
+            .await
+            .unwrap_err()
+            .contains("550")
+    );
+    settings.send_test("someone@example.com").await.unwrap();
+    assert!(
+        emails
+            .recv()
+            .unwrap()
+            .contains("RCPT TO:<someone@example.com>")
+    );
+
+    // If the server can't encrypt, nothing is sent.
+    let encrypted = Settings {
+        security: Security::StartTls,
+        ..settings
+    };
+    assert!(encrypted.send_test("someone@example.com").await.is_err());
+    assert!(emails.try_recv().is_err());
+    let settings = Settings {
+        security: Security::None,
+        ..encrypted
+    };
+
+    let mut app = app(Database::in_memory()).await;
+    let (_, viewer) = new_user(&app, "viewer@example.com", Role::Viewer).await;
+    let (editor, editor_cookie) = new_user(&app, "editor@example.com", Role::Editor).await;
+    new_user(&app, "other@example.com", Role::Viewer).await;
+    let mut state = crate::AppState::new(app.db.clone(), "https://zingy.test/");
+    let (mailer, task) = Mailer::start(&settings).unwrap();
+    state.mailer = Some(mailer);
+    app.router = zingy::mount(crate::routes(state));
+    let received = |count: usize| {
+        let wait = Duration::from_secs(10);
+        let mut emails: Vec<_> = (0..count)
+            .map(|_| emails.recv_timeout(wait).unwrap())
+            .collect();
+        emails.sort_by_key(|email| email.find("viewer@").is_some());
+        emails
+    };
+
+    // A new one: everyone who can handle it, each on their own.
+    let body = "title=Chair%0ABcc:+x@example.com&description=Blue&priority=high";
+    let r = submit(&app, "POST", "/requests", &viewer, body).await;
+    let url = header(&r, "hx-redirect");
+    let new = received(2);
+    let to = |email: &str| {
+        new.iter()
+            .any(|e| e.contains(&format!("RCPT TO:<{email}>")))
+    };
+    assert!(to("editor@example.com") && to(EMAIL));
+    for email in &new {
+        assert_eq!(email.matches("RCPT").count(), 1);
+        assert!(
+            email.contains("Subject: #1 Chair Bcc: x@example.com: New request\n"),
+            "{email}"
+        );
+        assert!(!email.contains("\nBcc:"));
+        assert!(email.contains("Blue\n\nPriority: High\n\nhttps://zingy.test/requests/1\n"));
+    }
+
+    // A change: whoever made it and whoever has it now.
+    let body = format!(
+        "status=open&assigned_to={}&priority=high&version=1",
+        editor.id
+    );
+    submit(&app, "PUT", &url, &app.cookie, &body).await;
+    let change = received(2);
+    assert!(change[0].contains("<editor@") && change[1].contains("<viewer@"));
+    assert!(
+        change
+            .iter()
+            .all(|email| email.contains("Updated by Test\n\nAssigned to: "))
+    );
+
+    // A comment: not whoever writes it.
+    submit(
+        &app,
+        "POST",
+        &format!("{url}/comments"),
+        &editor_cookie,
+        "comment=Done",
+    )
+    .await;
+    let comment = received(1);
+    assert!(comment[0].contains("<viewer@") && comment[0].contains("\nDone\n"));
+
+    // When closing, the ones waiting are sent and nothing else is left.
+    submit(
+        &app,
+        "POST",
+        &format!("{url}/comments"),
+        &viewer,
+        "comment=Thanks",
+    )
+    .await;
+    drop(app);
+    task.await.unwrap();
+    assert!(received(1)[0].contains("<editor@"));
+    assert!(emails.try_recv().is_err());
+}
+
+#[test]
+fn reads_mail_settings() {
+    use crate::mail::{Security, Settings};
+    let read = |vars: &[(&str, &str)]| {
+        let vars: std::collections::HashMap<_, _> = vars
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        Settings::read(|name| vars.get(name).cloned())
+    };
+    assert!(read(&[]).unwrap().is_none());
+    let (host, from) = (("SMTP_HOST", "a"), ("SMTP_FROM", "a@example.com"));
+    let login = [("SMTP_USER", "u"), ("SMTP_PASSWORD", "p")];
+    let s = read(&[host, from, login[0], login[1]]).unwrap().unwrap();
+    assert_eq!((s.port, s.security), (587, Security::StartTls));
+    let s = read(&[host, from, ("SMTP_SECURITY", "tls"), ("SMTP_PORT", "2465")])
+        .unwrap()
+        .unwrap();
+    assert_eq!((s.port, s.security), (2465, Security::Tls));
+    for wrong in [
+        &[host][..],
+        &[host, from, login[0]],
+        &[host, from, ("SMTP_SECURITY", "ssl")],
+        &[host, from, ("SMTP_PORT", "x")],
+        // The password would travel without encryption.
+        &[host, from, login[0], login[1], ("SMTP_SECURITY", "none")],
+    ] {
+        assert!(read(wrong).is_err());
+    }
+}
+
 /// The same checks against SQL Server (LocalDB, or `TEST_DB_HOST`), in a database that is deleted afterwards.
 #[tokio::test]
 #[ignore = "needs SQL Server"]
