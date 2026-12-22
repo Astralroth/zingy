@@ -3,7 +3,7 @@
 use crate::{
     AppState,
     account::only,
-    data::{Customer, Page, Role, User},
+    data::{Customer, CustomerOrder, Page, Role, User},
 };
 use axum::{
     Extension, Form, Router,
@@ -32,6 +32,9 @@ pub fn routes() -> Router<AppState> {
 struct Filter {
     #[serde(default)]
     q: String,
+    /// See [`CustomerOrder::from_name`].
+    #[serde(default)]
+    sort: String,
     #[serde(default = "first_page")]
     page: usize,
 }
@@ -40,8 +43,9 @@ fn first_page() -> usize {
     1
 }
 
-fn list_url(q: &str, page: usize) -> String {
-    let query = serde_urlencoded::to_string(Filter { q: q.into(), page });
+fn list_url(q: &str, sort: &str, page: usize) -> String {
+    let (q, sort) = (q.into(), sort.into());
+    let query = serde_urlencoded::to_string(Filter { q, sort, page });
     format!(
         "/customers?{}",
         query.expect("text and numbers always encode")
@@ -104,26 +108,37 @@ async fn list(
     State(state): State<AppState>,
     Extension(user): Extension<User>,
     HtmxRequest(fragment): HtmxRequest,
-    Query(filter): Query<Filter>,
+    Query(mut filter): Query<Filter>,
 ) -> Result<Html, WebError> {
-    let page = state.db.search_customers(&filter.q, filter.page).await?;
+    let order = CustomerOrder::from_name(&filter.sort).unwrap_or_else(|| {
+        filter.sort = "name".into();
+        CustomerOrder::default()
+    });
+    let page = state
+        .db
+        .search_customers(&filter.q, order, filter.page)
+        .await?;
     let can_edit = user.role >= Role::Editor;
-    let list = list_view(&filter.q, &page, can_edit);
+    let list = list_view(&filter, &page, can_edit);
     if fragment {
         return Ok(list);
     }
     Ok(state.site(&user).page("Customers", "/customers", html! {
         div."row toolbar" {
-            (SearchBox::new("/customers", "#list").value(&filter.q).label("Search by name or email"))
+            (SearchBox::new("/customers", "#list").value(&filter.q).label("Search by name or email")
+                .include("#list [name=sort]"))
             @if can_edit { (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal"))) }
         }
         (list)
     }))
 }
 
-fn list_view(q: &str, page: &Page<Customer>, can_edit: bool) -> Html {
-    let mut table =
-        Table::new(["Name", "Email", "Status", ""]).empty_text("No customers match your search.");
+fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: bool) -> Html {
+    let mut table = Table::new(["Name", "Email", "Status", ""])
+        .empty_text("No customers match your search.")
+        .sortable(["name", "email", "status", ""], sort, "#list", |sort| {
+            list_url(q, sort, 1)
+        });
     for c in &page.rows {
         let url = format!("/customers/{}", c.id);
         let (status, tone) = if c.active {
@@ -146,11 +161,12 @@ fn list_view(q: &str, page: &Page<Customer>, can_edit: bool) -> Html {
         ]);
     }
     html! {
-        div id="list" hx-get=(list_url(q, page.current)) hx-trigger={ (CHANGED) " from:body" }
+        div id="list" hx-get=(list_url(q, sort, page.current)) hx-trigger={ (CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
         {
+            input type="hidden" name="sort" value=(sort);
             (table)
-            (Pagination::new(page.current, page.total, "#list", |n| list_url(q, n)))
+            (Pagination::new(page.current, page.total, "#list", |n| list_url(q, sort, n)))
         }
     }
 }

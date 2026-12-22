@@ -6,12 +6,13 @@ use std::{
 
 const HTMX: &str = include_str!("../assets/htmx.min.js");
 const JS: &str = include_str!("../assets/zingy.js");
+const THEME: &str = include_str!("../assets/theme.js");
 const CSS: &str = include_str!("../assets/zingy.css");
 
 /// Changes whenever an asset does, so the browser never uses a stale one.
 pub static VERSION: LazyLock<String> = LazyLock::new(|| {
     let mut hasher = DefaultHasher::new();
-    (HTMX, JS, CSS).hash(&mut hasher);
+    (HTMX, JS, THEME, CSS).hash(&mut hasher);
     format!("{:x}", hasher.finish())
 });
 
@@ -20,6 +21,7 @@ pub fn routes() -> Router {
     Router::new()
         .route("/_zingy/htmx.js", get(async move || asset(js, HTMX)))
         .route("/_zingy/zingy.js", get(async move || asset(js, JS)))
+        .route("/_zingy/theme.js", get(async move || asset(js, THEME)))
         .route(
             "/_zingy/zingy.css",
             get(async || asset("text/css; charset=utf-8", CSS)),

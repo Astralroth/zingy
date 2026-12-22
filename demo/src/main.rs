@@ -51,6 +51,7 @@ impl AppState {
                 .link("Users", "/users");
         }
         site.account(html! {
+            (ThemeButton::new())
             a href="/account" { (user.name) }
             (Button::new("Sign out").hx(Hx::post("/logout")))
         })

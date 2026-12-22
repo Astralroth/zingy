@@ -47,6 +47,36 @@ pub struct User {
     pub version: i32,
 }
 
+/// What customers are sorted by, and whether in reverse.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct CustomerOrder {
+    pub by: CustomerColumn,
+    pub reverse: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub enum CustomerColumn {
+    #[default]
+    Name,
+    Email,
+    Status,
+}
+
+impl CustomerOrder {
+    /// Reads `name`, `email` or `status`, with a `-` in front if in reverse.
+    pub fn from_name(name: &str) -> Option<Self> {
+        let column = name.strip_prefix('-');
+        let by = match column.unwrap_or(name) {
+            "name" => CustomerColumn::Name,
+            "email" => CustomerColumn::Email,
+            "status" => CustomerColumn::Status,
+            _ => return None,
+        };
+        let reverse = column.is_some();
+        Some(Self { by, reverse })
+    }
+}
+
 /// What happened when saving a user. Only the first one saves anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UserSaved {
@@ -170,9 +200,10 @@ impl Database {
     pub async fn search_customers(
         &self,
         text: &str,
+        order: CustomerOrder,
         page: usize,
     ) -> Result<Page<Customer>, WebError> {
-        forward!(self.search(text.trim(), page))
+        forward!(self.search(text.trim(), order, page))
     }
     pub async fn get_customer(&self, id: i32) -> Result<Customer, WebError> {
         forward!(self.get(id))

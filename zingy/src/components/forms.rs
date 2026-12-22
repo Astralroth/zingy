@@ -444,6 +444,7 @@ pub struct SearchBox {
     target: String,
     value: String,
     label: String,
+    include: Option<String>,
 }
 
 impl SearchBox {
@@ -453,10 +454,16 @@ impl SearchBox {
             target: target.into(),
             value: String::new(),
             label: "Search".into(),
+            include: None,
         }
     }
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.value = value.into();
+        self
+    }
+    /// CSS selector of other fields to send too, such as the current order.
+    pub fn include(mut self, selector: impl Into<String>) -> Self {
+        self.include = Some(selector.into());
         self
     }
     pub fn label(mut self, label: impl Into<String>) -> Self {
@@ -468,7 +475,7 @@ impl SearchBox {
         html! {
             input.search type="search" name="q" value=(self.value)
                 placeholder=(self.label) aria-label=(self.label) autocomplete="off"
-                hx-get=(self.url) hx-target=(self.target) hx-swap="outerHTML"
+                hx-get=(self.url) hx-include=[&self.include] hx-target=(self.target) hx-swap="outerHTML"
                 hx-trigger="input changed delay:300ms" hx-sync="this:replace" hx-push-url="true";
         }
     }

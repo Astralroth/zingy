@@ -2,7 +2,9 @@
 
 mod requests;
 
-use super::{Customer, PER_PAGE, Page, Role, User, UserSaved, bounds};
+use super::{
+    Customer, CustomerColumn, CustomerOrder, PER_PAGE, Page, Role, User, UserSaved, bounds,
+};
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
 };
@@ -248,7 +250,12 @@ impl Store {
         self.rows("SELECT 1 AS n", &[]).await.map(drop)
     }
 
-    pub async fn search(&self, text: &str, page: usize) -> Result<Page<Customer>, WebError> {
+    pub async fn search(
+        &self,
+        text: &str,
+        order: CustomerOrder,
+        page: usize,
+    ) -> Result<Page<Customer>, WebError> {
         let pattern = like_pattern(text);
         let count = self
             .rows(
@@ -259,12 +266,24 @@ impl Store {
             .await?;
         let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
         let (current, total) = bounds(count as usize, page);
+        // Always up to the number: without it, two pages could repeat someone.
+        let order = match (order.by, order.reverse) {
+            (CustomerColumn::Name, false) => "name, id",
+            (CustomerColumn::Name, true) => "name DESC, id DESC",
+            (CustomerColumn::Email, false) => "email, name, id",
+            (CustomerColumn::Email, true) => "email DESC, name DESC, id DESC",
+            (CustomerColumn::Status, false) => "active DESC, name, id",
+            (CustomerColumn::Status, true) => "active, name DESC, id DESC",
+        };
+        let sql = format!(
+            r"SELECT id, name, email, active, version FROM customers
+              WHERE name LIKE @P1 ESCAPE '\' OR email LIKE @P1 ESCAPE '\'
+              ORDER BY {order}
+              OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY"
+        );
         let rows = self
             .rows(
-                r"SELECT id, name, email, active, version FROM customers
-                  WHERE name LIKE @P1 ESCAPE '\' OR email LIKE @P1 ESCAPE '\'
-                  ORDER BY name, id
-                  OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY",
+                &sql,
                 &[
                     &pattern,
                     &(((current - 1) * PER_PAGE) as i64),

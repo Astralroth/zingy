@@ -60,6 +60,8 @@ impl Site {
                     meta name="htmx-config" content=(HTMX_CONFIG);
                     title { (title) " · " (self.name) }
                     link rel="icon" href="data:,";
+                    // Without `defer`: it goes before anything is drawn.
+                    script src={ "/_zingy/theme.js?v=" (v) } {}
                     link rel="stylesheet" href={ "/_zingy/zingy.css?v=" (v) };
                     script src={ "/_zingy/htmx.js?v=" (v) } defer {}
                     script src={ "/_zingy/zingy.js?v=" (v) } defer {}

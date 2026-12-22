@@ -109,9 +109,9 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea`, `Select`, `Autocomplete`, `RadioGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table`, `Pagination`, `DescriptionList`, `Stats`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
+| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
-| Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `Alert`, `Actions::toast` |
+| Actions and messages | `Button`, `Menu`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
 The demo shows them all at `/components`. `Lazy` requests a slow part of a page once the rest
 is on screen:
@@ -136,7 +136,7 @@ impl maud::ToHtml for Greeting {
 
 ## Other languages
 
-Built-in texts default to English. Change them with `Site::lang`, `Site::cancel_text`, `HxForm::save_text`,
+Built-in texts default to English. Change them with `Site::lang`, `Site::cancel_text`, `ThemeButton::label`, `HxForm::save_text`,
 `HxForm::cancel_text`, `Modal::close_label`, `Pagination::texts`, `Pagination::label`, `Breadcrumbs::label`,
 `Lazy::texts`, `CopyText::texts`, `Options::empty_text`, `Table::empty_text` and
 `SearchBox::label`. The connection error messages are in `zingy/assets/zingy.js`.

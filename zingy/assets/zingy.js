@@ -1,5 +1,5 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
-// toasts, tabs, autocomplete, copying, local times and retrying what didn't load.
+// toasts, tabs, theme, autocomplete, copying, local times and retrying what didn't load.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -177,6 +177,18 @@
   document.addEventListener("click", (e) => {
     e.target.closest("[data-close-modal]")?.closest("dialog")?.close();
     e.target.closest(".menu .button")?.closest(".menu").hidePopover();
+    if (e.target.closest(".theme")) {
+      const system = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      const { dataset } = document.documentElement;
+      const next = (dataset.theme ?? system) === "dark" ? "light" : "dark";
+      // The same as the system: it goes back to following it.
+      if (next === system) delete dataset.theme;
+      else dataset.theme = next;
+      try {
+        if (next === system) localStorage.removeItem("zingy-theme");
+        else localStorage.setItem("zingy-theme", next);
+      } catch {}
+    }
     const copied = e.target.closest("[data-copied]");
     if (copied) copy(copied);
     const option = e.target.closest(".options [data-value]");

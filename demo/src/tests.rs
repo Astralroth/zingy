@@ -117,10 +117,45 @@ async fn searches_and_paginates(app: &App) {
     assert!(html.contains("Camila Núñez") && !html.contains("Ana Rojas"));
     // The search text is kept, properly encoded.
     let (_, html) = view(app, "/customers?q=a%26b%20").await;
-    assert!(html.contains("q=a%26b+&amp;page=1") && html.contains("No customers match"));
+    assert!(
+        html.contains("q=a%26b+&amp;sort=name&amp;page=1") && html.contains("No customers match")
+    );
     // A page out of range becomes the last one.
     let (_, html) = view(app, "/customers?page=99").await;
     assert!(html.contains("3 / 3") && !html.contains("Next"));
+}
+
+async fn sorts_customers(app: &App) {
+    let all = async |sort: &str| {
+        let mut found = Vec::new();
+        for page in 1.. {
+            let url = format!("/customers?sort={sort}&page={page}");
+            let (status, html) = view(app, &url).await;
+            assert_eq!(status, StatusCode::OK);
+            let body = html.split("<tbody>").nth(1).unwrap();
+            let rows = body.split("<tr>").skip(1);
+            found.extend(rows.map(|row| row.split("</td>").take(3).collect::<String>()));
+            if !html.contains("Next") {
+                return found;
+            }
+        }
+        unreachable!()
+    };
+    let names = all("name").await;
+    assert!(names.len() > 10);
+    for column in ["name", "email", "status"] {
+        let (up, mut down) = (all(column).await, all(&format!("-{column}")).await);
+        down.reverse();
+        assert_eq!(up, down, "{column}");
+        let mut everyone = up;
+        everyone.sort();
+        let mut expected = names.clone();
+        expected.sort();
+        assert_eq!(everyone, expected, "{column}");
+    }
+    assert!(all("email").await != names);
+    // Anything else is ignored: it never reaches the query.
+    assert_eq!(all("id;DROP+TABLE+customers").await, names);
 }
 
 async fn creates_edits_and_deletes(app: &App) {
@@ -1336,6 +1371,7 @@ macro_rules! in_memory {
 
 in_memory!(
     whole_page_or_fragment,
+    sorts_customers,
     searches_and_paginates,
     creates_edits_and_deletes,
     notices_simultaneous_edits,
@@ -1670,6 +1706,7 @@ async fn sql_server() {
         notices_simultaneous_edits(app).await;
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;
+        sorts_customers(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;

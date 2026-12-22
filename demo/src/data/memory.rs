@@ -3,8 +3,8 @@
 mod requests;
 
 use super::{
-    Attachment, Category, Customer, Entry, PER_PAGE, Page, Role, User, UserSaved, WorkRequest,
-    bounds,
+    Attachment, Category, Customer, CustomerColumn, CustomerOrder, Entry, PER_PAGE, Page, Role,
+    User, UserSaved, WorkRequest, bounds,
 };
 use std::{
     collections::HashMap,
@@ -88,7 +88,12 @@ impl Store {
         self.data().map(drop)
     }
 
-    pub fn search(&self, text: &str, page: usize) -> Result<Page<Customer>, WebError> {
+    pub fn search(
+        &self,
+        text: &str,
+        order: CustomerOrder,
+        page: usize,
+    ) -> Result<Page<Customer>, WebError> {
         let text = text.to_lowercase();
         let data = self.data()?;
         let mut rows: Vec<_> = data
@@ -99,7 +104,15 @@ impl Store {
             })
             .cloned()
             .collect();
-        rows.sort_by_key(|c| c.name.to_lowercase());
+        let key = |c: &Customer| match order.by {
+            CustomerColumn::Name => String::new(),
+            CustomerColumn::Email => c.email.to_lowercase(),
+            CustomerColumn::Status => (!c.active).to_string(),
+        };
+        rows.sort_by_key(|c| (key(c), c.name.to_lowercase(), c.id));
+        if order.reverse {
+            rows.reverse();
+        }
         let (current, total) = bounds(rows.len(), page);
         let rows = rows
             .into_iter()

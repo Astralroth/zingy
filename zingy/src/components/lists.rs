@@ -6,6 +6,10 @@ pub struct Table {
     columns: Vec<String>,
     rows: Vec<Vec<Html>>,
     empty: String,
+    /// Of each column: its key and the address that sorts by it, if it can.
+    sort: Vec<Option<(String, String)>>,
+    sorted: String,
+    target: String,
 }
 
 impl Table {
@@ -14,10 +18,40 @@ impl Table {
             columns: columns.into_iter().map(Into::into).collect(),
             rows: Vec::new(),
             empty: "No data".into(),
+            sort: Vec::new(),
+            sorted: String::new(),
+            target: String::new(),
         }
     }
     pub fn row(mut self, cells: impl IntoIterator<Item = Html>) -> Self {
         self.rows.push(cells.into_iter().collect());
+        self
+    }
+    /// Turns the headers into links that sort. `keys` has one per column, empty if it
+    /// can't be sorted, and `current` is the one in use, with a `-` in front if it is
+    /// in reverse. `url` receives the same and returns its address. It only draws the
+    /// headers: whoever provides the rows sorts them, and must check the key.
+    pub fn sortable(
+        mut self,
+        keys: impl IntoIterator<Item = &'static str>,
+        current: &str,
+        target: impl Into<String>,
+        url: impl Fn(&str) -> String,
+    ) -> Self {
+        let link = |key: &str| {
+            let next = if key == current {
+                format!("-{key}")
+            } else {
+                key.into()
+            };
+            (key.to_owned(), url(&next))
+        };
+        let keys = keys.into_iter();
+        self.sort = keys
+            .map(|key| (!key.is_empty()).then(|| link(key)))
+            .collect();
+        self.sorted = current.into();
+        self.target = target.into();
         self
     }
     /// Text displayed when there are no rows.
@@ -26,13 +60,31 @@ impl Table {
         self
     }
 
+    fn header(&self, i: usize, text: &str) -> Html {
+        let Some(Some((key, url))) = self.sort.get(i) else {
+            return html! { th scope="col" { (text) } };
+        };
+        let sorted = match self.sorted.strip_prefix('-') {
+            Some(current) if current == key => Some("descending"),
+            None if self.sorted == *key => Some("ascending"),
+            _ => None,
+        };
+        html! {
+            th scope="col" aria-sort=[sorted] {
+                // With an id, htmx gives it back the focus.
+                a id={ "sort-" (key) } href=(url) hx-get=(url) hx-target=(self.target)
+                    hx-swap="outerHTML" hx-push-url="true" { (text) }
+            }
+        }
+    }
+
     pub(super) fn html(&self) -> Html {
         html! {
             div.table {
                 table {
-                    thead { tr { @for c in &self.columns {
+                    thead { tr { @for (i, c) in self.columns.iter().enumerate() {
                         // An empty header would only confuse screen readers.
-                        @if c.is_empty() { td {} } @else { th scope="col" { (c) } }
+                        @if c.is_empty() { td {} } @else { (self.header(i, c)) }
                     } } }
                     tbody {
                         @for row in &self.rows {
@@ -108,5 +160,27 @@ impl Pagination {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sorts_in_both_directions() {
+        let html = |current| {
+            let table = Table::new(["Name", "Email", "Notes"]);
+            let table = table.sortable(["name", "email", ""], current, "#list", |s| {
+                format!("/x?s={s}")
+            });
+            table.html().into_string()
+        };
+        let up = html("name");
+        assert!(up.contains("aria-sort=\"ascending\"><a id=\"sort-name\" href=\"/x?s=-name\""));
+        assert!(up.contains("<th scope=\"col\"><a id=\"sort-email\" href=\"/x?s=email\""));
+        assert!(up.contains("<th scope=\"col\">Notes</th>"));
+        let down = html("-name");
+        assert!(down.contains("aria-sort=\"descending\"><a id=\"sort-name\" href=\"/x?s=name\""));
     }
 }

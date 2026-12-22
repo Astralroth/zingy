@@ -266,6 +266,32 @@ impl Tabs {
     }
 }
 
+/// Button to change between light and dark. Until it is used, the page follows the system.
+/// The choice is kept in that browser.
+#[derive(Clone, Debug)]
+pub struct ThemeButton(String);
+
+impl Default for ThemeButton {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ThemeButton {
+    pub fn new() -> Self {
+        Self("Change between light and dark".into())
+    }
+    /// What it does, for screen readers and on hover.
+    pub fn label(mut self, text: impl Into<String>) -> Self {
+        self.0 = text.into();
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! { button.button.neutral.theme type="button" title=(self.0) aria-label=(self.0) { "◐" } }
+    }
+}
+
 /// Date, with or without time, shown in the format of whoever is looking. The time
 /// is shown in their time zone.
 #[derive(Clone, Debug)]
