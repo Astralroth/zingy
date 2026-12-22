@@ -310,6 +310,10 @@
       if (document.hidden) return source?.close();
       if (source && source.readyState !== EventSource.CLOSED) return;
       source = new EventSource(liveUrl);
+      // The browser tries again by itself, except after an answer such as the 502 of a proxy.
+      source.onerror = (e) => {
+        if (e.target.readyState === EventSource.CLOSED) setTimeout(listen, 60000);
+      };
       source.onmessage = (e) => {
         const now = JSON.parse(e.data);
         for (const name in now) if (seen && seen[name] !== now[name]) pending.set(name, now[name]);
