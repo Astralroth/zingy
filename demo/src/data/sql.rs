@@ -211,7 +211,8 @@ impl Store {
         self.0.get().await.map_err(internal)
     }
 
-    /// Runs a query and returns its rows.
+    /// Runs a query and returns its rows. It can run more than once, as [`try_again`]
+    /// says: if it changes several things, they must go in a transaction.
     fn rows<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, Vec<Row>> {
         self.rows_within(QUERY_TIME, sql, params)
     }
@@ -223,13 +224,18 @@ impl Store {
         params: &'a [&'a dyn ToSql],
     ) -> Query<'a, Vec<Row>> {
         Box::pin(async move {
-            let mut client = self.client().await?;
-            let result = in_time(limit, client.query(sql, params)).await?;
-            Ok(result.into_first_result())
+            let mut attempt = 1;
+            loop {
+                let mut client = self.client().await?;
+                match in_time(limit, client.query(sql, params)).await {
+                    Err(error) if try_again(&error, attempt) => attempt += 1,
+                    result => return Ok(result?.into_first_result()),
+                }
+            }
         })
     }
 
-    /// Runs a statement on one customer and fails if it doesn't exist.
+    /// Runs a statement on one row and fails if it doesn't exist.
     async fn change(&self, sql: &str, params: &[&dyn ToSql]) -> Result<(), WebError> {
         if self.execute(sql, params).await? == 0 {
             Err(WebError::NotFound)
@@ -297,7 +303,8 @@ impl Store {
             .await
     }
 
-    /// Runs a statement and returns how many rows it changed.
+    /// Runs a statement and returns how many rows it changed. The same as in
+    /// [`Self::rows`], it can run more than once.
     fn execute<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, u64> {
         self.execute_within(QUERY_TIME, sql, params)
     }
@@ -309,8 +316,14 @@ impl Store {
         params: &'a [&'a dyn ToSql],
     ) -> Query<'a, u64> {
         Box::pin(async move {
-            let mut client = self.client().await?;
-            Ok(in_time(limit, client.execute(sql, params)).await?.total())
+            let mut attempt = 1;
+            loop {
+                let mut client = self.client().await?;
+                match in_time(limit, client.execute(sql, params)).await {
+                    Err(error) if try_again(&error, attempt) => attempt += 1,
+                    result => return Ok(result?.total()),
+                }
+            }
         })
     }
 
@@ -523,6 +536,18 @@ async fn in_time<T, E: std::fmt::Display>(
         .map_err(internal)
 }
 
+/// Whether SQL Server undid a query because it and another were waiting for each other.
+/// The other one goes on, so this one can start over.
+fn try_again(error: &WebError, attempt: u32) -> bool {
+    // At the start: further on there could be text that someone typed.
+    let deadlock = matches!(error, WebError::Internal(text)
+        if text.starts_with("TDS error: Sql Error: 1205:"));
+    if deadlock && attempt < 3 {
+        tracing::warn!("deadlock: trying again");
+    }
+    deadlock && attempt < 3
+}
+
 fn internal(error: impl ToString) -> WebError {
     WebError::Internal(error.to_string())
 }
@@ -615,6 +640,17 @@ impl Store {
     /// Runs a query that never ends in time.
     pub async fn slow_query(&self) -> Result<(), WebError> {
         self.rows("WAITFOR DELAY '00:01:00'", &[]).await.map(drop)
+    }
+
+    /// Locks two users, one after the other. In opposite orders, they get stuck.
+    pub async fn lock_in_order(&self, first: i32, second: i32) -> Result<(), WebError> {
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   UPDATE users SET name = name WHERE id = @P1;
+                   WAITFOR DELAY '00:00:00.500';
+                   UPDATE users SET name = name WHERE id = @P2;
+                   COMMIT;";
+        self.execute(sql, &[&first, &second]).await.map(drop)
     }
 
     /// Closes every connection from the server, as when it restarts.

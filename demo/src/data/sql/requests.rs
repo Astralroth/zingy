@@ -297,12 +297,14 @@ impl Store {
 
     pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
         let sql = format!(
-            "SET NOCOUNT ON;
+            "SET NOCOUNT, XACT_ABORT ON;
+             BEGIN TRANSACTION;
              DECLARE @due TABLE (id INT PRIMARY KEY);
              UPDATE requests SET reminded_for = due OUTPUT INSERTED.id INTO @due
              WHERE status IN ('open', 'in_progress') AND due <= CONVERT(DATE, @P1, 23)
                AND (reminded_for IS NULL OR reminded_for <> due);
-             {SELECT} WHERE r.id IN (SELECT id FROM @due) ORDER BY r.due, r.id"
+             {SELECT} WHERE r.id IN (SELECT id FROM @due) ORDER BY r.due, r.id;
+             COMMIT;"
         );
         let rows = self.rows(&sql, &[&by.to_string()]).await?;
         rows.iter().map(request).collect()

@@ -1391,6 +1391,18 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
     ten().await;
 }
 
+/// Two changes that wait for each other both end up done.
+async fn survives_deadlocks(app: &App) {
+    let (one, _) = new_user(app, "lock1@example.com", Role::Viewer).await;
+    let (two, _) = new_user(app, "lock2@example.com", Role::Viewer).await;
+    let (a, b) = tokio::join!(
+        app.db.lock_in_order(one.id, two.id),
+        app.db.lock_in_order(two.id, one.id)
+    );
+    a.unwrap();
+    b.unwrap();
+}
+
 /// Mail server that keeps what it receives, for one email per connection.
 fn mail_server() -> (u16, std::sync::mpsc::Receiver<String>) {
     use std::io::{BufRead, BufReader, Write};
@@ -1676,6 +1688,7 @@ async fn sql_server() {
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
         follows_requests(app).await;
+        survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });
     let result = checks.await;

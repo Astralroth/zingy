@@ -150,6 +150,14 @@ impl Database {
     }
 
     #[cfg(test)]
+    pub async fn lock_in_order(&self, first: i32, second: i32) -> Result<(), WebError> {
+        match self {
+            Self::Sql(store) => store.lock_in_order(first, second).await,
+            Self::Memory(_) => Ok(()),
+        }
+    }
+
+    #[cfg(test)]
     pub async fn cut_connections(settings: &Settings) -> Result<(), String> {
         sql::Store::cut_connections(settings).await
     }
