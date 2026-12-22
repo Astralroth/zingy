@@ -86,3 +86,15 @@ dialog > header h2 { margin: 0; }
 .narrow { max-width: 26rem; }
 code { padding: .15rem .4rem; overflow-wrap: anywhere; background: var(--background); border-radius: 4px; }
 .card > :first-child { margin-top: 0; }
+.card > :last-child { margin-bottom: 0; }
+.muted { color: var(--muted); }
+.text { white-space: pre-wrap; overflow-wrap: anywhere; }
+time { white-space: nowrap; }
+
+.views { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-bottom: 1rem; }
+.views a { padding: .25rem 0; color: var(--muted); text-decoration: none; }
+.views a:hover, .views a[aria-current] { color: var(--text); }
+.views a[aria-current] { box-shadow: 0 2px var(--primary); }
+
+.history { margin: 0; padding: 0; list-style: none; }
+.history li + li { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--border); }

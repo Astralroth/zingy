@@ -1,6 +1,7 @@
 mod account;
 mod customers;
 mod data;
+mod requests;
 #[cfg(test)]
 mod tests;
 mod users;
@@ -30,6 +31,7 @@ impl AppState {
     /// Menu and sign-out button for whoever has signed in.
     fn site(&self, user: &User) -> Site {
         let mut site = Site::new("Zingy")
+            .link("Requests", "/requests")
             .link("Customers", "/customers")
             .link("Components", "/components");
         if user.role == Role::Admin {
@@ -56,11 +58,12 @@ impl AppState {
 fn routes(state: AppState) -> Router {
     let login = middleware::from_fn_with_state(state.clone(), account::require_login);
     Router::new()
-        .route("/", get(async || Redirect::to("/customers")))
+        .route("/", get(async || Redirect::to("/requests")))
         .route("/components", get(components))
         .merge(account::routes())
         .merge(account::only(Role::Admin, users::routes()))
         .merge(customers::routes())
+        .merge(requests::routes())
         // Only the routes above this line require signing in.
         .route_layer(login)
         .merge(account::public_routes())

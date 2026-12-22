@@ -133,7 +133,7 @@ async fn start_session(state: &AppState, user: &User) -> Result<Response, WebErr
 }
 
 /// Form that replaces itself with the response.
-fn own_form(url: &str, save: &str, fields: Html) -> Html {
+pub fn own_form(url: &str, save: &str, fields: Html) -> Html {
     let hx = Hx::post(url).target("this").swap("outerHTML");
     HxForm::new(hx, fields)
         .save_text(save)

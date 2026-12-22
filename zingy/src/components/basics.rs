@@ -225,3 +225,19 @@ impl Tabs {
         }
     }
 }
+
+/// Date and time, shown in the time zone and format of whoever is looking.
+#[derive(Clone, Debug)]
+pub struct LocalTime(String);
+
+impl LocalTime {
+    /// Receives it in UTC, such as `2026-12-22T15:04:05Z`.
+    pub fn new(utc: impl Into<String>) -> Self {
+        Self(utc.into())
+    }
+
+    pub(super) fn html(&self) -> Html {
+        // Without JavaScript, it stays like this.
+        html! { time datetime=(self.0) { (self.0.replace('T', " ").replace('Z', " UTC")) } }
+    }
+}

@@ -1,14 +1,16 @@
 //! Data kept in SQL Server, through Microsoft's `mssql-rs` driver.
 
-use super::{Customer, PER_PAGE, Page, Role, User};
+mod requests;
+
+use super::{Customer, PER_PAGE, Page, Role, User, bounds};
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
 };
-use std::{process::Command, time::Duration};
+use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 5] = [
+const MIGRATIONS: [(&str, &str); 6] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -25,6 +27,10 @@ const MIGRATIONS: [(&str, &str); 5] = [
     (
         "005_customer_version",
         include_str!("../../migrations/005_customer_version.sql"),
+    ),
+    (
+        "006_requests",
+        include_str!("../../migrations/006_requests.sql"),
     ),
 ];
 
@@ -147,6 +153,10 @@ fn localdb_pipe(instance: &str) -> Result<String, String> {
         .ok_or_else(|| format!("LocalDB instance {instance} did not start"))
 }
 
+/// A query in progress. The driver's take a lot of memory: without the box, the ones
+/// of a whole request would add up on the stack and overflow it.
+type Query<'a, T> = Pin<Box<dyn Future<Output = Result<T, WebError>> + Send + 'a>>;
+
 #[derive(Clone)]
 pub struct Store(Pool);
 
@@ -182,10 +192,13 @@ impl Store {
         self.0.get().await.map_err(internal)
     }
 
-    async fn rows(&self, sql: &str, params: &[&dyn ToSql]) -> Result<Vec<Row>, WebError> {
-        let mut client = self.client().await?;
-        let result = in_time(client.query(sql, params)).await?;
-        Ok(result.into_first_result())
+    /// Runs a query and returns its rows.
+    fn rows<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, Vec<Row>> {
+        Box::pin(async move {
+            let mut client = self.client().await?;
+            let result = in_time(client.query(sql, params)).await?;
+            Ok(result.into_first_result())
+        })
     }
 
     /// Runs a statement on one customer and fails if it doesn't exist.
@@ -201,7 +214,7 @@ impl Store {
         self.rows("SELECT 1 AS n", &[]).await.map(drop)
     }
 
-    pub async fn search(&self, text: &str, page: usize) -> Result<Page, WebError> {
+    pub async fn search(&self, text: &str, page: usize) -> Result<Page<Customer>, WebError> {
         let pattern = like_pattern(text);
         let count = self
             .rows(
@@ -211,7 +224,7 @@ impl Store {
             )
             .await?;
         let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
-        let (current, total) = Page::bounds(count as usize, page);
+        let (current, total) = bounds(count as usize, page);
         let rows = self
             .rows(
                 r"SELECT id, name, email, active, version FROM customers
@@ -225,9 +238,9 @@ impl Store {
                 ],
             )
             .await?;
-        let customers = rows.iter().map(customer).collect::<Result<_, _>>()?;
+        let rows = rows.iter().map(customer).collect::<Result<_, _>>()?;
         Ok(Page {
-            customers,
+            rows,
             current,
             total,
         })
@@ -257,9 +270,11 @@ impl Store {
     }
 
     /// Runs a statement and returns how many rows it changed.
-    async fn execute(&self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, WebError> {
-        let mut client = self.client().await?;
-        Ok(in_time(client.execute(sql, params)).await?.total())
+    fn execute<'a>(&'a self, sql: &'a str, params: &'a [&'a dyn ToSql]) -> Query<'a, u64> {
+        Box::pin(async move {
+            let mut client = self.client().await?;
+            Ok(in_time(client.execute(sql, params)).await?.total())
+        })
     }
 
     pub async fn has_users(&self) -> Result<bool, WebError> {

@@ -3,7 +3,7 @@
 Server-rendered web components with Axum, Maud and htmx. No WebAssembly.
 
 - `zingy/`: the library.
-- `demo/`: a sample customer manager, with its data in memory or in SQL Server.
+- `demo/`: an application to handle requests and customers, with its data in memory or in SQL Server.
 
 ```sh
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
@@ -54,8 +54,9 @@ attempts. `demo/src/account.rs` puts them together. Sessions last 12 hours, and 
 only keeps a digest of each one.
 
 Administrators add people in *Users* and send them a link to choose their password. It works
-once, for 24 hours. There are three roles, and each includes the previous one: viewers see
-customers, editors change them and administrators manage users.
+once, for 24 hours. There are three roles, and each includes the previous one: viewers
+make requests and follow their own, editors handle everyone's and change customers, and
+administrators manage users.
 
 If no administrator can sign in, whoever manages the server can create a link with
 `cargo run -p demo -- reset-password EMAIL`. Set `PUBLIC_URL` so that links have the right

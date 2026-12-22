@@ -121,10 +121,10 @@ async fn list(
     }))
 }
 
-fn list_view(q: &str, page: &Page, can_edit: bool) -> Html {
+fn list_view(q: &str, page: &Page<Customer>, can_edit: bool) -> Html {
     let mut table =
         Table::new(["Name", "Email", "Status", ""]).empty_text("No customers match your search.");
-    for c in &page.customers {
+    for c in &page.rows {
         let url = format!("/customers/{}", c.id);
         let (status, tone) = if c.active {
             ("Active", Tone::Success)

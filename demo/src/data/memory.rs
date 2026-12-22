@@ -1,6 +1,8 @@
 //! Data kept in memory: it is lost when the application closes.
 
-use super::{Customer, PER_PAGE, Page, Role, User};
+mod requests;
+
+use super::{Customer, Entry, PER_PAGE, Page, Role, User, WorkRequest, bounds};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -12,6 +14,10 @@ use zingy::WebError;
 struct Data {
     last_id: i32,
     rows: Vec<Customer>,
+    /// The names of the people are filled in when reading them.
+    requests: Vec<WorkRequest>,
+    /// Request and author of each entry.
+    entries: Vec<(i32, i32, Entry)>,
     /// Users with their password hash.
     users: Vec<(User, String)>,
     /// User of each session and when it expires.
@@ -72,7 +78,7 @@ impl Store {
         self.data().map(drop)
     }
 
-    pub fn search(&self, text: &str, page: usize) -> Result<Page, WebError> {
+    pub fn search(&self, text: &str, page: usize) -> Result<Page<Customer>, WebError> {
         let text = text.to_lowercase();
         let data = self.data()?;
         let mut rows: Vec<_> = data
@@ -84,14 +90,14 @@ impl Store {
             .cloned()
             .collect();
         rows.sort_by_key(|c| c.name.to_lowercase());
-        let (current, total) = Page::bounds(rows.len(), page);
-        let customers = rows
+        let (current, total) = bounds(rows.len(), page);
+        let rows = rows
             .into_iter()
             .skip((current - 1) * PER_PAGE)
             .take(PER_PAGE)
             .collect();
         Ok(Page {
-            customers,
+            rows,
             current,
             total,
         })

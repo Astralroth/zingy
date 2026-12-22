@@ -2,8 +2,10 @@
 //! keeps its data in memory or in SQL Server.
 
 mod memory;
+mod requests;
 mod sql;
 
+pub use requests::{Entry, RequestFilter, Status, WorkRequest};
 pub use sql::Settings;
 use std::time::Duration;
 use zingy::{Actor, WebError};
@@ -20,8 +22,9 @@ pub struct Customer {
     pub version: i32,
 }
 
-pub struct Page {
-    pub customers: Vec<Customer>,
+/// Part of a list.
+pub struct Page<T> {
+    pub rows: Vec<T>,
     pub current: usize,
     pub total: usize,
 }
@@ -74,20 +77,18 @@ impl Role {
     }
     pub fn description(self) -> &'static str {
         match self {
-            Self::Viewer => "sees customers",
-            Self::Editor => "also changes customers",
+            Self::Viewer => "makes requests and sees customers",
+            Self::Editor => "also handles requests and changes customers",
             Self::Admin => "also manages users",
         }
     }
 }
 
-impl Page {
-    /// Page that is displayed and number of pages. One out of range becomes
-    /// the last existing one.
-    fn bounds(rows: usize, requested: usize) -> (usize, usize) {
-        let total = rows.div_ceil(PER_PAGE).max(1);
-        (requested.clamp(1, total), total)
-    }
+/// Page that is displayed and number of pages. One out of range becomes the last
+/// existing one.
+fn bounds(rows: usize, requested: usize) -> (usize, usize) {
+    let total = rows.div_ceil(PER_PAGE).max(1);
+    (requested.clamp(1, total), total)
 }
 
 #[derive(Clone)]
@@ -139,7 +140,11 @@ impl Database {
         forward!(self.ping())
     }
 
-    pub async fn search_customers(&self, text: &str, page: usize) -> Result<Page, WebError> {
+    pub async fn search_customers(
+        &self,
+        text: &str,
+        page: usize,
+    ) -> Result<Page<Customer>, WebError> {
         forward!(self.search(text.trim(), page))
     }
     pub async fn get_customer(&self, id: i32) -> Result<Customer, WebError> {
@@ -162,6 +167,42 @@ impl Database {
         forward!(self.delete(id))
     }
 
+    pub async fn list_requests(
+        &self,
+        filter: &RequestFilter,
+        page: usize,
+    ) -> Result<Page<WorkRequest>, WebError> {
+        forward!(self.list_requests(filter, page))
+    }
+    pub async fn get_request(&self, id: i32) -> Result<WorkRequest, WebError> {
+        forward!(self.get_request(id))
+    }
+    /// Returns its number.
+    pub async fn create_request(
+        &self,
+        user_id: i32,
+        title: &str,
+        description: &str,
+    ) -> Result<i32, WebError> {
+        forward!(self.create_request(user_id, title, description))
+    }
+    /// Saves the status and who it is assigned to, and adds `change` to the
+    /// history. Returns `false`, without saving, if it no longer has the same version.
+    pub async fn handle_request(
+        &self,
+        request: &WorkRequest,
+        user_id: i32,
+        change: &str,
+    ) -> Result<bool, WebError> {
+        forward!(self.handle_request(request, user_id, change))
+    }
+    pub async fn comment_request(&self, id: i32, user_id: i32, text: &str) -> Result<(), WebError> {
+        forward!(self.comment_request(id, user_id, text))
+    }
+    /// Comments and changes, oldest first.
+    pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
+        forward!(self.request_entries(id))
+    }
     pub async fn has_users(&self) -> Result<bool, WebError> {
         forward!(self.has_users())
     }

@@ -1,4 +1,4 @@
-// The only things the server can't do on its own: modals, toasts and tabs.
+// The only things the server can't do on its own: modals, toasts, tabs and local times.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -29,6 +29,14 @@
     dialog.showModal();
     (dialog.querySelector("[aria-invalid=true]") ??
       dialog.querySelector("input, select, textarea"))?.focus();
+  });
+
+  // Also when the page loads.
+  document.addEventListener("htmx:load", (e) => {
+    for (const time of e.detail.elt.querySelectorAll("time[datetime]")) {
+      time.textContent = new Date(time.dateTime)
+        .toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+    }
   });
 
   document.addEventListener("click", (e) => {

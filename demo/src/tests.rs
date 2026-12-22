@@ -527,6 +527,117 @@ async fn respects_roles(app: &App) {
     assert_eq!(r.status(), ok);
 }
 
+async fn follows_requests(app: &App) {
+    let (ana, ana_cookie) = new_user(app, "ana.r@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "other.r@example.com", Role::Viewer).await;
+    let (editor, editor_cookie) = new_user(app, "editor.r@example.com", Role::Editor).await;
+    let page = async |url: &str, cookie: &str| {
+        let request = Request::get(url)
+            .header("cookie", cookie)
+            .body(Body::empty());
+        text(call(&app.router, request.unwrap()).await).await
+    };
+
+    let r = submit(
+        app,
+        "POST",
+        "/requests",
+        &ana_cookie,
+        "title=+&description=",
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let body = "title=New+%3Cb%3Elaptop&description=100%25+needed%0D%0ASoon";
+    let r = submit(app, "POST", "/requests", &ana_cookie, body).await;
+    let url = header(&r, "hx-redirect");
+    let id: i32 = url.strip_prefix("/requests/").unwrap().parse().unwrap();
+    let request = app.db.get_request(id).await.unwrap();
+    assert_eq!(
+        (request.created_by, request.description.as_str()),
+        (ana.id, "100% needed\nSoon")
+    );
+    assert!(request.created_at.len() == 20 && request.created_at.ends_with('Z'));
+
+    // Hers and whoever handles them: for others, it doesn't exist.
+    let html = page(&url, &ana_cookie).await;
+    assert!(html.contains("New &lt;b&gt;laptop") && !html.contains("name=\"status\""));
+    assert!(page(&url, &editor_cookie).await.contains("name=\"status\""));
+    assert_eq!(visit(app, &url, &other).await, StatusCode::NOT_FOUND);
+    let comments = format!("{url}/comments");
+    let r = submit(app, "POST", &comments, &other, "comment=Hi").await;
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+    for (query, cookie, listed) in [
+        ("", &ana_cookie, true),
+        ("", &other, false),
+        ("", &editor_cookie, true),
+        ("?q=100%25", &editor_cookie, true),
+        ("?q=100_", &editor_cookie, false),
+        ("?status=open", &editor_cookie, true),
+        ("?status=done", &editor_cookie, false),
+        ("?mine=true", &editor_cookie, false),
+    ] {
+        let html = page(&format!("/requests{query}"), cookie).await;
+        assert_eq!(html.contains("laptop"), listed, "{query}");
+    }
+
+    // Only editors handle them, and only editors can have them assigned.
+    let handle = async |cookie: &str, status: &str, assigned: i32, version: i32| {
+        let body = format!("status={status}&assigned_to={assigned}&version={version}");
+        submit(app, "PUT", &url, cookie, &body).await.status()
+    };
+    let (ok, invalid) = (StatusCode::OK, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        handle(&ana_cookie, "done", editor.id, 1).await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(handle(&editor_cookie, "done", ana.id, 1).await, invalid);
+    assert_eq!(handle(&editor_cookie, "lost", editor.id, 1).await, invalid);
+    let (one, two) = tokio::join!(
+        handle(&editor_cookie, "in_progress", editor.id, 1),
+        handle(&app.cookie, "in_progress", editor.id, 1)
+    );
+    assert!([(ok, invalid), (invalid, ok)].contains(&(one, two)));
+    assert!(
+        page("/requests?mine=true", &editor_cookie)
+            .await
+            .contains("laptop")
+    );
+
+    let r = submit(app, "POST", &comments, &ana_cookie, "comment=+").await;
+    assert_eq!(r.status(), invalid);
+    let r = submit(
+        app,
+        "POST",
+        &comments,
+        &ana_cookie,
+        "comment=Any+%3Ci%3Enews",
+    )
+    .await;
+    assert_eq!(header(&r, "hx-trigger"), r#"{"request-changed":true}"#);
+    assert!(page(&url, &ana_cookie).await.contains("Any &lt;i&gt;news"));
+    let entries = app.db.request_entries(id).await.unwrap();
+    let texts: Vec<_> = entries
+        .iter()
+        .map(|e| (e.comment, e.text.as_str()))
+        .collect();
+    let change = "Status: Open → In progress. Assigned to: Someone";
+    assert_eq!(texts, [(false, change), (true, "Any <i>news")]);
+
+    // It can go back to nobody, and saving without changes adds nothing.
+    let body = "status=in_progress&assigned_to=&version=2";
+    for body in [body, "status=in_progress&assigned_to=&version=3"] {
+        assert_eq!(
+            submit(app, "PUT", &url, &editor_cookie, body)
+                .await
+                .status(),
+            ok
+        );
+    }
+    let request = app.db.get_request(id).await.unwrap();
+    assert_eq!((request.assigned_to, request.version), (None, 3));
+    assert_eq!(app.db.request_entries(id).await.unwrap().len(), 3);
+}
+
 async fn keeps_an_administrator(app: &App) {
     let (me, _) = app.db.find_login(EMAIL).await.unwrap().unwrap();
     let own = format!("/users/{}", me.id);
@@ -695,6 +806,7 @@ in_memory!(
     keeps_an_administrator,
     changes_own_password,
     identifies_who_acts,
+    follows_requests,
 );
 
 /// Nobody notices that the server closed the connections that were waiting.
@@ -762,6 +874,7 @@ async fn sql_server() {
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
         identifies_who_acts(app).await;
+        follows_requests(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });
     let result = checks.await;

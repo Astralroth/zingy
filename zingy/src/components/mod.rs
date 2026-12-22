@@ -5,7 +5,7 @@ mod basics;
 mod forms;
 mod lists;
 
-pub use basics::{Alert, Badge, Button, Card, Modal, Tabs, Tone};
+pub use basics::{Alert, Badge, Button, Card, LocalTime, Modal, Tabs, Tone};
 pub use forms::{Checkbox, Field, HxForm, SearchBox, Select, TextArea};
 pub use lists::{Pagination, Table};
 
@@ -21,6 +21,6 @@ macro_rules! insertable {
 }
 
 insertable!(
-    Alert, Badge, Button, Card, Checkbox, Field, HxForm, Modal, Pagination, SearchBox, Select,
-    Table, Tabs, TextArea,
+    Alert, Badge, Button, Card, Checkbox, Field, HxForm, LocalTime, Modal, Pagination, SearchBox,
+    Select, Table, Tabs, TextArea,
 );
