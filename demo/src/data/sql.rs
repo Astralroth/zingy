@@ -24,6 +24,9 @@ const MIGRATIONS: [(&str, &str); 4] = [
     ),
 ];
 
+/// The only optional one.
+const SAMPLE: &str = "002_sample_customers";
+
 const LOCALDB: &str = "(localdb)\\";
 
 /// Where the database is and how to sign in.
@@ -37,6 +40,8 @@ pub struct Settings {
     pub login: Option<(String, String)>,
     /// Accepts a certificate that can't be verified. Only for development.
     pub trust_cert: bool,
+    /// Adds made-up customers to a new database.
+    pub sample_data: bool,
 }
 
 impl Settings {
@@ -58,6 +63,7 @@ impl Settings {
             database: var("DB_NAME").unwrap_or_else(|| "zingy_demo".into()),
             login,
             trust_cert: var("DB_TRUST_CERT").is_some_and(|v| v == "true"),
+            sample_data: var("SAMPLE_DATA").is_some_and(|v| v == "true"),
         }))
     }
 
@@ -156,7 +162,7 @@ impl Store {
             .get()
             .await
             .map_err(|e| format!("can't connect: {e}"))?;
-        migrate(&mut client)
+        migrate(&mut client, settings.sample_data)
             .await
             .map_err(|e| format!("can't update the tables: {e}"))?;
         drop(client);
@@ -470,7 +476,7 @@ async fn create_database(settings: &Settings) -> Result<(), String> {
 
 /// Applies the pending migrations. The lock keeps two copies of the
 /// application from doing it at the same time.
-async fn migrate(client: &mut Client) -> mssql_rs::Result<()> {
+async fn migrate(client: &mut Client, sample_data: bool) -> mssql_rs::Result<()> {
     let sql = "SET XACT_ABORT ON;
         BEGIN TRANSACTION;
         EXEC sp_getapplock @Resource = 'zingy_migrations', @LockMode = 'Exclusive';
@@ -486,6 +492,9 @@ async fn migrate(client: &mut Client) -> mssql_rs::Result<()> {
         END;
         COMMIT;";
     for (name, migration) in MIGRATIONS {
+        if name == SAMPLE && !sample_data {
+            continue;
+        }
         client.execute(sql, &[&name, &migration]).await?;
     }
     Ok(())
@@ -534,6 +543,7 @@ mod tests {
                 database,
                 login: None,
                 trust_cert: false,
+                sample_data: false,
             };
             let config = settings.config("x").unwrap();
             assert_eq!(config.datasource_string(), expected, "{}", settings.host);

@@ -36,6 +36,7 @@ run `cargo run -p demo` from this folder. The tables are created on startup, fro
 | `DB_PORT` | TCP port. On this computer, setting it uses the network | `1433` |
 | `DB_NAME` | Database. Created automatically only on this computer (shared memory or LocalDB) | `zingy_demo` |
 | `DB_USER`, `DB_PASSWORD` | SQL Server login | The Windows account |
+| `SAMPLE_DATA` | `true` adds made-up customers to a new database | `false` |
 | `DB_TRUST_CERT` | `true` accepts an unverified certificate. Development only | `false` |
 
 `cargo test -p demo -- --ignored` runs the checks in a temporary database, on LocalDB or on
@@ -62,6 +63,11 @@ address.
 
 The cookie is only sent over HTTPS, except on `localhost`. In development, open the
 application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
+
+## Deployment
+
+See [deploy/README.md](deploy/README.md) to run it on an internal network, on the internet or
+both.
 
 ## Operation
 
@@ -95,5 +101,4 @@ Built-in texts default to English. Change them with `Site::lang`, `HxForm::save_
 add a CSP that forbids inline scripts and styles. Behind a proxy, keep the original `Host`
 header.
 
-Not included: HTTPS, sending emails and rate limiting by address (attempts are limited per
-account).
+Not included: HTTPS, which the proxy in `deploy/` adds, and sending emails.

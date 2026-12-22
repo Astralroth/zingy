@@ -9,6 +9,7 @@
 
 mod assets;
 pub mod auth;
+mod client;
 pub mod components;
 mod error;
 mod hx;
@@ -16,6 +17,7 @@ mod log;
 mod security;
 mod site;
 
+pub use client::ClientIp;
 pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use site::Site;
@@ -42,7 +44,8 @@ pub fn mount(routes: Router) -> Router {
 pub async fn serve(routes: Router, address: &str) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!("Listening on http://{}", listener.local_addr()?);
-    axum::serve(listener, mount(routes))
+    let app = mount(routes).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    axum::serve(listener, app)
         .with_graceful_shutdown(async {
             let _ = tokio::signal::ctrl_c().await;
         })

@@ -16,9 +16,48 @@ use axum::{
 use serde::Deserialize;
 use std::time::Duration;
 use zingy::{
-    auth::{SessionToken, digest, hash_password, random_token, redirect, verify_password},
+    ClientIp,
+    auth::{
+        Attempts, SessionToken, digest, hash_password, random_token, redirect, verify_password,
+    },
     prelude::*,
 };
+
+/// How many times each thing can be tried every 15 minutes.
+#[derive(Clone)]
+pub struct Limits {
+    /// Per account and address: whoever is guessing doesn't lock out the owner.
+    pair: Attempts,
+    /// Per account, for attacks from many addresses.
+    account: Attempts,
+    /// Per address, for attacks on many accounts. High, because a whole office
+    /// can share one.
+    address: Attempts,
+    change: Attempts,
+}
+
+impl Limits {
+    pub fn new() -> Self {
+        let limit = |max| Attempts::new(max, Duration::from_secs(15 * 60));
+        Self {
+            pair: limit(10),
+            account: limit(50),
+            address: limit(100),
+            change: limit(10),
+        }
+    }
+
+    fn allow(&self, email: &str, address: &str) -> bool {
+        self.address.allow(address)
+            && self.pair.allow(&format!("{email} {address}"))
+            && self.account.allow(email)
+    }
+
+    fn clear(&self, email: &str, address: &str) {
+        self.pair.clear(&format!("{email} {address}"));
+        self.account.clear(email);
+    }
+}
 
 pub const SESSION: Duration = Duration::from_secs(12 * 60 * 60);
 const PASSWORD_LINK: Duration = Duration::from_secs(24 * 60 * 60);
@@ -137,6 +176,7 @@ async fn login_page(State(state): State<AppState>) -> Result<Html, WebError> {
 
 async fn login(
     State(state): State<AppState>,
+    client: ClientIp,
     Form(input): Form<Login>,
 ) -> Result<Response, WebError> {
     let email = input.email.trim();
@@ -147,7 +187,8 @@ async fn login(
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     }
     let key = email.to_lowercase();
-    if !state.attempts.allow(&key) {
+    let address = client.key();
+    if !state.limits.allow(&key, &address) {
         return failed(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
     let (user, hash) = state.db.find_login(email).await?.unzip();
@@ -155,7 +196,7 @@ async fn login(
     let Some(user) = user.filter(|user| correct && user.active) else {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     };
-    state.attempts.clear(&key);
+    state.limits.clear(&key, &address);
     start_session(&state, user.id).await
 }
 
@@ -346,6 +387,7 @@ async fn password_page(
 
 async fn choose_password(
     State(state): State<AppState>,
+    client: ClientIp,
     Form(input): Form<ChoosePassword>,
 ) -> Result<Response, WebError> {
     let digest = digest(&input.token);
@@ -366,7 +408,9 @@ async fn choose_password(
         .await?
         .ok_or(WebError::NotFound)?;
     state.db.set_password(user.id, &hash, None).await?;
-    state.attempts.clear(&user.email.to_lowercase());
+    state
+        .limits
+        .clear(&user.email.to_lowercase(), &client.key());
     start_session(&state, user.id).await
 }
 
@@ -423,8 +467,8 @@ async fn change_password(
         return failed(StatusCode::UNPROCESSABLE_ENTITY, None, errors);
     }
     // Whoever finds a session open can't keep guessing the password.
-    let key = format!("change:{}", user.id);
-    if !state.attempts.allow(&key) {
+    let key = user.id.to_string();
+    if !state.limits.change.allow(&key) {
         return failed(StatusCode::TOO_MANY_REQUESTS, Some(TOO_MANY), errors);
     }
     let hash = state
@@ -436,7 +480,7 @@ async fn change_password(
         let error = Some("That is not your current password.");
         return failed(StatusCode::UNPROCESSABLE_ENTITY, error, errors);
     }
-    state.attempts.clear(&key);
+    state.limits.change.clear(&key);
     let hash = hash_password(input.new.password).await?;
     let session = SessionToken::from_headers(&headers).map(|token| token.digest());
     state

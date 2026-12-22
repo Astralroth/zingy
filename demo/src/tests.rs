@@ -315,7 +315,27 @@ async fn limits_sign_in_attempts(app: &App) {
         assert_eq!(status(body.clone()).await, StatusCode::UNPROCESSABLE_ENTITY);
     }
     let correct = format!("email={EMAIL}&password={}", PASSWORD.replace(' ', "+"));
-    assert_eq!(status(correct).await, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(status(correct.clone()).await, StatusCode::TOO_MANY_REQUESTS);
+
+    // From another address, behind the proxy, the owner can still sign in.
+    let from = async |address: &str, body: &str| {
+        let mut request = form("POST", "/login")
+            .header("x-forwarded-for", address)
+            .body(body.to_owned().into())
+            .unwrap();
+        let proxy: std::net::SocketAddr = "127.0.0.1:1".parse().unwrap();
+        request
+            .extensions_mut()
+            .insert(axum::extract::ConnectInfo(proxy));
+        call(&router, request).await.status()
+    };
+    assert_eq!(from("203.0.113.1", &correct).await, StatusCode::OK);
+    // Many addresses against one account are stopped too.
+    let mut last = StatusCode::OK;
+    for n in 0..51 {
+        last = from(&format!("198.51.100.{n}"), &body).await;
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 }
 
 /// Submits a form with a cookie, or without one if it is empty.
@@ -627,6 +647,7 @@ async fn sql_server() {
         database: format!("zingy_test_{}", std::process::id()),
         login: None,
         trust_cert: false,
+        sample_data: true,
     };
     let settings = std::sync::Arc::new(settings);
     let shared = settings.clone();

@@ -10,7 +10,7 @@ use axum::{
     routing::get,
 };
 use data::{Database, Role, Settings, User};
-use std::{sync::Arc, time::Duration};
+use std::sync::Arc;
 use tracing::level_filters::LevelFilter;
 use tracing_subscriber::{filter::Targets, prelude::*};
 use zingy::{auth, prelude::*};
@@ -18,7 +18,7 @@ use zingy::{auth, prelude::*};
 #[derive(Clone)]
 struct AppState {
     db: Database,
-    attempts: auth::Attempts,
+    limits: account::Limits,
     /// Allows creating the first account. `None` if there was one on startup.
     setup_token: Option<Arc<str>>,
     /// Address people use to open the application, for the links sent to them.
@@ -45,7 +45,7 @@ impl AppState {
     fn new(db: Database, public_url: &str) -> Self {
         Self {
             db,
-            attempts: auth::Attempts::new(10, Duration::from_secs(15 * 60)),
+            limits: account::Limits::new(),
             setup_token: None,
             public_url: public_url.trim_end_matches('/').into(),
         }
@@ -105,6 +105,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
+    let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let public_url =
         std::env::var("PUBLIC_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
     let mut state = AppState::new(db, &public_url);
@@ -133,7 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
         state.setup_token = Some(token.into());
     }
-    zingy::serve(routes(state), &format!("127.0.0.1:{port}")).await?;
+    zingy::serve(routes(state), &format!("{host}:{port}")).await?;
     Ok(())
 }
 

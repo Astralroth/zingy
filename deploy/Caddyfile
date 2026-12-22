@@ -1,0 +1,20 @@
+# HTTPS in front of Zingy, with Caddy (https://caddyserver.com).
+# It must run on the same computer as Zingy.
+
+# Recommended: one public name for everyone. Caddy gets and renews the
+# certificate on its own; ports 80 and 443 must be reachable from the internet.
+# On the internal network, make your DNS answer with the server's internal address:
+# the same certificate works and nobody gets a warning.
+customers.example.com {
+	encode
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy 127.0.0.1:3000
+}
+
+# Only for a server that can't be reached from the internet: Caddy signs the
+# certificate itself, and every computer has to trust Caddy's root certificate.
+#customers.internal {
+#	tls internal
+#	encode
+#	reverse_proxy 127.0.0.1:3000
+#}
