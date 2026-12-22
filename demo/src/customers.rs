@@ -2,14 +2,15 @@
 
 use crate::{
     AppState,
-    data::{Customer, Page, User},
+    account::only,
+    data::{Customer, Page, Role, User},
 };
 use axum::{
     Extension, Form, Router,
     extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
 use zingy::prelude::*;
@@ -18,10 +19,13 @@ use zingy::prelude::*;
 const CHANGED: &str = "customers-changed";
 
 pub fn routes() -> Router<AppState> {
-    Router::new()
-        .route("/customers", get(list).post(create))
+    let editing = Router::new()
+        .route("/customers", post(create))
         .route("/customers/new", get(new))
-        .route("/customers/{id}", get(edit).put(update).delete(delete))
+        .route("/customers/{id}", get(edit).put(update).delete(delete));
+    Router::new()
+        .route("/customers", get(list))
+        .merge(only(Role::Editor, editing))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -97,20 +101,21 @@ async fn list(
     Query(filter): Query<Filter>,
 ) -> Result<Html, WebError> {
     let page = state.db.search_customers(&filter.q, filter.page).await?;
-    let list = list_view(&filter.q, &page);
+    let can_edit = user.role >= Role::Editor;
+    let list = list_view(&filter.q, &page, can_edit);
     if fragment {
         return Ok(list);
     }
     Ok(state.site(&user).page("Customers", "/customers", html! {
         div."row toolbar" {
             (SearchBox::new("/customers", "#list").value(&filter.q).label("Search by name or email"))
-            (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal")))
+            @if can_edit { (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal"))) }
         }
         (list)
     }))
 }
 
-fn list_view(q: &str, page: &Page) -> Html {
+fn list_view(q: &str, page: &Page, can_edit: bool) -> Html {
     let mut table =
         Table::new(["Name", "Email", "Status", ""]).empty_text("No customers match your search.");
     for c in &page.customers {
@@ -125,12 +130,12 @@ fn list_view(q: &str, page: &Page) -> Html {
             html! { (c.email) },
             html! { (Badge::new(status, tone)) },
             html! {
-                div.row {
+                @if can_edit { div.row {
                     (Button::new("Edit").label(format!("Edit {}", c.name))
                         .hx(Hx::get(&url).target("#modal")))
                     (Button::new("Delete").label(format!("Delete {}", c.name)).tone(Tone::Danger)
                         .hx(Hx::delete(&url).swap("none").confirm(format!("Delete {}?", c.name))))
-                }
+                } }
             },
         ]);
     }

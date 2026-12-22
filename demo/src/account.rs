@@ -1,28 +1,42 @@
-//! First account, signing in and signing out.
+//! Signing in and out, and choosing a password.
 
-use crate::{AppState, customers::valid_email, data::User};
+use crate::{
+    AppState,
+    customers::valid_email,
+    data::{Role, User},
+};
 use axum::{
-    Form, Router,
+    Extension, Form, Router,
     extract::{Query, Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
-    middleware::Next,
+    middleware::{self, Next},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
 };
 use serde::Deserialize;
 use std::time::Duration;
 use zingy::{
-    auth::{SessionToken, hash_password, redirect, verify_password},
+    auth::{SessionToken, digest, hash_password, random_token, redirect, verify_password},
     prelude::*,
 };
 
 pub const SESSION: Duration = Duration::from_secs(12 * 60 * 60);
+const PASSWORD_LINK: Duration = Duration::from_secs(24 * 60 * 60);
+const TOO_MANY: &str = "Too many attempts. Try again in 15 minutes.";
 
 /// Pages available without signing in.
 pub fn public_routes() -> Router<AppState> {
     Router::new()
         .route("/login", get(login_page).post(login))
         .route("/setup", get(setup_page).post(setup))
+        .route("/password", get(password_page).post(choose_password))
+}
+
+/// Pages about whoever has signed in.
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/account", get(account_page).post(change_password))
+        .route("/logout", post(logout))
 }
 
 /// Lets a request through only with a valid session, and adds its [`User`].
@@ -48,6 +62,19 @@ pub async fn require_login(
     Ok(response)
 }
 
+/// Limits some routes to a role, or a higher one. They must also go through
+/// [`require_login`].
+pub fn only(role: Role, routes: Router<AppState>) -> Router<AppState> {
+    let check = move |Extension(user): Extension<User>, request: Request, next: Next| async move {
+        if user.role >= role {
+            Ok(next.run(request).await)
+        } else {
+            Err(WebError::Forbidden)
+        }
+    };
+    routes.route_layer(middleware::from_fn(check))
+}
+
 /// Page without a menu, for people who haven't signed in.
 fn public_page(title: &str, content: Html) -> Html {
     Site::new("Zingy").page(title, "", html! { div.narrow { (content) } })
@@ -63,6 +90,15 @@ async fn start_session(state: &AppState, user_id: i32) -> Result<Response, WebEr
     Ok(([(header::SET_COOKIE, token.cookie(SESSION))], go_home).into_response())
 }
 
+/// Form that replaces itself with the response.
+fn own_form(url: &str, save: &str, fields: Html) -> Html {
+    let hx = Hx::post(url).target("this").swap("outerHTML");
+    HxForm::new(hx, fields)
+        .save_text(save)
+        .without_cancel()
+        .to_html()
+}
+
 #[derive(Deserialize)]
 struct Login {
     #[serde(default)]
@@ -72,16 +108,15 @@ struct Login {
 }
 
 fn login_form(email: &str, error: Option<&str>) -> Html {
-    let fields = html! {
-        @if let Some(error) = error { (Alert::new(error, Tone::Danger)) }
-        (Field::new("email", "Email").kind("email").value(email).autocomplete("username").required())
-        (Field::new("password", "Password").kind("password").autocomplete("current-password").required())
-    };
-    let hx = Hx::post("/login").target("this").swap("outerHTML");
-    HxForm::new(hx, fields)
-        .save_text("Sign in")
-        .without_cancel()
-        .to_html()
+    own_form(
+        "/login",
+        "Sign in",
+        html! {
+            @if let Some(error) = error { (Alert::new(error, Tone::Danger)) }
+            (Field::new("email", "Email").kind("email").value(email).autocomplete("username").required())
+            (Field::new("password", "Password").kind("password").autocomplete("current-password").required())
+        },
+    )
 }
 
 async fn login_page(State(state): State<AppState>) -> Result<Html, WebError> {
@@ -113,27 +148,52 @@ async fn login(
     }
     let key = email.to_lowercase();
     if !state.attempts.allow(&key) {
-        let error = "Too many attempts. Try again in 15 minutes.";
-        return failed(StatusCode::TOO_MANY_REQUESTS, error);
+        return failed(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
     let (user, hash) = state.db.find_login(email).await?.unzip();
-    let correct = verify_password(input.password, hash).await?;
-    let Some(user) = user.filter(|_| correct) else {
+    let correct = verify_password(input.password, hash.filter(|h| !h.is_empty())).await?;
+    let Some(user) = user.filter(|user| correct && user.active) else {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     };
     state.attempts.clear(&key);
     start_session(&state, user.id).await
 }
 
-pub async fn logout(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-) -> Result<Response, WebError> {
+async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, WebError> {
     if let Some(token) = SessionToken::from_headers(&headers) {
         state.db.delete_session(&token.digest()).await?;
     }
     let clear = [(header::SET_COOKIE, SessionToken::clear_cookie())];
     Ok((clear, redirect(&headers, "/login")).into_response())
+}
+
+/// The two fields for choosing a password.
+#[derive(Default, Deserialize)]
+struct NewPassword {
+    #[serde(default)]
+    password: String,
+    #[serde(default)]
+    repeat: String,
+}
+
+impl NewPassword {
+    /// Errors of each field.
+    fn errors(&self) -> [Option<&'static str>; 2] {
+        [
+            (!(12..=128).contains(&self.password.chars().count()))
+                .then_some("Use between 12 and 128 characters."),
+            (self.password != self.repeat).then_some("The passwords don't match."),
+        ]
+    }
+
+    fn fields(errors: [Option<&'static str>; 2]) -> Html {
+        html! {
+            (Field::new("password", "New password (12 characters or more)").kind("password")
+                .autocomplete("new-password").required().error(errors[0]))
+            (Field::new("repeat", "Repeat the password").kind("password")
+                .autocomplete("new-password").required().error(errors[1]))
+        }
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -144,62 +204,29 @@ struct Setup {
     name: String,
     #[serde(default)]
     email: String,
-    #[serde(default)]
-    password: String,
-    #[serde(default)]
-    repeat: String,
+    #[serde(flatten)]
+    new: NewPassword,
 }
 
-#[derive(Default)]
-struct SetupErrors {
-    name: Option<&'static str>,
-    email: Option<&'static str>,
-    password: Option<&'static str>,
-    repeat: Option<&'static str>,
-}
+type SetupErrors = (
+    Option<&'static str>,
+    Option<&'static str>,
+    [Option<&'static str>; 2],
+);
 
-impl Setup {
-    fn validate(&mut self) -> Result<(), SetupErrors> {
-        self.name = self.name.trim().into();
-        self.email = self.email.trim().into();
-        let errors = SetupErrors {
-            name: (!(1..=80).contains(&self.name.chars().count()))
-                .then_some("Enter a name of up to 80 characters."),
-            email: (!valid_email(&self.email)).then_some("Enter a valid email."),
-            password: (!(12..=128).contains(&self.password.chars().count()))
-                .then_some("Use between 12 and 128 characters."),
-            repeat: (self.password != self.repeat).then_some("The passwords don't match."),
-        };
-        let SetupErrors {
-            name: None,
-            email: None,
-            password: None,
-            repeat: None,
-        } = errors
-        else {
-            return Err(errors);
-        };
-        Ok(())
-    }
-}
-
-fn setup_form(input: &Setup, errors: SetupErrors) -> Html {
-    let fields = html! {
-        input type="hidden" name="token" value=(input.token);
-        (Field::new("name", "Name").value(&input.name).autocomplete("name")
-            .max_length(80).required().error(errors.name))
-        (Field::new("email", "Email").kind("email").value(&input.email).autocomplete("username")
-            .required().error(errors.email))
-        (Field::new("password", "Password (12 characters or more)").kind("password")
-            .autocomplete("new-password").required().error(errors.password))
-        (Field::new("repeat", "Repeat the password").kind("password")
-            .autocomplete("new-password").required().error(errors.repeat))
-    };
-    let hx = Hx::post("/setup").target("this").swap("outerHTML");
-    HxForm::new(hx, fields)
-        .save_text("Create account")
-        .without_cancel()
-        .to_html()
+fn setup_form(input: &Setup, (name, email, password): SetupErrors) -> Html {
+    own_form(
+        "/setup",
+        "Create account",
+        html! {
+            input type="hidden" name="token" value=(input.token);
+            (Field::new("name", "Name").value(&input.name).autocomplete("name")
+                .max_length(80).required().error(name))
+            (Field::new("email", "Email").kind("email").value(&input.email).autocomplete("username")
+                .required().error(email))
+            (NewPassword::fields(password))
+        },
+    )
 }
 
 /// The page only exists for whoever has the link, until the first account is created.
@@ -213,14 +240,14 @@ async fn check_setup(state: &AppState, token: &str) -> Result<(), WebError> {
 }
 
 #[derive(Deserialize)]
-struct SetupLink {
+struct Link {
     #[serde(default)]
     token: String,
 }
 
 async fn setup_page(
     State(state): State<AppState>,
-    Query(SetupLink { token }): Query<SetupLink>,
+    Query(Link { token }): Query<Link>,
 ) -> Result<Html, WebError> {
     check_setup(&state, &token).await?;
     let form = setup_form(
@@ -236,16 +263,24 @@ async fn setup_page(
     ))
 }
 
+pub fn name_error(name: &str) -> Option<&'static str> {
+    (!(1..=80).contains(&name.chars().count())).then_some("Enter a name of up to 80 characters.")
+}
+
 async fn setup(
     State(state): State<AppState>,
     Form(mut input): Form<Setup>,
 ) -> Result<Response, WebError> {
     check_setup(&state, &input.token).await?;
-    if let Err(errors) = input.validate() {
+    input.name = input.name.trim().into();
+    input.email = input.email.trim().into();
+    let email = (!valid_email(&input.email)).then_some("Enter a valid email.");
+    let errors = (name_error(&input.name), email, input.new.errors());
+    if errors != SetupErrors::default() {
         let form = setup_form(&input, errors);
         return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
     }
-    let hash = hash_password(input.password).await?;
+    let hash = hash_password(input.new.password).await?;
     if !state
         .db
         .create_first_user(&input.name, &input.email, &hash)
@@ -259,4 +294,155 @@ async fn setup(
         .await?
         .ok_or(WebError::NotFound)?;
     start_session(&state, user.id).await
+}
+
+/// Creates a link for someone to choose their password. It works once, for 24 hours.
+pub async fn password_link(state: &AppState, user_id: i32) -> Result<String, WebError> {
+    let token = random_token()?;
+    state
+        .db
+        .create_password_link(&digest(&token), user_id, PASSWORD_LINK)
+        .await?;
+    Ok(format!("{}/password?token={token}", state.public_url))
+}
+
+#[derive(Deserialize)]
+struct ChoosePassword {
+    #[serde(default)]
+    token: String,
+    #[serde(flatten)]
+    new: NewPassword,
+}
+
+fn password_form(token: &str, user: &User, errors: [Option<&'static str>; 2]) -> Html {
+    own_form(
+        "/password",
+        "Save password",
+        html! {
+            input type="hidden" name="token" value=(token);
+            // It tells password managers which account it is.
+            input type="hidden" name="email" value=(user.email) autocomplete="username";
+            (NewPassword::fields(errors))
+        },
+    )
+}
+
+async fn password_page(
+    State(state): State<AppState>,
+    Query(Link { token }): Query<Link>,
+) -> Result<Response, WebError> {
+    let Some(user) = state.db.password_link_user(&digest(&token)).await? else {
+        let text =
+            "This link has expired or was already used. Ask an administrator for another one.";
+        let page = public_page(
+            "Choose your password",
+            Alert::new(text, Tone::Warning).to_html(),
+        );
+        return Ok((StatusCode::NOT_FOUND, page).into_response());
+    };
+    let content = html! { p { (user.email) } (password_form(&token, &user, [None; 2])) };
+    Ok(public_page("Choose your password", Card::new(content).to_html()).into_response())
+}
+
+async fn choose_password(
+    State(state): State<AppState>,
+    Form(input): Form<ChoosePassword>,
+) -> Result<Response, WebError> {
+    let digest = digest(&input.token);
+    let user = state
+        .db
+        .password_link_user(&digest)
+        .await?
+        .ok_or(WebError::NotFound)?;
+    let errors = input.new.errors();
+    if errors != [None; 2] {
+        let form = password_form(&input.token, &user, errors);
+        return Ok((StatusCode::UNPROCESSABLE_ENTITY, form).into_response());
+    }
+    let hash = hash_password(input.new.password).await?;
+    let user = state
+        .db
+        .use_password_link(&digest)
+        .await?
+        .ok_or(WebError::NotFound)?;
+    state.db.set_password(user.id, &hash, None).await?;
+    state.attempts.clear(&user.email.to_lowercase());
+    start_session(&state, user.id).await
+}
+
+#[derive(Deserialize)]
+struct ChangePassword {
+    #[serde(default)]
+    current: String,
+    #[serde(flatten)]
+    new: NewPassword,
+}
+
+fn change_form(current: Option<&str>, errors: [Option<&'static str>; 2]) -> Html {
+    own_form(
+        "/account",
+        "Change password",
+        html! {
+            (Field::new("current", "Current password").kind("password")
+                .autocomplete("current-password").required().error(current))
+            (NewPassword::fields(errors))
+        },
+    )
+}
+
+async fn account_page(State(state): State<AppState>, Extension(user): Extension<User>) -> Html {
+    state.site(&user).page(
+        "Your account",
+        "/account",
+        html! {
+            div.narrow {
+                (Card::new(html! {
+                    p { (user.name) br; (user.email) }
+                    (Badge::new(user.role.label(), Tone::Primary))
+                }))
+                (Card::new(html! {
+                    p { "Changing it closes your sessions on other devices." }
+                    (change_form(None, [None; 2]))
+                }).title("Password"))
+            }
+        },
+    )
+}
+
+async fn change_password(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    headers: HeaderMap,
+    Form(input): Form<ChangePassword>,
+) -> Result<Response, WebError> {
+    let failed = |status: StatusCode, current, errors| {
+        Ok((status, change_form(current, errors)).into_response())
+    };
+    let errors = input.new.errors();
+    if errors != [None; 2] {
+        return failed(StatusCode::UNPROCESSABLE_ENTITY, None, errors);
+    }
+    // Whoever finds a session open can't keep guessing the password.
+    let key = format!("change:{}", user.id);
+    if !state.attempts.allow(&key) {
+        return failed(StatusCode::TOO_MANY_REQUESTS, Some(TOO_MANY), errors);
+    }
+    let hash = state
+        .db
+        .find_login(&user.email)
+        .await?
+        .map(|(_, hash)| hash);
+    if !verify_password(input.current, hash).await? {
+        let error = Some("That is not your current password.");
+        return failed(StatusCode::UNPROCESSABLE_ENTITY, error, errors);
+    }
+    state.attempts.clear(&key);
+    let hash = hash_password(input.new.password).await?;
+    let session = SessionToken::from_headers(&headers).map(|token| token.digest());
+    state
+        .db
+        .set_password(user.id, &hash, session.as_deref())
+        .await?;
+    let toast = Actions::new().toast(Tone::Success, "Your password was changed.");
+    Ok((toast, change_form(None, errors)).into_response())
 }

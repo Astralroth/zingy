@@ -49,9 +49,10 @@
 
   document.addEventListener("zingy:toast", (e) => showToast(e.detail.tone, e.detail.text));
   document.addEventListener("htmx:responseError", (e) =>
-    showToast("danger", e.detail.xhr.status === 404
-      ? "That item no longer exists."
-      : "The action could not be completed."));
+    showToast("danger", {
+      403: "You don't have permission to do that.",
+      404: "That item no longer exists.",
+    }[e.detail.xhr.status] ?? "The action could not be completed."));
   document.addEventListener("htmx:sendError", () =>
     showToast("danger", "Can't reach the server."));
 })();

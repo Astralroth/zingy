@@ -52,6 +52,14 @@ once and changes every time the application starts.
 attempts. `demo/src/account.rs` puts them together. Sessions last 12 hours, and the database
 only keeps a digest of each one.
 
+Administrators add people in *Users* and send them a link to choose their password. It works
+once, for 24 hours. There are three roles, and each includes the previous one: viewers see
+customers, editors change them and administrators manage users.
+
+If no administrator can sign in, whoever manages the server can create a link with
+`cargo run -p demo -- reset-password EMAIL`. Set `PUBLIC_URL` so that links have the right
+address.
+
 The cookie is only sent over HTTPS, except on `localhost`. In development, open the
 application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
 
@@ -81,5 +89,5 @@ Built-in texts default to English. Change them with `Site::lang`, `HxForm::save_
 add a CSP that forbids inline scripts and styles. Behind a proxy, keep the original `Host`
 header.
 
-Not included: HTTPS, roles and permissions, more than one account, password recovery and
-rate limiting by address (attempts are limited per account).
+Not included: HTTPS, sending emails and rate limiting by address (attempts are limited per
+account).

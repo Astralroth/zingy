@@ -1,6 +1,6 @@
 //! Data kept in SQL Server, through Microsoft's `mssql-rs` driver.
 
-use super::{Customer, PER_PAGE, Page, User};
+use super::{Customer, PER_PAGE, Page, Role, User};
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
 };
@@ -8,7 +8,7 @@ use std::{process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 3] = [
+const MIGRATIONS: [(&str, &str); 4] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -18,6 +18,10 @@ const MIGRATIONS: [(&str, &str); 3] = [
         include_str!("../../migrations/002_sample_customers.sql"),
     ),
     ("003_users", include_str!("../../migrations/003_users.sql")),
+    (
+        "004_roles_and_password_links",
+        include_str!("../../migrations/004_roles_and_password_links.sql"),
+    ),
 ];
 
 const LOCALDB: &str = "(localdb)\\";
@@ -251,17 +255,122 @@ impl Store {
         hash: &str,
     ) -> Result<bool, WebError> {
         // The lock keeps two simultaneous requests from both being the first.
-        let sql = "INSERT INTO users (name, email, password_hash)
-                   SELECT @P1, @P2, @P3
+        let sql = "INSERT INTO users (name, email, password_hash, role)
+                   SELECT @P1, @P2, @P3, 'admin'
                    WHERE NOT EXISTS (SELECT 1 FROM users WITH (TABLOCKX, HOLDLOCK))";
         Ok(self.execute(sql, &[&name, &email, &hash]).await? == 1)
     }
 
+    pub async fn create_user(
+        &self,
+        name: &str,
+        email: &str,
+        role: Role,
+    ) -> Result<Option<i32>, WebError> {
+        let sql = "INSERT INTO users (name, email, password_hash, role)
+                   OUTPUT INSERTED.id
+                   SELECT @P1, @P2, '', @P3
+                   WHERE NOT EXISTS (SELECT 1 FROM users WITH (UPDLOCK, HOLDLOCK) WHERE email = @P2)";
+        let rows = self.rows(sql, &[&name, &email, &role.name()]).await?;
+        rows.first().map(|row| column(row, "id")).transpose()
+    }
+
+    pub async fn list_users(&self) -> Result<Vec<User>, WebError> {
+        let sql = "SELECT id, name, email, role, active FROM users ORDER BY name, id";
+        self.rows(sql, &[]).await?.iter().map(user).collect()
+    }
+
+    pub async fn get_user(&self, id: i32) -> Result<User, WebError> {
+        let sql = "SELECT id, name, email, role, active FROM users WHERE id = @P1";
+        user(
+            self.rows(sql, &[&id])
+                .await?
+                .first()
+                .ok_or(WebError::NotFound)?,
+        )
+    }
+
+    pub async fn update_user(&self, user: &User) -> Result<bool, WebError> {
+        // The lock keeps two administrators from removing each other at once.
+        let sql = "UPDATE users SET name = @P2, role = @P3, active = @P4
+                   WHERE id = @P1 AND (
+                       (@P3 = 'admin' AND @P4 = 1)
+                       OR EXISTS (SELECT 1 FROM users WITH (TABLOCKX, HOLDLOCK)
+                                  WHERE id <> @P1 AND role = 'admin' AND active = 1))";
+        let params: [&dyn ToSql; 4] = [&user.id, &user.name, &user.role.name(), &user.active];
+        if self.execute(sql, &params).await? == 0 {
+            return Ok(false);
+        }
+        if !user.active {
+            let sql = "DELETE FROM sessions WHERE user_id = @P1;
+                       DELETE FROM password_links WHERE user_id = @P1;";
+            self.execute(sql, &[&user.id]).await?;
+        }
+        Ok(true)
+    }
+
     pub async fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
-        let sql = "SELECT id, name, password_hash FROM users WHERE email = @P1";
+        let sql =
+            "SELECT id, name, email, role, active, password_hash FROM users WHERE email = @P1";
         let rows = self.rows(sql, &[&email]).await?;
         rows.first()
             .map(|row| Ok((user(row)?, column(row, "password_hash")?)))
+            .transpose()
+    }
+
+    pub async fn set_password(
+        &self,
+        user_id: i32,
+        hash: &str,
+        keep: &[u8],
+    ) -> Result<(), WebError> {
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   UPDATE users SET password_hash = @P2 WHERE id = @P1;
+                   DELETE FROM sessions WHERE user_id = @P1 AND digest <> @P3;
+                   DELETE FROM password_links WHERE user_id = @P1;
+                   COMMIT;";
+        self.execute(sql, &[&user_id, &hash, &keep]).await?;
+        Ok(())
+    }
+
+    pub async fn create_password_link(
+        &self,
+        digest: &[u8],
+        user_id: i32,
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   DELETE FROM password_links WHERE user_id = @P2 OR expires_at <= SYSUTCDATETIME();
+                   INSERT INTO password_links (digest, user_id, expires_at)
+                   VALUES (@P1, @P2, DATEADD(SECOND, @P3, SYSUTCDATETIME()));
+                   COMMIT;";
+        self.execute(sql, &[&digest, &user_id, &(duration.as_secs() as i32)])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn password_link_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active
+                   FROM password_links l JOIN users u ON u.id = l.user_id
+                   WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
+        self.rows(sql, &[&digest])
+            .await?
+            .first()
+            .map(user)
+            .transpose()
+    }
+
+    pub async fn use_password_link(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        // Deleting it is what decides who used it, if there are two at once.
+        let sql = "DELETE l OUTPUT u.id, u.name, u.email, u.role, u.active
+                   FROM password_links l JOIN users u ON u.id = l.user_id
+                   WHERE l.digest = @P1 AND l.expires_at > SYSUTCDATETIME() AND u.active = 1";
+        self.rows(sql, &[&digest])
+            .await?
+            .first()
+            .map(user)
             .transpose()
     }
 
@@ -280,8 +389,9 @@ impl Store {
     }
 
     pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
-        let sql = "SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
-                   WHERE s.digest = @P1 AND s.expires_at > SYSUTCDATETIME()";
+        let sql = "SELECT u.id, u.name, u.email, u.role, u.active
+                   FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.digest = @P1 AND s.expires_at > SYSUTCDATETIME() AND u.active = 1";
         self.rows(sql, &[&digest])
             .await?
             .first()
@@ -306,9 +416,13 @@ fn column<T: for<'a> mssql_rs::FromSql<'a>>(row: &Row, name: &str) -> Result<T, 
 }
 
 fn user(row: &Row) -> Result<User, WebError> {
+    let role: String = column(row, "role")?;
     Ok(User {
         id: column(row, "id")?,
         name: column(row, "name")?,
+        email: column(row, "email")?,
+        role: Role::from_name(&role).ok_or_else(|| internal(format!("unknown role {role}")))?,
+        active: column(row, "active")?,
     })
 }
 

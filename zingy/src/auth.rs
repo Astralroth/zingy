@@ -72,6 +72,12 @@ pub fn random_token() -> Result<String, WebError> {
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// What to store of a random token, so that a leaked database can't be used to
+/// recover it. Passwords need [`hash_password`] instead.
+pub fn digest(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
 // With `__Host-`, the browser only accepts it over HTTPS (or on localhost) and
 // never from another subdomain.
 const COOKIE: &str = "__Host-session";
@@ -99,7 +105,7 @@ impl SessionToken {
     }
 
     pub fn digest(&self) -> Vec<u8> {
-        Sha256::digest(self.0.as_bytes()).to_vec()
+        digest(&self.0)
     }
 
     /// `Set-Cookie` header that starts the session.

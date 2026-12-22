@@ -3,15 +3,10 @@ mod customers;
 mod data;
 #[cfg(test)]
 mod tests;
+mod users;
 
-use axum::{
-    Extension, Router,
-    extract::State,
-    middleware,
-    response::Redirect,
-    routing::{get, post},
-};
-use data::{Database, Settings, User};
+use axum::{Extension, Router, extract::State, middleware, response::Redirect, routing::get};
+use data::{Database, Role, Settings, User};
 use std::{sync::Arc, time::Duration};
 use zingy::{auth, prelude::*};
 
@@ -21,32 +16,44 @@ struct AppState {
     attempts: auth::Attempts,
     /// Allows creating the first account. `None` if there was one on startup.
     setup_token: Option<Arc<str>>,
+    /// Address people use to open the application, for the links sent to them.
+    public_url: Arc<str>,
 }
 
 impl AppState {
     /// Menu and sign-out button for whoever has signed in.
     fn site(&self, user: &User) -> Site {
-        Site::new("Zingy")
+        let mut site = Site::new("Zingy")
             .link("Customers", "/customers")
-            .link("Components", "/components")
-            .account(html! {
-                span { (user.name) }
-                (Button::new("Sign out").hx(Hx::post("/logout")))
-            })
+            .link("Components", "/components");
+        if user.role == Role::Admin {
+            site = site.link("Users", "/users");
+        }
+        site.account(html! {
+            a href="/account" { (user.name) }
+            (Button::new("Sign out").hx(Hx::post("/logout")))
+        })
     }
 }
 
-fn routes(db: Database, setup_token: Option<String>) -> Router {
-    let state = AppState {
-        db,
-        attempts: auth::Attempts::new(10, Duration::from_secs(15 * 60)),
-        setup_token: setup_token.map(Into::into),
-    };
+impl AppState {
+    fn new(db: Database, public_url: &str) -> Self {
+        Self {
+            db,
+            attempts: auth::Attempts::new(10, Duration::from_secs(15 * 60)),
+            setup_token: None,
+            public_url: public_url.trim_end_matches('/').into(),
+        }
+    }
+}
+
+fn routes(state: AppState) -> Router {
     let login = middleware::from_fn_with_state(state.clone(), account::require_login);
     Router::new()
         .route("/", get(async || Redirect::to("/customers")))
         .route("/components", get(components))
-        .route("/logout", post(account::logout))
+        .merge(account::routes())
+        .merge(account::only(Role::Admin, users::routes()))
         .merge(customers::routes())
         // Only the routes above this line require signing in.
         .route_layer(login)
@@ -76,15 +83,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
-    let setup_token = if db.has_users().await? {
-        None
-    } else {
-        Some(auth::random_token()?)
-    };
-    if let Some(token) = &setup_token {
-        println!("Create the first account at http://localhost:{port}/setup?token={token}");
+    let public_url =
+        std::env::var("PUBLIC_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
+    let mut state = AppState::new(db, &public_url);
+
+    // For whoever manages the server, if no administrator can sign in.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["reset-password", email] => {
+            let (user, _) = state
+                .db
+                .find_login(email)
+                .await?
+                .ok_or("no user has that email")?;
+            println!("{}", account::password_link(&state, user.id).await?);
+            return Ok(());
+        }
+        _ => return Err("usage: demo [reset-password EMAIL]".into()),
     }
-    zingy::serve(routes(db, setup_token), &format!("127.0.0.1:{port}")).await?;
+
+    if !state.db.has_users().await? {
+        let token = auth::random_token()?;
+        println!(
+            "Create the first account at {}/setup?token={token}",
+            state.public_url
+        );
+        state.setup_token = Some(token.into());
+    }
+    zingy::serve(routes(state), &format!("127.0.0.1:{port}")).await?;
     Ok(())
 }
 

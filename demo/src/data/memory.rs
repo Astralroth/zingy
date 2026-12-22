@@ -1,6 +1,6 @@
 //! Data kept in memory: it is lost when the application closes.
 
-use super::{Customer, PER_PAGE, Page, User};
+use super::{Customer, PER_PAGE, Page, Role, User};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},
@@ -12,10 +12,12 @@ use zingy::WebError;
 struct Data {
     last_id: i32,
     rows: Vec<Customer>,
-    /// The only user, with their email and password hash.
-    user: Option<(User, String, String)>,
-    /// When each session expires.
-    sessions: HashMap<Vec<u8>, Instant>,
+    /// Users with their password hash.
+    users: Vec<(User, String)>,
+    /// User of each session and when it expires.
+    sessions: HashMap<Vec<u8>, (i32, Instant)>,
+    /// Password link of each user and when it expires.
+    links: HashMap<i32, (Vec<u8>, Instant)>,
 }
 
 #[derive(Clone)]
@@ -128,56 +130,154 @@ impl Store {
     }
 
     pub fn has_users(&self) -> Result<bool, WebError> {
-        Ok(self.data()?.user.is_some())
+        Ok(!self.data()?.users.is_empty())
     }
 
     pub fn create_first_user(&self, name: &str, email: &str, hash: &str) -> Result<bool, WebError> {
         let mut data = self.data()?;
-        if data.user.is_some() {
+        if !data.users.is_empty() {
             return Ok(false);
         }
-        data.user = Some((
-            User {
-                id: 1,
-                name: name.into(),
-            },
-            email.into(),
-            hash.into(),
-        ));
+        let user = User {
+            id: 1,
+            name: name.into(),
+            email: email.into(),
+            role: Role::Admin,
+            active: true,
+        };
+        data.users.push((user, hash.into()));
+        Ok(true)
+    }
+
+    pub fn create_user(
+        &self,
+        name: &str,
+        email: &str,
+        role: Role,
+    ) -> Result<Option<i32>, WebError> {
+        let mut data = self.data()?;
+        if data.users.iter().any(|(u, _)| same(&u.email, email)) {
+            return Ok(None);
+        }
+        // Users are never deleted, so the number can't repeat.
+        let id = data.users.len() as i32 + 1;
+        let user = User {
+            id,
+            name: name.into(),
+            email: email.into(),
+            role,
+            active: true,
+        };
+        data.users.push((user, String::new()));
+        Ok(Some(id))
+    }
+
+    pub fn list_users(&self) -> Result<Vec<User>, WebError> {
+        let mut users: Vec<_> = self.data()?.users.iter().map(|(u, _)| u.clone()).collect();
+        users.sort_by_key(|u| u.name.to_lowercase());
+        Ok(users)
+    }
+
+    pub fn get_user(&self, id: i32) -> Result<User, WebError> {
+        self.data()?.user(id).cloned().ok_or(WebError::NotFound)
+    }
+
+    pub fn update_user(&self, user: &User) -> Result<bool, WebError> {
+        let mut data = self.data()?;
+        let admin = |u: &User| u.role == Role::Admin && u.active;
+        if !admin(user) && !data.users.iter().any(|(u, _)| u.id != user.id && admin(u)) {
+            return Ok(false);
+        }
+        let row = data.users.iter_mut().find(|(u, _)| u.id == user.id);
+        row.ok_or(WebError::NotFound)?.0 = user.clone();
+        if !user.active {
+            data.sessions.retain(|_, (id, _)| *id != user.id);
+            data.links.remove(&user.id);
+        }
         Ok(true)
     }
 
     pub fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
-        let data = self.data()?;
-        let user = data
-            .user
-            .as_ref()
-            .filter(|(_, e, _)| e.to_lowercase() == email.to_lowercase());
-        Ok(user.map(|(user, _, hash)| (user.clone(), hash.clone())))
+        Ok(self
+            .data()?
+            .users
+            .iter()
+            .find(|(u, _)| same(&u.email, email))
+            .cloned())
     }
 
-    pub fn create_session(&self, digest: &[u8], _: i32, time: Duration) -> Result<(), WebError> {
+    pub fn set_password(&self, user_id: i32, hash: &str, keep: &[u8]) -> Result<(), WebError> {
         let mut data = self.data()?;
-        data.sessions.retain(|_, expires| *expires > Instant::now());
-        data.sessions.insert(digest.into(), Instant::now() + time);
+        let row = data.users.iter_mut().find(|(u, _)| u.id == user_id);
+        row.ok_or(WebError::NotFound)?.1 = hash.into();
+        data.sessions
+            .retain(|digest, (id, _)| *id != user_id || digest == keep);
+        data.links.remove(&user_id);
+        Ok(())
+    }
+
+    pub fn create_password_link(
+        &self,
+        digest: &[u8],
+        id: i32,
+        time: Duration,
+    ) -> Result<(), WebError> {
+        self.data()?
+            .links
+            .insert(id, (digest.into(), Instant::now() + time));
+        Ok(())
+    }
+
+    pub fn password_link_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        let data = self.data()?;
+        let valid = |(d, expires): &(Vec<u8>, Instant)| d == digest && *expires > Instant::now();
+        let id = data
+            .links
+            .iter()
+            .find(|(_, link)| valid(link))
+            .map(|(id, _)| *id);
+        Ok(id.and_then(|id| data.user(id)).cloned())
+    }
+
+    pub fn use_password_link(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        let user = self.password_link_user(digest)?;
+        let removed = user.and_then(|u| self.data().ok()?.links.remove(&u.id).map(|_| u));
+        Ok(removed)
+    }
+
+    pub fn create_session(&self, digest: &[u8], id: i32, time: Duration) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        data.sessions
+            .retain(|_, (_, expires)| *expires > Instant::now());
+        data.sessions
+            .insert(digest.into(), (id, Instant::now() + time));
         Ok(())
     }
 
     pub fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
         let data = self.data()?;
-        let valid = data
+        let session = data
             .sessions
             .get(digest)
-            .is_some_and(|expires| *expires > Instant::now());
-        Ok(data
-            .user
-            .as_ref()
-            .filter(|_| valid)
-            .map(|(user, ..)| user.clone()))
+            .filter(|(_, expires)| *expires > Instant::now());
+        Ok(session
+            .and_then(|(id, _)| data.user(*id))
+            .filter(|u| u.active)
+            .cloned())
     }
 
     pub fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
         self.data()?.sessions.remove(digest);
         Ok(())
     }
+}
+
+impl Data {
+    fn user(&self, id: i32) -> Option<&User> {
+        self.users.iter().find(|(u, _)| u.id == id).map(|(u, _)| u)
+    }
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
 }

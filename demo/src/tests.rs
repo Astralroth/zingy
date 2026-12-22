@@ -1,6 +1,6 @@
 use crate::{
     account::SESSION,
-    data::{Database, Settings},
+    data::{Database, Role, Settings, User},
 };
 use axum::{
     Router,
@@ -35,7 +35,9 @@ async fn app(db: Database) -> App {
 }
 
 fn router(db: &Database) -> Router {
-    zingy::mount(crate::routes(db.clone(), Some(SETUP.into())))
+    let mut state = crate::AppState::new(db.clone(), "https://zingy.test/");
+    state.setup_token = Some(SETUP.into());
+    zingy::mount(crate::routes(state))
 }
 
 /// Starts a session and returns its cookie.
@@ -315,6 +317,224 @@ async fn limits_sign_in_attempts(app: &App) {
     assert_eq!(status(correct).await, StatusCode::TOO_MANY_REQUESTS);
 }
 
+/// Submits a form with a cookie, or without one if it is empty.
+async fn submit(app: &App, method: &str, url: &str, cookie: &str, body: &str) -> Response {
+    let request = form(method, url).header("cookie", cookie);
+    call(&app.router, request.body(body.to_owned().into()).unwrap()).await
+}
+
+async fn visit(app: &App, url: &str, cookie: &str) -> StatusCode {
+    let request = Request::get(url)
+        .header("cookie", cookie)
+        .body(Body::empty());
+    call(&app.router, request.unwrap()).await.status()
+}
+
+/// Creates a user with a password and returns them with a session.
+async fn new_user(app: &App, email: &str, role: Role) -> (User, String) {
+    let id = app
+        .db
+        .create_user("Someone", email, role)
+        .await
+        .unwrap()
+        .unwrap();
+    let hash = hash_password(PASSWORD.into()).await.unwrap();
+    app.db.set_password(id, &hash, None).await.unwrap();
+    let cookie = sign_in(app, email, "only+for+tests").await.unwrap();
+    (app.db.get_user(id).await.unwrap(), cookie)
+}
+
+async fn sign_in(app: &App, email: &str, password: &str) -> Option<String> {
+    let body = format!("email={email}&password={password}");
+    let r = submit(app, "POST", "/login", "", &body).await;
+    (r.status() == StatusCode::OK).then(|| cookie_pair(&header(&r, "set-cookie")))
+}
+
+/// Takes the token out of the page that shows a password link.
+fn link_token(html: &str) -> String {
+    let (_, rest) = html
+        .split_once("https://zingy.test/password?token=")
+        .expect("a link");
+    rest.split('<').next().unwrap().into()
+}
+
+async fn invites_users(app: &App) {
+    let body = "name=Eva&email=eva%40example.com&role=editor";
+    let r = submit(app, "POST", "/users", &app.cookie, body).await;
+    assert_eq!(header(&r, "hx-trigger"), r#"{"users-changed":true}"#);
+    let token = link_token(&text(r).await);
+    let r = submit(
+        app,
+        "POST",
+        "/users",
+        &app.cookie,
+        &body.replace("eva", "EVA"),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(text(r).await.contains("already a user"));
+    let r = submit(
+        app,
+        "POST",
+        "/users",
+        &app.cookie,
+        "name=X&email=x%40x.com&role=root",
+    )
+    .await;
+    assert!(text(r).await.contains("Choose a role."));
+
+    // Without a password there is no way in, not even with an empty one.
+    assert!(sign_in(app, "eva@example.com", "").await.is_none());
+    let page = format!("/password?token={token}");
+    assert_eq!(visit(app, &page, "").await, StatusCode::OK);
+    assert_eq!(
+        visit(app, "/password?token=guess", "").await,
+        StatusCode::NOT_FOUND
+    );
+    let short = format!("token={token}&password=short&repeat=short");
+    let r = submit(app, "POST", "/password", "", &short).await;
+    assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+
+    // A new link replaces the previous one, and each works only once.
+    let (eva, _) = app.db.find_login("eva@example.com").await.unwrap().unwrap();
+    let r = submit(
+        app,
+        "POST",
+        &format!("/users/{}/link", eva.id),
+        &app.cookie,
+        "",
+    )
+    .await;
+    let new_token = link_token(&text(r).await);
+    assert_eq!(visit(app, &page, "").await, StatusCode::NOT_FOUND);
+    let body = format!("token={new_token}&password=evas+password&repeat=evas+password");
+    let (a, b) = tokio::join!(
+        submit(app, "POST", "/password", "", &body),
+        submit(app, "POST", "/password", "", &body)
+    );
+    let mut statuses = [a.status().as_u16(), b.status().as_u16()];
+    statuses.sort();
+    assert_eq!(statuses, [200, 404]);
+    assert!(
+        sign_in(app, "eva@example.com", "evas+password")
+            .await
+            .is_some()
+    );
+
+    let expired = zingy::auth::digest("expired");
+    app.db
+        .create_password_link(&expired, eva.id, Duration::ZERO)
+        .await
+        .unwrap();
+    assert_eq!(
+        visit(app, "/password?token=expired", "").await,
+        StatusCode::NOT_FOUND
+    );
+}
+
+async fn respects_roles(app: &App) {
+    let (_, viewer) = new_user(app, "viewer@example.com", Role::Viewer).await;
+    let (_, editor) = new_user(app, "editor@example.com", Role::Editor).await;
+    let (ok, forbidden) = (StatusCode::OK, StatusCode::FORBIDDEN);
+    for (url, for_viewer, for_editor) in [
+        ("/customers", ok, ok),
+        ("/account", ok, ok),
+        ("/customers/new", forbidden, ok),
+        ("/customers/2", forbidden, ok),
+        ("/users", forbidden, forbidden),
+        ("/users/new", forbidden, forbidden),
+        ("/users/1", forbidden, forbidden),
+    ] {
+        assert_eq!(visit(app, url, &viewer).await, for_viewer, "viewer {url}");
+        assert_eq!(visit(app, url, &editor).await, for_editor, "editor {url}");
+        assert_eq!(visit(app, url, &app.cookie).await, ok, "admin {url}");
+    }
+    let customer = "name=Changed&email=c%40example.com";
+    let user = "name=Me&email=me%40example.com&role=admin&active=true";
+    for (method, url, body) in [
+        ("POST", "/customers", customer),
+        ("PUT", "/customers/2", customer),
+        ("DELETE", "/customers/2", ""),
+        ("POST", "/users", user),
+        ("PUT", "/users/1", user),
+        ("POST", "/users/1/link", ""),
+    ] {
+        let r = submit(app, method, url, &viewer, body).await;
+        assert_eq!(r.status(), forbidden, "viewer {method} {url}");
+        if url.starts_with("/users") {
+            let r = submit(app, method, url, &editor, body).await;
+            assert_eq!(r.status(), forbidden, "editor {method} {url}");
+        }
+    }
+    let r = submit(app, "PUT", "/customers/2", &editor, customer).await;
+    assert_eq!(r.status(), ok);
+}
+
+async fn keeps_an_administrator(app: &App) {
+    let (me, _) = app.db.find_login(EMAIL).await.unwrap().unwrap();
+    let own = format!("/users/{}", me.id);
+    for body in ["name=Test&role=viewer&active=true", "name=Test&role=admin"] {
+        let r = submit(app, "PUT", &own, &app.cookie, body).await;
+        assert!(text(r).await.contains("at least one active administrator"));
+    }
+
+    // With another one, both can't remove each other at the same time.
+    let (other, cookie) = new_user(app, "other@example.com", Role::Admin).await;
+    let demote = "name=Demoted&role=viewer&active=true";
+    let url = format!("/users/{}", other.id);
+    tokio::join!(
+        submit(app, "PUT", &own, &cookie, demote),
+        submit(app, "PUT", &url, &app.cookie, demote)
+    );
+    let users = app.db.list_users().await.unwrap();
+    assert!(users.iter().any(|u| u.role == Role::Admin && u.active));
+    app.db
+        .update_user(&User {
+            role: Role::Admin,
+            ..me
+        })
+        .await
+        .unwrap();
+
+    // Deactivating someone closes their session and doesn't let them back in.
+    let r = submit(app, "PUT", &url, &app.cookie, "name=Other&role=admin").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert_eq!(
+        visit(app, "/customers", &cookie).await,
+        StatusCode::SEE_OTHER
+    );
+    assert!(
+        sign_in(app, "other@example.com", "only+for+tests")
+            .await
+            .is_none()
+    );
+    let r = submit(app, "POST", &format!("{url}/link"), &app.cookie, "").await;
+    assert_eq!(r.status(), StatusCode::NOT_FOUND);
+}
+
+async fn changes_own_password(app: &App) {
+    let email = "changes@example.com";
+    let (_, here) = new_user(app, email, Role::Viewer).await;
+    let elsewhere = sign_in(app, email, "only+for+tests").await.unwrap();
+    let change = async |current: &str| {
+        let body = format!("current={current}&password=a+new+password&repeat=a+new+password");
+        submit(app, "POST", "/account", &here, &body).await
+    };
+    assert!(
+        text(change("wrong").await)
+            .await
+            .contains("not your current password")
+    );
+    assert_eq!(change("only+for+tests").await.status(), StatusCode::OK);
+    assert_eq!(visit(app, "/account", &here).await, StatusCode::OK);
+    assert_eq!(
+        visit(app, "/account", &elsewhere).await,
+        StatusCode::SEE_OTHER
+    );
+    assert!(sign_in(app, email, "only+for+tests").await.is_none());
+    assert!(sign_in(app, email, "a+new+password").await.is_some());
+}
+
 /// Needs a database without users.
 async fn creates_the_first_account(db: &Database) {
     let router = router(db);
@@ -390,6 +610,10 @@ in_memory!(
     requires_signing_in,
     signs_in_and_out,
     limits_sign_in_attempts,
+    invites_users,
+    respects_roles,
+    keeps_an_administrator,
+    changes_own_password,
 );
 
 /// The same checks against SQL Server (LocalDB, or `TEST_DB_HOST`), in a database that is deleted afterwards.
@@ -421,6 +645,10 @@ async fn sql_server() {
         requires_signing_in(app).await;
         signs_in_and_out(app).await;
         limits_sign_in_attempts(app).await;
+        invites_users(app).await;
+        respects_roles(app).await;
+        keeps_an_administrator(app).await;
+        changes_own_password(app).await;
     });
     let result = checks.await;
     Database::drop_test_database(&settings).await.unwrap();

@@ -37,7 +37,7 @@ a { color: var(--primary); }
 .warning { --tone: var(--warning); }
 .danger { --tone: var(--danger); }
 
-.button { display: inline-block; padding: .45rem .9rem; font: inherit; text-decoration: none; cursor: pointer; color: var(--tone); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.button { display: inline-block; white-space: nowrap; padding: .45rem .9rem; font: inherit; text-decoration: none; cursor: pointer; color: var(--tone); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .button.neutral { color: var(--text); }
 .button.primary { color: var(--on-primary); background: var(--primary); border-color: var(--primary); }
 .button:hover { border-color: var(--tone); }
@@ -84,3 +84,5 @@ dialog > header h2 { margin: 0; }
 
 .topbar .account { display: flex; align-items: center; gap: .75rem; margin-left: auto; color: var(--muted); }
 .narrow { max-width: 26rem; }
+code { padding: .15rem .4rem; overflow-wrap: anywhere; background: var(--background); border-radius: 4px; }
+.card > :first-child { margin-top: 0; }

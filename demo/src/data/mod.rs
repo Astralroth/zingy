@@ -29,6 +29,47 @@ pub struct Page {
 pub struct User {
     pub id: i32,
     pub name: String,
+    pub email: String,
+    pub role: Role,
+    pub active: bool,
+}
+
+/// What a user can do. Each role includes the previous ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Role {
+    Viewer,
+    Editor,
+    Admin,
+}
+
+impl Role {
+    pub const ALL: [Self; 3] = [Self::Viewer, Self::Editor, Self::Admin];
+
+    /// Name used in the database and in forms.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Editor => "editor",
+            Self::Admin => "admin",
+        }
+    }
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|role| role.name() == name)
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Viewer => "Viewer",
+            Self::Editor => "Editor",
+            Self::Admin => "Administrator",
+        }
+    }
+    pub fn description(self) -> &'static str {
+        match self {
+            Self::Viewer => "sees customers",
+            Self::Editor => "also changes customers",
+            Self::Admin => "also manages users",
+        }
+    }
 }
 
 impl Page {
@@ -95,7 +136,8 @@ impl Database {
     pub async fn has_users(&self) -> Result<bool, WebError> {
         forward!(self.has_users())
     }
-    /// Returns `false`, without creating it, if there was already a user.
+    /// Creates an administrator. Returns `false`, without creating it, if there
+    /// was already a user.
     pub async fn create_first_user(
         &self,
         name: &str,
@@ -104,9 +146,55 @@ impl Database {
     ) -> Result<bool, WebError> {
         forward!(self.create_first_user(name, email, password_hash))
     }
-    /// Finds a user by email, along with their password hash.
+    /// Creates a user without a password. Returns `None` if the email is taken.
+    pub async fn create_user(
+        &self,
+        name: &str,
+        email: &str,
+        role: Role,
+    ) -> Result<Option<i32>, WebError> {
+        forward!(self.create_user(name, email, role))
+    }
+    pub async fn list_users(&self) -> Result<Vec<User>, WebError> {
+        forward!(self.list_users())
+    }
+    pub async fn get_user(&self, id: i32) -> Result<User, WebError> {
+        forward!(self.get_user(id))
+    }
+    /// Saves everything but the email. Returns `false`, without saving, if it
+    /// would leave no active administrator. Deactivating closes their sessions.
+    pub async fn update_user(&self, user: &User) -> Result<bool, WebError> {
+        forward!(self.update_user(user))
+    }
+    /// Finds a user by email, active or not, along with their password hash. It
+    /// is empty if they haven't chosen a password.
     pub async fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
         forward!(self.find_login(email))
+    }
+    /// Changes the password and closes every session except `keep`.
+    pub async fn set_password(
+        &self,
+        user_id: i32,
+        hash: &str,
+        keep: Option<&[u8]>,
+    ) -> Result<(), WebError> {
+        forward!(self.set_password(user_id, hash, keep.unwrap_or(&[0])))
+    }
+    /// Replaces the user's previous link, if any.
+    pub async fn create_password_link(
+        &self,
+        digest: &[u8],
+        user_id: i32,
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        forward!(self.create_password_link(digest, user_id, duration))
+    }
+    pub async fn password_link_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        forward!(self.password_link_user(digest))
+    }
+    /// Like `password_link_user`, but the link stops working.
+    pub async fn use_password_link(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        forward!(self.use_password_link(digest))
     }
     pub async fn create_session(
         &self,
@@ -116,7 +204,7 @@ impl Database {
     ) -> Result<(), WebError> {
         forward!(self.create_session(digest, user_id, duration))
     }
-    /// User of a session, unless it has expired.
+    /// User of a session, unless it has expired or they were deactivated.
     pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
         forward!(self.session_user(digest))
     }
