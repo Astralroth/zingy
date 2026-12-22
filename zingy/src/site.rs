@@ -1,8 +1,8 @@
 use crate::assets::VERSION;
 use maud::{DOCTYPE, Html, html};
 
-// No `eval`, no attribute inheritance, and 422 displays the form with its errors.
-const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
+// No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
+const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422|429","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
 
 /// Application name and menu, shared by every page.
 #[derive(Clone, Debug)]
@@ -10,6 +10,7 @@ pub struct Site {
     name: String,
     lang: String,
     links: Vec<(String, String)>,
+    account: Option<Html>,
 }
 
 impl Site {
@@ -18,6 +19,7 @@ impl Site {
             name: name.into(),
             lang: "en".into(),
             links: Vec::new(),
+            account: None,
         }
     }
 
@@ -29,6 +31,12 @@ impl Site {
 
     pub fn link(mut self, text: impl Into<String>, url: impl Into<String>) -> Self {
         self.links.push((text.into(), url.into()));
+        self
+    }
+
+    /// Content at the end of the top bar, such as the user's name and a sign-out button.
+    pub fn account(mut self, content: Html) -> Self {
+        self.account = Some(content);
         self
     }
 
@@ -56,6 +64,7 @@ impl Site {
                                 a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
                             }
                         }
+                        @if let Some(account) = &self.account { div.account { (account) } }
                     }
                     main { h1 { (title) } (content) }
                     div id="modal" {}

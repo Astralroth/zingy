@@ -1,13 +1,56 @@
-use crate::data::{Customers, Settings};
+use crate::{
+    account::SESSION,
+    data::{Database, Settings},
+};
 use axum::{
     Router,
     body::{Body, to_bytes},
     http::{Request, StatusCode, request::Builder},
+    response::Response,
 };
+use std::time::Duration;
 use tower::ServiceExt;
+use zingy::auth::{SessionToken, hash_password};
 
-fn app(customers: Customers) -> Router {
-    zingy::mount(crate::routes(customers))
+const EMAIL: &str = "test@example.com";
+const PASSWORD: &str = "only for tests";
+const SETUP: &str = "setup-token";
+
+/// The application and the cookie of someone who has signed in.
+struct App {
+    db: Database,
+    router: Router,
+    cookie: String,
+}
+
+async fn app(db: Database) -> App {
+    let hash = hash_password(PASSWORD.into()).await.unwrap();
+    db.create_first_user("Test", EMAIL, &hash).await.unwrap();
+    let cookie = session(&db, SESSION).await;
+    App {
+        router: router(&db),
+        db,
+        cookie,
+    }
+}
+
+fn router(db: &Database) -> Router {
+    zingy::mount(crate::routes(db.clone(), Some(SETUP.into())))
+}
+
+/// Starts a session and returns its cookie.
+async fn session(db: &Database, duration: Duration) -> String {
+    let (user, _) = db.find_login(EMAIL).await.unwrap().unwrap();
+    let token = SessionToken::new().unwrap();
+    db.create_session(&token.digest(), user.id, duration)
+        .await
+        .unwrap();
+    cookie_pair(token.cookie(duration).to_str().unwrap())
+}
+
+/// What the browser sends back after receiving a `Set-Cookie`.
+fn cookie_pair(set_cookie: &str) -> String {
+    set_cookie.split(';').next().unwrap().into()
 }
 
 fn form(method: &str, url: &str) -> Builder {
@@ -18,25 +61,41 @@ fn form(method: &str, url: &str) -> Builder {
         .header("sec-fetch-site", "same-origin")
 }
 
-/// Returns the status, the `HX-Trigger` header and the body.
-async fn send(app: &Router, request: Request<Body>) -> (StatusCode, String, String) {
-    let r = app.clone().oneshot(request).await.unwrap();
-    let trigger = r
-        .headers()
-        .get("hx-trigger")
-        .map_or("", |v| v.to_str().unwrap())
-        .to_owned();
-    let status = r.status();
-    let body = to_bytes(r.into_body(), usize::MAX).await.unwrap();
-    (status, trigger, String::from_utf8(body.into()).unwrap())
+/// Sends a request as someone who has signed in. Returns the status, the
+/// `HX-Trigger` header and the body.
+async fn send(app: &App, mut request: Request<Body>) -> (StatusCode, String, String) {
+    request
+        .headers_mut()
+        .insert("cookie", app.cookie.parse().unwrap());
+    let r = call(&app.router, request).await;
+    let trigger = header(&r, "hx-trigger");
+    (r.status(), trigger, text(r).await)
 }
 
-async fn view(app: &Router, url: &str) -> (StatusCode, String) {
+/// Sends a request as it is.
+async fn call(router: &Router, request: Request<Body>) -> Response {
+    router.clone().oneshot(request).await.unwrap()
+}
+
+fn header(response: &Response, name: &str) -> String {
+    response
+        .headers()
+        .get(name)
+        .map_or("", |v| v.to_str().unwrap())
+        .to_owned()
+}
+
+async fn text(response: Response) -> String {
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    String::from_utf8(body.into()).unwrap()
+}
+
+async fn view(app: &App, url: &str) -> (StatusCode, String) {
     let (status, _, body) = send(app, Request::get(url).body(Body::empty()).unwrap()).await;
     (status, body)
 }
 
-async fn whole_page_or_fragment(app: &Router) {
+async fn whole_page_or_fragment(app: &App) {
     assert!(
         view(app, "/customers")
             .await
@@ -51,7 +110,7 @@ async fn whole_page_or_fragment(app: &Router) {
     assert!(page.starts_with("<!DOCTYPE html>"));
 }
 
-async fn searches_and_paginates(app: &Router) {
+async fn searches_and_paginates(app: &App) {
     let (_, html) = view(app, "/customers?q=N%C3%9A%C3%91EZ").await;
     assert!(html.contains("Camila Núñez") && !html.contains("Ana Rojas"));
     // The search text is kept, properly encoded.
@@ -62,7 +121,7 @@ async fn searches_and_paginates(app: &Router) {
     assert!(html.contains("3 / 3") && !html.contains("Next"));
 }
 
-async fn creates_edits_and_deletes(app: &Router) {
+async fn creates_edits_and_deletes(app: &App) {
     let (status, trigger, _) = send(
         app,
         form("POST", "/customers")
@@ -86,7 +145,7 @@ async fn creates_edits_and_deletes(app: &Router) {
     assert_eq!(view(app, "/customers/21").await.0, StatusCode::NOT_FOUND);
 }
 
-async fn returns_form_errors(app: &Router) {
+async fn returns_form_errors(app: &App) {
     let request = form("POST", "/customers")
         .body("name=+&email=bad".into())
         .unwrap();
@@ -98,7 +157,7 @@ async fn returns_form_errors(app: &Router) {
     assert!(html.contains("Enter a name.") && html.contains("value=\"bad\""));
 }
 
-async fn rejects_cross_site_requests(app: &Router) {
+async fn rejects_cross_site_requests(app: &App) {
     let cases = [
         (Some("cross-site"), None, StatusCode::FORBIDDEN),
         (Some("same-site"), None, StatusCode::FORBIDDEN),
@@ -123,24 +182,21 @@ async fn rejects_cross_site_requests(app: &Router) {
     }
 }
 
-async fn serves_assets_and_components(app: &Router) {
+async fn serves_assets_and_components(app: &App) {
     for url in [
         "/_zingy/htmx.js",
         "/_zingy/zingy.js",
         "/_zingy/zingy.css",
         "/components",
     ] {
-        let r = app
-            .clone()
-            .oneshot(Request::get(url).body(Body::empty()).unwrap())
-            .await
-            .unwrap();
+        let request = Request::get(url).header("cookie", &app.cookie);
+        let r = call(&app.router, request.body(Body::empty()).unwrap()).await;
         assert_eq!(r.status(), StatusCode::OK, "{url}");
         assert!(r.headers().contains_key("content-security-policy"));
     }
 }
 
-async fn treats_special_characters_as_text(app: &Router) {
+async fn treats_special_characters_as_text(app: &App) {
     for text in [
         "%25",
         "_",
@@ -169,13 +225,155 @@ async fn treats_special_characters_as_text(app: &Router) {
     );
 }
 
+async fn requires_signing_in(app: &App) {
+    let expired = session(&app.db, Duration::ZERO).await;
+    for cookie in ["", "__Host-session=", "__Host-session=0000", &expired] {
+        for url in ["/", "/customers", "/customers/1", "/components"] {
+            let request = Request::get(url)
+                .header("cookie", cookie)
+                .body(Body::empty());
+            let r = call(&app.router, request.unwrap()).await;
+            assert_eq!(
+                (r.status(), header(&r, "location").as_str()),
+                (StatusCode::SEE_OTHER, "/login")
+            );
+        }
+        let request = form("DELETE", "/customers/2")
+            .header("cookie", cookie)
+            .header("hx-request", "true");
+        let r = call(&app.router, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(header(&r, "hx-redirect"), "/login");
+    }
+    assert_eq!(
+        view(app, "/customers/2").await.0,
+        StatusCode::OK,
+        "it was not deleted"
+    );
+}
+
+async fn signs_in_and_out(app: &App) {
+    let login = async |email: &str, password: &str| {
+        let body = format!("email={email}&password={password}");
+        call(
+            &app.router,
+            form("POST", "/login").body(body.into()).unwrap(),
+        )
+        .await
+    };
+    let correct = PASSWORD.replace(' ', "+");
+    // The response doesn't reveal whether the account exists.
+    for email in [EMAIL, "nobody@example.com"] {
+        let r = login(email, "wrong").await;
+        assert_eq!(
+            (r.status(), header(&r, "set-cookie").as_str()),
+            (StatusCode::UNPROCESSABLE_ENTITY, "")
+        );
+        let html = text(r).await;
+        assert!(html.contains("Wrong email or password.") && !html.contains("value=\"wrong\""));
+    }
+
+    let r = login("TEST@example.com", &correct).await;
+    assert_eq!(header(&r, "hx-redirect"), "/");
+    let cookie = header(&r, "set-cookie");
+    assert!(cookie.ends_with("; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax"));
+    let cookie = cookie_pair(&cookie);
+    let visit = async || {
+        let request = Request::get("/customers")
+            .header("cookie", &cookie)
+            .body(Body::empty());
+        call(&app.router, request.unwrap()).await
+    };
+    let r = visit().await;
+    assert_eq!(
+        (r.status(), header(&r, "cache-control").as_str()),
+        (StatusCode::OK, "no-store")
+    );
+    assert!(text(r).await.contains("Sign out"));
+
+    let logout = form("POST", "/logout")
+        .header("cookie", &cookie)
+        .body(Body::empty());
+    let r = call(&app.router, logout.unwrap()).await;
+    assert!(header(&r, "set-cookie").contains("Max-Age=0"));
+    // The old cookie is useless, even if someone kept a copy.
+    assert_eq!(visit().await.status(), StatusCode::SEE_OTHER);
+}
+
+async fn limits_sign_in_attempts(app: &App) {
+    // With its own router, so that it doesn't block the other checks.
+    let router = router(&app.db);
+    let body = format!("email={EMAIL}&password=wrong");
+    let status = async |body: String| {
+        call(&router, form("POST", "/login").body(body.into()).unwrap())
+            .await
+            .status()
+    };
+    for _ in 0..10 {
+        assert_eq!(status(body.clone()).await, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let correct = format!("email={EMAIL}&password={}", PASSWORD.replace(' ', "+"));
+    assert_eq!(status(correct).await, StatusCode::TOO_MANY_REQUESTS);
+}
+
+/// Needs a database without users.
+async fn creates_the_first_account(db: &Database) {
+    let router = router(db);
+    let get =
+        async |url: String| call(&router, Request::get(url).body(Body::empty()).unwrap()).await;
+    let create = async |token: &str, password: &str, repeat: &str| {
+        let body =
+            format!("token={token}&name=Ana&email={EMAIL}&password={password}&repeat={repeat}");
+        call(&router, form("POST", "/setup").body(body.into()).unwrap()).await
+    };
+    let password = PASSWORD.replace(' ', "+");
+    assert!(
+        text(get("/login".into()).await)
+            .await
+            .contains("no accounts yet")
+    );
+    assert_eq!(get("/setup".into()).await.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        create("guess", &password, &password).await.status(),
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        get(format!("/setup?token={SETUP}")).await.status(),
+        StatusCode::OK
+    );
+    let html = text(create(SETUP, "short", "different").await).await;
+    assert!(
+        html.contains("between 12 and 128")
+            && html.contains("don't match")
+            && !html.contains("value=\"short\"")
+    );
+    assert!(!db.has_users().await.unwrap());
+
+    // Two at once: only one can be the first.
+    let (a, b) = tokio::join!(
+        create(SETUP, &password, &password),
+        create(SETUP, &password, &password)
+    );
+    let mut statuses = [a.status().as_u16(), b.status().as_u16()];
+    statuses.sort();
+    assert_eq!(statuses, [200, 404]);
+    assert_eq!(
+        get(format!("/setup?token={SETUP}")).await.status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn first_account_in_memory() {
+    creates_the_first_account(&Database::in_memory()).await;
+}
+
 /// Runs each check as its own test, with the data in memory.
 macro_rules! in_memory {
     ($($check:ident),* $(,)?) => {
         mod in_memory {
             $(#[tokio::test]
             async fn $check() {
-                super::$check(&super::app(super::Customers::in_memory())).await;
+                super::$check(&super::app(super::Database::in_memory()).await).await;
             })*
         }
     };
@@ -189,6 +387,9 @@ in_memory!(
     rejects_cross_site_requests,
     serves_assets_and_components,
     treats_special_characters_as_text,
+    requires_signing_in,
+    signs_in_and_out,
+    limits_sign_in_attempts,
 );
 
 /// The same checks against SQL Server (LocalDB, or `TEST_DB_HOST`), in a database that is deleted afterwards.
@@ -206,18 +407,22 @@ async fn sql_server() {
     let shared = settings.clone();
     // As a separate task, a failed check still lets the database be deleted.
     let checks = tokio::spawn(async move {
-        let first = Customers::connect(&shared).await.unwrap();
+        let first = Database::connect(&shared).await.unwrap();
         // Connecting again must not repeat the migrations.
-        let customers = Customers::connect(&shared).await.unwrap();
+        let customers = Database::connect(&shared).await.unwrap();
         drop(first);
-        let app = &app(customers);
+        creates_the_first_account(&customers).await;
+        let app = &app(customers).await;
         searches_and_paginates(app).await;
         creates_edits_and_deletes(app).await;
         returns_form_errors(app).await;
         rejects_cross_site_requests(app).await;
         treats_special_characters_as_text(app).await;
+        requires_signing_in(app).await;
+        signs_in_and_out(app).await;
+        limits_sign_in_attempts(app).await;
     });
     let result = checks.await;
-    Customers::drop_test_database(&settings).await.unwrap();
+    Database::drop_test_database(&settings).await.unwrap();
     result.unwrap();
 }

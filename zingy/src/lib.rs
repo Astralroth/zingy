@@ -4,9 +4,11 @@
 //! - [`Hx`]: typed htmx attributes.
 //! - [`Actions`]: toasts and events the server sends to the browser.
 //! - [`Site`]: the layout shared by every page.
+//! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets and basic security to your routes.
 
 mod assets;
+pub mod auth;
 pub mod components;
 mod error;
 mod hx;

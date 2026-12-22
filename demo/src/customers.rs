@@ -2,10 +2,10 @@
 
 use crate::{
     AppState,
-    data::{Customer, Page},
+    data::{Customer, Page, User},
 };
 use axum::{
-    Form, Router,
+    Extension, Form, Router,
     extract::{Path, Query, State},
     http::StatusCode,
     response::{IntoResponse, Response},
@@ -65,16 +65,13 @@ impl Input {
     fn validate(&mut self) -> Result<(), Errors> {
         self.name = self.name.trim().into();
         self.email = self.email.trim().into();
-        let valid_email = self.email.split_once('@').is_some_and(|(user, domain)| {
-            !user.is_empty() && domain.contains('.') && !self.email.contains(char::is_whitespace)
-        });
         let errors = Errors {
             name: match self.name.chars().count() {
                 0 => Some("Enter a name."),
                 1..=80 => None,
                 _ => Some("Use 80 characters or fewer."),
             },
-            email: (!valid_email || self.email.len() > 254)
+            email: (!valid_email(&self.email))
                 .then_some("Enter a valid email, like ana@example.com."),
         };
         if errors.name.is_none() && errors.email.is_none() {
@@ -85,17 +82,26 @@ impl Input {
     }
 }
 
+pub fn valid_email(email: &str) -> bool {
+    email.len() <= 254
+        && !email.contains(char::is_whitespace)
+        && email
+            .split_once('@')
+            .is_some_and(|(user, domain)| !user.is_empty() && domain.contains('.'))
+}
+
 async fn list(
     State(state): State<AppState>,
+    Extension(user): Extension<User>,
     HtmxRequest(fragment): HtmxRequest,
     Query(filter): Query<Filter>,
 ) -> Result<Html, WebError> {
-    let page = state.customers.search(&filter.q, filter.page).await?;
+    let page = state.db.search_customers(&filter.q, filter.page).await?;
     let list = list_view(&filter.q, &page);
     if fragment {
         return Ok(list);
     }
-    Ok(state.site.page("Customers", "/customers", html! {
+    Ok(state.site(&user).page("Customers", "/customers", html! {
         div."row toolbar" {
             (SearchBox::new("/customers", "#list").value(&filter.q).label("Search by name or email"))
             (Button::new("New customer").tone(Tone::Primary).hx(Hx::get("/customers/new").target("#modal")))
@@ -187,8 +193,8 @@ async fn create(
         return Ok(with_errors(None, &input, errors));
     }
     state
-        .customers
-        .create(&input.name, &input.email, input.active)
+        .db
+        .create_customer(&input.name, &input.email, input.active)
         .await?;
     Ok(done(format!("{} was added.", input.name)))
 }
@@ -199,7 +205,7 @@ async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html
         email,
         active,
         ..
-    } = state.customers.get(id).await?;
+    } = state.db.get_customer(id).await?;
     Ok(form_view(
         Some(id),
         &Input {
@@ -226,8 +232,8 @@ async fn update(
         active,
     } = input;
     state
-        .customers
-        .update(Customer {
+        .db
+        .update_customer(Customer {
             id,
             name,
             email,
@@ -238,7 +244,7 @@ async fn update(
 }
 
 async fn delete(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Response, WebError> {
-    let customer = state.customers.get(id).await?;
-    state.customers.delete(id).await?;
+    let customer = state.db.get_customer(id).await?;
+    state.db.delete_customer(id).await?;
     Ok(done(format!("{} was deleted.", customer.name)))
 }

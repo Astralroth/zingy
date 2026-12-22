@@ -81,3 +81,6 @@ dialog > header h2 { margin: 0; }
 
 #toasts { inset: auto 1rem 1rem auto; width: min(22rem, calc(100vw - 2rem)); margin: 0; padding: 0; color: inherit; background: none; border: 0; }
 #toasts .alert { margin: .5rem 0 0; }
+
+.topbar .account { display: flex; align-items: center; gap: .75rem; margin-left: auto; color: var(--muted); }
+.narrow { max-width: 26rem; }

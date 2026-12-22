@@ -1,6 +1,6 @@
-//! Customers kept in SQL Server, through Microsoft's `mssql-rs` driver.
+//! Data kept in SQL Server, through Microsoft's `mssql-rs` driver.
 
-use super::{Customer, PER_PAGE, Page};
+use super::{Customer, PER_PAGE, Page, User};
 use mssql_rs::{
     AuthMethod, Client, Config, EncryptionLevel, Pool, PooledConnection, Row, TdsManager, ToSql,
 };
@@ -8,7 +8,7 @@ use std::{process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 2] = [
+const MIGRATIONS: [(&str, &str); 3] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -17,6 +17,7 @@ const MIGRATIONS: [(&str, &str); 2] = [
         "002_sample_customers",
         include_str!("../../migrations/002_sample_customers.sql"),
     ),
+    ("003_users", include_str!("../../migrations/003_users.sql")),
 ];
 
 const LOCALDB: &str = "(localdb)\\";
@@ -169,8 +170,7 @@ impl Store {
 
     /// Runs a statement on one customer and fails if it doesn't exist.
     async fn change(&self, sql: &str, params: &[&dyn ToSql]) -> Result<(), WebError> {
-        let result = self.client().await?.execute(sql, params).await;
-        if result.map_err(internal)?.total() == 0 {
+        if self.execute(sql, params).await? == 0 {
             Err(WebError::NotFound)
         } else {
             Ok(())
@@ -230,6 +230,70 @@ impl Store {
         self.change("DELETE FROM customers WHERE id = @P1", &[&id])
             .await
     }
+
+    /// Runs a statement and returns how many rows it changed.
+    async fn execute(&self, sql: &str, params: &[&dyn ToSql]) -> Result<u64, WebError> {
+        let result = self.client().await?.execute(sql, params).await;
+        Ok(result.map_err(internal)?.total())
+    }
+
+    pub async fn has_users(&self) -> Result<bool, WebError> {
+        Ok(!self
+            .rows("SELECT TOP 1 id FROM users", &[])
+            .await?
+            .is_empty())
+    }
+
+    pub async fn create_first_user(
+        &self,
+        name: &str,
+        email: &str,
+        hash: &str,
+    ) -> Result<bool, WebError> {
+        // The lock keeps two simultaneous requests from both being the first.
+        let sql = "INSERT INTO users (name, email, password_hash)
+                   SELECT @P1, @P2, @P3
+                   WHERE NOT EXISTS (SELECT 1 FROM users WITH (TABLOCKX, HOLDLOCK))";
+        Ok(self.execute(sql, &[&name, &email, &hash]).await? == 1)
+    }
+
+    pub async fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
+        let sql = "SELECT id, name, password_hash FROM users WHERE email = @P1";
+        let rows = self.rows(sql, &[&email]).await?;
+        rows.first()
+            .map(|row| Ok((user(row)?, column(row, "password_hash")?)))
+            .transpose()
+    }
+
+    pub async fn create_session(
+        &self,
+        digest: &[u8],
+        user_id: i32,
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        let sql = "DELETE FROM sessions WHERE expires_at <= SYSUTCDATETIME();
+                   INSERT INTO sessions (digest, user_id, expires_at)
+                   VALUES (@P1, @P2, DATEADD(SECOND, @P3, SYSUTCDATETIME()))";
+        self.execute(sql, &[&digest, &user_id, &(duration.as_secs() as i32)])
+            .await?;
+        Ok(())
+    }
+
+    pub async fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        let sql = "SELECT u.id, u.name FROM sessions s JOIN users u ON u.id = s.user_id
+                   WHERE s.digest = @P1 AND s.expires_at > SYSUTCDATETIME()";
+        self.rows(sql, &[&digest])
+            .await?
+            .first()
+            .map(user)
+            .transpose()
+    }
+
+    pub async fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
+        self.execute("DELETE FROM sessions WHERE digest = @P1", &[&digest])
+            .await?;
+        Ok(())
+    }
 }
 
 fn internal(error: impl ToString) -> WebError {
@@ -239,6 +303,13 @@ fn internal(error: impl ToString) -> WebError {
 fn column<T: for<'a> mssql_rs::FromSql<'a>>(row: &Row, name: &str) -> Result<T, WebError> {
     let value = row.try_get(name).map_err(internal)?;
     value.ok_or_else(|| internal(format!("column {name} is NULL")))
+}
+
+fn user(row: &Row) -> Result<User, WebError> {
+    Ok(User {
+        id: column(row, "id")?,
+        name: column(row, "name")?,
+    })
 }
 
 fn customer(row: &Row) -> Result<Customer, WebError> {

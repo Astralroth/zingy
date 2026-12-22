@@ -43,6 +43,18 @@ the server in `TEST_DB_HOST`.
 
 If the build runs out of memory, limit it with `cargo build -j 2`.
 
+## Signing in
+
+When there are no accounts, the demo prints a link to create the first one. It only works
+once and changes every time the application starts.
+
+`zingy::auth` has the building blocks: Argon2id passwords, session cookies and a limit on
+attempts. `demo/src/account.rs` puts them together. Sessions last 12 hours, and the database
+only keeps a digest of each one.
+
+The cookie is only sent over HTTPS, except on `localhost`. In development, open the
+application at `http://localhost:3000`. In production, put it behind a proxy with HTTPS.
+
 ## Creating a component
 
 Implement `ToHtml` and you can insert it in `html!` with `(Greeting("Ana".into()))`:
@@ -69,4 +81,5 @@ Built-in texts default to English. Change them with `Site::lang`, `HxForm::save_
 add a CSP that forbids inline scripts and styles. Behind a proxy, keep the original `Host`
 header.
 
-Users, permissions, HTTPS and rate limiting are not included.
+Not included: HTTPS, roles and permissions, more than one account, password recovery and
+rate limiting by address (attempts are limited per account).

@@ -6,9 +6,18 @@ members = ["zingy", "demo"]
 axum = "0.8"
 maud = { version = "0.28", features = ["axum"] }
 serde = { version = "1", features = ["derive"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
 tower = { version = "0.5", features = ["util"] }
 
 # Dependencies without debug information: less memory and disk when building.
 [profile.dev.package."*"]
 debug = false
+
+# Password hashing is slow on purpose: without optimizing it, it takes seconds.
+[profile.dev.package.argon2]
+debug = false
+opt-level = 3
+
+[profile.dev.package.blake2]
+debug = false
+opt-level = 3

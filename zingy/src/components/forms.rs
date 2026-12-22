@@ -28,6 +28,7 @@ pub struct Field {
     value: String,
     required: bool,
     max_length: Option<usize>,
+    autocomplete: Option<&'static str>,
     error: Option<String>,
 }
 
@@ -40,6 +41,7 @@ impl Field {
             value: String::new(),
             required: false,
             max_length: None,
+            autocomplete: None,
             error: None,
         }
     }
@@ -54,6 +56,11 @@ impl Field {
     }
     pub fn required(mut self) -> Self {
         self.required = true;
+        self
+    }
+    /// What browsers and password managers fill in: `username`, `new-password`…
+    pub fn autocomplete(mut self, purpose: &'static str) -> Self {
+        self.autocomplete = Some(purpose);
         self
     }
     pub fn max_length(mut self, characters: usize) -> Self {
@@ -74,7 +81,7 @@ impl Field {
             self.error.as_deref(),
             html! {
                 input id={ "field-" (self.name) } name=(self.name) type=(self.kind)
-                    value=[value] required[self.required] maxlength=[self.max_length]
+                    value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
                     aria-describedby=[error_id(&self.name, &self.error)];
             },
@@ -216,7 +223,7 @@ pub struct HxForm {
     hx: Hx,
     fields: Html,
     save: String,
-    cancel: String,
+    cancel: Option<String>,
 }
 
 impl HxForm {
@@ -225,7 +232,7 @@ impl HxForm {
             hx,
             fields,
             save: "Save".into(),
-            cancel: "Cancel".into(),
+            cancel: Some("Cancel".into()),
         }
     }
     pub fn save_text(mut self, text: impl Into<String>) -> Self {
@@ -233,7 +240,12 @@ impl HxForm {
         self
     }
     pub fn cancel_text(mut self, text: impl Into<String>) -> Self {
-        self.cancel = text.into();
+        self.cancel = Some(text.into());
+        self
+    }
+    /// For forms that are not in a modal.
+    pub fn without_cancel(mut self) -> Self {
+        self.cancel = None;
         self
     }
 
@@ -249,7 +261,7 @@ impl HxForm {
             {
                 (self.fields)
                 div.actions {
-                    (Button::new(&self.cancel).close_modal())
+                    @if let Some(cancel) = &self.cancel { (Button::new(cancel).close_modal()) }
                     (Button::new(&self.save).tone(Tone::Primary).submit())
                 }
             }

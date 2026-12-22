@@ -1,13 +1,21 @@
-//! Customers kept in memory: they are lost when the application closes.
+//! Data kept in memory: it is lost when the application closes.
 
-use super::{Customer, PER_PAGE, Page};
-use std::sync::{Arc, Mutex, MutexGuard};
+use super::{Customer, PER_PAGE, Page, User};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, MutexGuard},
+    time::{Duration, Instant},
+};
 use zingy::WebError;
 
 #[derive(Default)]
 struct Data {
     last_id: i32,
     rows: Vec<Customer>,
+    /// The only user, with their email and password hash.
+    user: Option<(User, String, String)>,
+    /// When each session expires.
+    sessions: HashMap<Vec<u8>, Instant>,
 }
 
 #[derive(Clone)]
@@ -49,6 +57,7 @@ impl Store {
         Self(Arc::new(Mutex::new(Data {
             last_id: rows.len() as i32,
             rows,
+            ..Data::default()
         })))
     }
 
@@ -116,5 +125,59 @@ impl Store {
         } else {
             Ok(())
         }
+    }
+
+    pub fn has_users(&self) -> Result<bool, WebError> {
+        Ok(self.data()?.user.is_some())
+    }
+
+    pub fn create_first_user(&self, name: &str, email: &str, hash: &str) -> Result<bool, WebError> {
+        let mut data = self.data()?;
+        if data.user.is_some() {
+            return Ok(false);
+        }
+        data.user = Some((
+            User {
+                id: 1,
+                name: name.into(),
+            },
+            email.into(),
+            hash.into(),
+        ));
+        Ok(true)
+    }
+
+    pub fn find_login(&self, email: &str) -> Result<Option<(User, String)>, WebError> {
+        let data = self.data()?;
+        let user = data
+            .user
+            .as_ref()
+            .filter(|(_, e, _)| e.to_lowercase() == email.to_lowercase());
+        Ok(user.map(|(user, _, hash)| (user.clone(), hash.clone())))
+    }
+
+    pub fn create_session(&self, digest: &[u8], _: i32, time: Duration) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        data.sessions.retain(|_, expires| *expires > Instant::now());
+        data.sessions.insert(digest.into(), Instant::now() + time);
+        Ok(())
+    }
+
+    pub fn session_user(&self, digest: &[u8]) -> Result<Option<User>, WebError> {
+        let data = self.data()?;
+        let valid = data
+            .sessions
+            .get(digest)
+            .is_some_and(|expires| *expires > Instant::now());
+        Ok(data
+            .user
+            .as_ref()
+            .filter(|_| valid)
+            .map(|(user, ..)| user.clone()))
+    }
+
+    pub fn delete_session(&self, digest: &[u8]) -> Result<(), WebError> {
+        self.data()?.sessions.remove(digest);
+        Ok(())
     }
 }
