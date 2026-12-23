@@ -534,6 +534,72 @@ async fn filters_from_the_side(app: &App) {
     assert!(page.contains("No data"));
 }
 
+async fn saves_tasks(app: &App) {
+    // Anyone who has signed in may do it.
+    let (_, viewer) = new_user(app, "tasks.v@example.com", Role::Viewer).await;
+    let send = async |method: &str, url: &str, body: &str| {
+        let r = submit(app, method, url, &viewer, body).await;
+        (r.status(), text(r).await)
+    };
+    let url = "/components/tasks";
+    let (status, html) = send("POST", url, "text=+Buy+%3Cmilk%3E+").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.starts_with("<li class=\"todo-item\">") && html.contains(">Buy &lt;milk&gt;<"));
+    let (_, own) = html.split_once("hx-put=\"").unwrap();
+    let (own, _) = own.split_once('"').unwrap();
+    // Other tests don't touch this one.
+    let is_done = async || {
+        let (_, page) = view(app, "/components").await;
+        let (before, _) = page.split_once(&format!("hx-put=\"{own}\"")).unwrap();
+        let (_, input) = before.rsplit_once("<input").unwrap();
+        input.contains(" checked")
+    };
+    assert!(!is_done().await);
+    // Twice is the same as once.
+    for (body, done) in [("done=true", true), ("done=true", true), ("", false)] {
+        let (status, _) = send("PUT", own, body).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_eq!(is_done().await, done);
+    }
+    for _ in 0..2 {
+        assert_eq!(send("DELETE", own, "").await.0, StatusCode::NO_CONTENT);
+    }
+    assert!(!view(app, "/components").await.1.contains(own));
+    let (status, _) = send("PUT", own, "done=true").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for text in ["", "++", &"a".repeat(101)] {
+        let (status, html) = send("POST", url, &format!("text={text}")).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(!html.is_empty() && !html.contains('<'), "{html}");
+    }
+}
+
+async fn counts_votes(app: &App) {
+    let (_, viewer) = new_user(app, "votes.v@example.com", Role::Viewer).await;
+    let vote = async |url: &str, body: &str| {
+        let r = submit(app, "POST", url, &viewer, body).await;
+        assert_eq!(r.status(), StatusCode::OK);
+        text(r).await
+    };
+    let useful = "/components/useful";
+    for (body, saved, pressed) in [
+        ("vote=yes", "yes", 1),
+        ("vote=yes", "yes", 1),
+        ("vote=no", "no", 1),
+        ("vote=", "", 0),
+        ("vote=other", "", 0),
+    ] {
+        let html = vote(useful, body).await;
+        assert!(html.starts_with("<div class=\"votes row\""));
+        assert!(html.contains(&format!("data-saved=\"{saved}\"")), "{body}");
+        assert_eq!(html.matches("aria-pressed=\"true\"").count(), pressed);
+    }
+    let like = "/components/like";
+    assert!(vote(like, "vote=yes").await.contains("data-saved=\"yes\""));
+    // It has no such button.
+    assert!(vote(like, "vote=no").await.contains("data-saved=\"\""));
+}
+
 async fn receives_a_form_in_steps(app: &App) {
     let send = async |body: &str| {
         let r = submit(app, "POST", "/components/party", &app.cookie, body).await;
@@ -2136,6 +2202,8 @@ in_memory!(
     serves_assets_and_components,
     chooses_from_a_list,
     answers_the_notices,
+    saves_tasks,
+    counts_votes,
     receives_a_form_in_steps,
     edits_many_rows,
     filters_from_the_side,
@@ -2491,6 +2559,8 @@ async fn sql_server() {
         offers_shortcuts_in_the_list(app).await;
         chooses_from_a_list(app).await;
         answers_the_notices(app).await;
+        saves_tasks(app).await;
+        counts_votes(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;

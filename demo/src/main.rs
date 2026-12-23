@@ -12,17 +12,18 @@ mod users;
 
 use axum::{
     Extension, Form, Router,
-    extract::{Query, State},
+    extract::{Path, Query, State},
     http::StatusCode,
     middleware,
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post},
+    routing::{get, post, put},
 };
 use data::{Database, Role, Settings, User};
 use std::{
+    collections::HashMap,
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, LazyLock, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
@@ -93,6 +94,13 @@ fn routes(state: AppState) -> Router {
         .route("/components/orders", get(orders))
         .route("/components/prices", post(prices))
         .route("/components/facets", get(facets))
+        .route("/components/tasks", post(add_task))
+        .route(
+            "/components/tasks/{number}",
+            put(tick_task).delete(delete_task),
+        )
+        .route("/components/useful", post(vote_useful))
+        .route("/components/like", post(vote_like))
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
@@ -624,6 +632,24 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .total("Total", "$ 1,350.00")
             .notes("It can be returned within 30 days, with this sheet.")
             .to_html()).title("Sheet to print"))
+        (Card::new(html! {
+            (task_list())
+            (TodoList::new("failing-tasks", "One that fails", "/components/missing")
+                .item(TodoItem::new("It can't be saved", "/components/missing")))
+        }).title("Tasks"))
+        (Card::new(FaqList::new()
+            .question("change-password", "How do I change my password?", html! { p { "In " a href="/account" { "your account" } ". The other sessions are closed." } })
+            .question("ask-for-something", "Who can ask for something?", html! { p { "Everybody. Go to Requests and press New." } })
+            .question("regions", "Which regions have an office?", html! { p { "Tarapacá, Valparaíso and Ñuble." } })
+            .question("phones", "Does it work on phones?", html! { p { "Yes, from 360 pixels wide." } })
+            .to_html()).title("Questions"))
+        (Card::new(html! {
+            (useful_votes(&examples(), user.id))
+            p.muted { "With a single button:" }
+            (like_votes(&examples(), user.id))
+            p.muted { "One that fails:" }
+            (VoteButtons::like("failing-like", "Like", "/components/missing", 7))
+        }).title("Votes"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -954,6 +980,163 @@ async fn notices() -> Html {
 async fn add_notice() -> (Actions, ()) {
     NOTICES.fetch_add(1, Ordering::Relaxed);
     (Actions::new().event("example-notices"), ())
+}
+
+/// What the examples of [`TodoList`] and [`VoteButtons`] save. The tasks are for everybody and
+/// the votes are of each person, until it restarts.
+struct Examples {
+    tasks: Vec<Task>,
+    last_task: u32,
+    useful: HashMap<i32, Vote>,
+    likes: HashMap<i32, Vote>,
+}
+
+struct Task {
+    number: u32,
+    text: String,
+    done: bool,
+}
+
+impl Task {
+    fn item(&self) -> TodoItem {
+        let url = format!("/components/tasks/{}", self.number);
+        TodoItem::new(&self.text, url).done(self.done)
+    }
+}
+
+static EXAMPLES: LazyLock<Mutex<Examples>> = LazyLock::new(|| {
+    let tasks = [
+        ("Order the laptops", true),
+        ("Call the supplier", false),
+        ("Water the plants", false),
+    ];
+    let tasks = (1..).zip(tasks).map(|(number, (text, done))| Task {
+        number,
+        text: text.into(),
+        done,
+    });
+    Mutex::new(Examples {
+        tasks: tasks.collect(),
+        last_task: 3,
+        useful: HashMap::new(),
+        likes: HashMap::new(),
+    })
+});
+
+fn examples() -> MutexGuard<'static, Examples> {
+    EXAMPLES.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+const TASK_LENGTH: u32 = 100;
+
+fn task_list() -> TodoList {
+    let list = TodoList::new("example-tasks", "Before Friday", "/components/tasks");
+    let list = list.max_length(TASK_LENGTH);
+    let examples = examples();
+    examples
+        .tasks
+        .iter()
+        .fold(list, |list, task| list.item(task.item()))
+}
+
+#[derive(serde::Deserialize)]
+struct NewTask {
+    #[serde(default)]
+    text: String,
+}
+
+async fn add_task(Form(NewTask { text }): Form<NewTask>) -> Response {
+    let wrong = |text: &str| (StatusCode::UNPROCESSABLE_ENTITY, html! { (text) }).into_response();
+    let text = text.trim();
+    if text.is_empty() {
+        return wrong("Enter what has to be done.");
+    }
+    // Like browsers count.
+    if text.encode_utf16().count() > TASK_LENGTH as usize {
+        return wrong("It is too long.");
+    }
+    let mut examples = examples();
+    if examples.tasks.len() >= 30 {
+        return wrong("There are too many. Delete one first.");
+    }
+    examples.last_task += 1;
+    let task = Task {
+        number: examples.last_task,
+        text: text.into(),
+        done: false,
+    };
+    let item = task.item().to_html();
+    examples.tasks.push(task);
+    item.into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct Tick {
+    #[serde(default)]
+    done: bool,
+}
+
+async fn tick_task(Path(number): Path<u32>, Form(Tick { done }): Form<Tick>) -> StatusCode {
+    let mut examples = examples();
+    let Some(task) = examples.tasks.iter_mut().find(|t| t.number == number) else {
+        return StatusCode::NOT_FOUND;
+    };
+    task.done = done;
+    StatusCode::NO_CONTENT
+}
+
+/// If someone else has already deleted it, it is just as well.
+async fn delete_task(Path(number): Path<u32>) -> StatusCode {
+    examples().tasks.retain(|task| task.number != number);
+    StatusCode::NO_CONTENT
+}
+
+/// How many there are of one, besides those that the example starts with.
+fn count_votes(votes: &HashMap<i32, Vote>, vote: Vote) -> u64 {
+    votes.values().filter(|other| **other == vote).count() as u64
+}
+
+fn useful_votes(examples: &Examples, user: i32) -> VoteButtons {
+    let votes = &examples.useful;
+    let [yes, no] = [Vote::Yes, Vote::No].map(|vote| count_votes(votes, vote));
+    let url = "/components/useful";
+    VoteButtons::new("example-useful", "Was this useful?", url, 12 + yes, 3 + no)
+        .chosen(votes.get(&user).copied())
+}
+
+fn like_votes(examples: &Examples, user: i32) -> VoteButtons {
+    let votes = &examples.likes;
+    let count = 41 + count_votes(votes, Vote::Yes);
+    VoteButtons::like("example-like", "Like", "/components/like", count)
+        .chosen(votes.get(&user).copied())
+}
+
+#[derive(serde::Deserialize)]
+struct SentVote {
+    #[serde(default)]
+    vote: String,
+}
+
+/// Leaves it as it was sent, so that sending it twice is the same as once.
+fn save_vote(votes: &mut HashMap<i32, Vote>, user: i32, vote: Option<Vote>) {
+    match vote {
+        Some(vote) => votes.insert(user, vote),
+        None => votes.remove(&user),
+    };
+}
+
+async fn vote_useful(Extension(user): Extension<User>, Form(sent): Form<SentVote>) -> Html {
+    let mut examples = examples();
+    save_vote(&mut examples.useful, user.id, Vote::read(&sent.vote));
+    useful_votes(&examples, user.id).to_html()
+}
+
+async fn vote_like(Extension(user): Extension<User>, Form(sent): Form<SentVote>) -> Html {
+    // There is no other button.
+    let vote = Vote::read(&sent.vote).filter(|vote| *vote == Vote::Yes);
+    let mut examples = examples();
+    save_vote(&mut examples.likes, user.id, vote);
+    like_votes(&examples, user.id).to_html()
 }
 
 /// In how many seconds from now, for the examples.

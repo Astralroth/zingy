@@ -97,6 +97,7 @@ pub struct Details {
     body: Html,
     open: bool,
     group: Option<String>,
+    id: Option<String>,
 }
 
 impl Details {
@@ -106,6 +107,7 @@ impl Details {
             body,
             open: false,
             group: None,
+            id: None,
         }
     }
     pub fn open(mut self) -> Self {
@@ -117,10 +119,15 @@ impl Details {
         self.group = Some(name.into());
         self
     }
+    /// For [`FaqList`](super::FaqList), where a link to it opens it.
+    pub(super) fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
 
     pub(super) fn html(&self) -> Html {
         html! {
-            details open[self.open] name=[&self.group] {
+            details id=[&self.id] open[self.open] name=[&self.group] {
                 summary { (self.title) }
                 div { (self.body) }
             }

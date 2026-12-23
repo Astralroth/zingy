@@ -1537,6 +1537,131 @@
     print();
   });
 
+  // TodoList. Each request only changes its own task, and ticks nothing at all, so what is
+  // pressed meanwhile isn't lost: htmx sends the last state once the one before has arrived.
+  const countTasks = (todo) => {
+    const boxes = [...todo.querySelectorAll(".todo-item [type=checkbox]")];
+    const count = boxes.filter((box) => !box.checked).length;
+    const status = todo.querySelector("[role=status]");
+    const { left, done, empty } = status.dataset;
+    const text = !boxes.length ? empty : count ? fill(left, { count }) : done;
+    if (status.textContent !== text) status.textContent = text;
+  };
+  document.addEventListener("change", (e) => {
+    if (e.target.matches(".todo-item [type=checkbox]")) countTasks(e.target.closest(".todo"));
+  });
+  let removedAt = -Infinity;
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    const { xhr, target, requestConfig: { elt, formData } } = e.detail;
+    // What isn't right is only shown for a new task. Here, htmx would do as if it had worked.
+    if (xhr.status >= 400 && elt.matches(".votes, .todo-item *")) {
+      e.detail.shouldSwap = false;
+      e.detail.isError = true;
+    } else if (xhr.status >= 400 && elt.matches(".todo-add") && e.detail.shouldSwap) {
+      e.detail.target = elt.querySelector(".error");
+      e.detail.swapOverride = "innerHTML";
+      elt.querySelector("input").setAttribute("aria-invalid", "true");
+    } else if (elt.matches(".todo-item .button")) {
+      // Also with a 204.
+      e.detail.shouldSwap = true;
+      removedAt = performance.now();
+      if (!target.contains(document.activeElement)) return;
+      const next = target.nextElementSibling ?? target.previousElementSibling;
+      (next ?? target.closest(".todo").querySelector(".todo-add")).querySelector("input").focus();
+    } else if (elt.matches(".votes")) {
+      // VoteButtons: something else was chosen meanwhile, and its own answer will come.
+      elt.dataset.saved = formData.get("vote");
+      if (elt.dataset.vote !== elt.dataset.saved) e.detail.shouldSwap = false;
+    }
+  });
+  // The second click of a double one falls on the task that has taken its place.
+  document.addEventListener("click", (e) => {
+    if (performance.now() - removedAt < 500 && e.target.closest?.(".todo-item .button")) e.stopPropagation();
+  }, true);
+  document.addEventListener("htmx:afterRequest", (e) => {
+    const { target: elt, detail: { xhr, successful, requestConfig: { formData } } } = e;
+    if (elt.matches?.(".todo-item [type=checkbox]")) {
+      // The default is what the server has.
+      if (successful) elt.defaultChecked = formData.has("done");
+      else elt.checked = elt.defaultChecked;
+    } else if (elt.matches?.(".todo-add") && successful && xhr.status < 400) {
+      const input = elt.querySelector("input");
+      // Unless the next one is already being typed.
+      if (input.value === formData.get("text")) input.value = "";
+      input.removeAttribute("aria-invalid");
+      elt.querySelector(".error").textContent = "";
+      if (elt.contains(document.activeElement)) input.focus();
+    }
+    // After deleting one, this comes from its list.
+    const todo = elt.closest?.(".todo");
+    if (todo) countTasks(todo);
+  });
+
+  // FaqList. By words, in any order.
+  const findQuestions = (faq) => {
+    const words = plain(faq.querySelector(":scope > [type=search]").value).split(/\s+/);
+    let count = 0;
+    for (const question of faq.querySelectorAll(":scope > details")) {
+      const text = plain(`${question.querySelector("summary").textContent} ${question.querySelector(".answer").textContent}`);
+      question.hidden = !words.every((word) => text.includes(word));
+      if (!question.hidden) count++;
+    }
+    const status = faq.querySelector(":scope > [role=status]");
+    const text = count ? fill(status.dataset.count, { count }) : status.dataset.none;
+    if (status.textContent !== text) status.textContent = text;
+  };
+  document.addEventListener("input", (e) => {
+    if (e.target.matches(".faq > [type=search]")) findQuestions(e.target.parentElement);
+  });
+  // The one in the address.
+  const openQuestion = (arrived) => {
+    let question;
+    try {
+      question = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    } catch {}
+    if (!question?.matches(".faq > details") || !arrived.contains(question)) return;
+    if (question.hidden) {
+      const faq = question.parentElement;
+      faq.querySelector(":scope > [type=search]").value = "";
+      findQuestions(faq);
+    }
+    question.open = true;
+    question.scrollIntoView();
+  };
+  document.addEventListener("htmx:load", (e) => openQuestion(e.detail.elt));
+  addEventListener("hashchange", () => openQuestion(document));
+
+  // VoteButtons. `data-vote` is what is shown, and `data-saved` what the server has.
+  const showVote = (votes, vote) => {
+    votes.dataset.vote = vote;
+    for (const button of votes.querySelectorAll("button")) {
+      const pressed = button.value === vote;
+      button.setAttribute("aria-pressed", pressed);
+      button.querySelector(".count").textContent = Number(button.dataset.others) + (pressed ? 1 : 0);
+    }
+  };
+  let lastVote = { at: -Infinity };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".votes button");
+    if (!button) return;
+    // The second click of a double one would take it back.
+    const now = performance.now();
+    if (button.id === lastVote.id && now - lastVote.at < 500) return;
+    lastVote = { id: button.id, at: now };
+    const votes = button.closest(".votes");
+    showVote(votes, button.value === votes.dataset.vote ? "" : button.value);
+    htmx.trigger(votes, "vote");
+  });
+  // Read as it is sent: one that was waiting takes the last choice.
+  document.addEventListener("htmx:configRequest", (e) => {
+    if (e.target.matches?.(".votes")) e.detail.formData.set("vote", e.target.dataset.vote);
+  });
+  document.addEventListener("htmx:afterRequest", (e) => {
+    const { target: votes, detail: { successful, requestConfig } } = e;
+    if (successful || !votes.matches?.(".votes")) return;
+    if (votes.dataset.vote === requestConfig.formData.get("vote")) showVote(votes, votes.dataset.saved);
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
