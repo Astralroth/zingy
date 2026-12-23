@@ -437,6 +437,33 @@
     dialog.showModal();
   });
 
+  // PageIndex. The address of each part comes from its title, so that it can be shared.
+  const index = document.querySelector(".page-index");
+  if (index) {
+    for (const title of document.querySelectorAll("main h2")) {
+      // Titles inside of a part.
+      if (title.closest(".board, .calendar")) continue;
+      if (!title.id) {
+        const name = title.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
+        let id = name;
+        for (let n = 2; document.getElementById(id); n++) id = `${name}-${n}`;
+        title.id = id;
+      }
+      const [item, link] = [document.createElement("li"), document.createElement("a")];
+      link.href = `#${encodeURIComponent(title.id)}`;
+      link.textContent = title.textContent;
+      item.append(link);
+      index.querySelector("ul").append(item);
+    }
+    index.hidden = !index.querySelector("li");
+    // The browser looked for it before it had its name.
+    if (location.hash.length > 1) {
+      try {
+        document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+      } catch {}
+    }
+  }
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

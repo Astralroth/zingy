@@ -43,6 +43,25 @@ impl Breadcrumbs {
     }
 }
 
+/// Links to each part of a long page. It finds them on its own: they are the titles of the
+/// cards and any other `h2`.
+#[derive(Clone, Debug)]
+pub struct PageIndex(String);
+
+impl PageIndex {
+    /// `title` goes before the links, such as "On this page".
+    pub fn new(title: impl Into<String>) -> Self {
+        Self(title.into())
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            // Filled and shown by zingy.js.
+            nav.page-index aria-label=(self.0) hidden { strong { (self.0) } ul {} }
+        }
+    }
+}
+
 /// Button with a question mark that explains something next to it. It also works by touch
 /// and with the keyboard, unlike what only appears on hover. The `id` must be unique on
 /// the page.
@@ -149,6 +168,7 @@ impl Tree {
 pub struct Lazy {
     url: String,
     trigger: &'static str,
+    lines: usize,
     texts: [String; 3],
 }
 
@@ -157,6 +177,7 @@ impl Lazy {
         Self {
             url: url.into(),
             trigger: "load",
+            lines: 0,
             texts: [
                 "Loading…".into(),
                 "It could not be loaded.".into(),
@@ -167,6 +188,12 @@ impl Lazy {
     /// Waits until it comes into view.
     pub fn when_visible(mut self) -> Self {
         self.trigger = "revealed";
+        self
+    }
+    /// Shows the outline of this many lines meanwhile, instead of the text. The closer to
+    /// what arrives, the less the page moves.
+    pub fn lines(mut self, lines: usize) -> Self {
+        self.lines = lines;
         self
     }
     /// Text while it loads, if it fails and of the button to try again.
@@ -185,7 +212,12 @@ impl Lazy {
         let again = Hx::get(&self.url).target("closest .lazy").swap("outerHTML");
         html! {
             div.lazy hx-get=(self.url) hx-trigger=(self.trigger) hx-target="this" hx-swap="outerHTML" {
-                p.loading role="status" { span.spinner aria-hidden="true" {} (loading) }
+                div.loading role="status" {
+                    @if self.lines == 0 { span.spinner aria-hidden="true" {} (loading) } @else {
+                        span.unseen { (loading) }
+                        @for _ in 0..self.lines { div.outline {} }
+                    }
+                }
                 // Shown by zingy.js.
                 div.failed hidden { p { (failed) } (Button::new(retry).hx(again)) }
             }

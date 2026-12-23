@@ -30,7 +30,7 @@ pub use forms::{
 pub use inputs::{DateRange, InlineEdit, NumberField};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
-pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, Tree};
+pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use text::LinkedText;
 
 /// Lets each component be inserted in `html!` with `(component)`.
@@ -45,6 +45,7 @@ macro_rules! insertable {
 }
 
 insertable!(
+    PageIndex,
     LinkedText,
     PictureLink,
     Tree,

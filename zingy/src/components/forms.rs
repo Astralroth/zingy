@@ -379,6 +379,7 @@ pub struct RadioGroup {
     label: String,
     options: Vec<(String, String)>,
     value: String,
+    buttons: bool,
     error: Option<String>,
 }
 
@@ -389,11 +390,17 @@ impl RadioGroup {
             label: label.into(),
             options: Vec::new(),
             value: String::new(),
+            buttons: false,
             error: None,
         }
     }
     pub fn option(mut self, value: impl Into<String>, text: impl Into<String>) -> Self {
         self.options.push((value.into(), text.into()));
+        self
+    }
+    /// Shows them as buttons side by side, for a few options with short texts.
+    pub fn as_buttons(mut self) -> Self {
+        self.buttons = true;
         self
     }
     /// The one chosen. If it isn't among the options, none is.
@@ -413,10 +420,12 @@ impl RadioGroup {
                 aria-describedby=[error_id(&self.name, &self.error)]
             {
                 legend { (self.label) }
-                @for (value, text) in &self.options {
-                    label.checkbox {
-                        input type="radio" name=(self.name) value=(value) checked[*value == self.value];
-                        (text)
+                div.joined[self.buttons] {
+                    @for (value, text) in &self.options {
+                        label.checkbox {
+                            input type="radio" name=(self.name) value=(value) checked[*value == self.value];
+                            (text)
+                        }
                     }
                 }
                 @if let Some(error) = &self.error {

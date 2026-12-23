@@ -233,6 +233,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         ("Danger", Tone::Danger),
     ];
     state.site(&user).page("Components", "/components", html! {
+        (PageIndex::new("On this page"))
         (Card::new(html! {
             div.row {
                 @for (text, tone) in tones { (Button::new(text).tone(tone)) }
@@ -259,6 +260,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
             (Autocomplete::new("offices", "Regions with an office", "/components/regions").several([(12, "Metropolitana")]))
             (RadioGroup::new("size", "Size").option("s", "Small").option("m", "Medium").option("l", "Large").value("m"))
+            (RadioGroup::new("view", "View").option("day", "Day").option("week", "Week").option("month", "Month").value("week").as_buttons())
             (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("wed", "Wednesday", false).option("fri", "Friday", true))
             (Checkbox::new("news", "Receive news").checked(true))
             (Checkbox::new("dark", "Quiet hours").switch().checked(true))
@@ -335,7 +337,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .to_html()).title("Timeline"))
         (Card::new(EmptyState::new("There are no orders yet").text("They will appear here.")
             .action(Button::new("New order").tone(Tone::Primary).to_html()).to_html()).title("Empty state"))
-        (Card::new(Lazy::new("/components/slow").when_visible().to_html()).title("Loaded afterwards"))
+        (Card::new(Lazy::new("/components/slow").when_visible().lines(2).to_html()).title("Loaded afterwards"))
     })
 }
 

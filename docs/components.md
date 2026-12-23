@@ -27,6 +27,7 @@ fn form(name: &str, error: Option<&str>) -> Html {
         (Field::new("name", "Name").value(name).required().max_length(80).error(error))
         (Field::new("city", "City").hint("Any city.").suggestions(["Arica", "Iquique"]))
         (Select::new("area", "Area").option("it", "IT").option("hr", "People").value("it"))
+        (RadioGroup::new("view", "View").option("day", "Day").option("week", "Week").as_buttons())
         (RadioGroup::new("size", "Size").option("s", "Small").option("l", "Large").value("s"))
         (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("fri", "Friday", false))
         (NumberField::new("copies", "Copies").value(1).range(1..=20).unit("pages"))
@@ -211,10 +212,15 @@ With `Live`, `event` reaches the pages that other people have open too. For some
 page already shows, `announce` tells only the others. Give an `id` to the links and buttons of
 what reloads: that way, whoever uses the keyboard stays where they were.
 
+## Long pages
+
+`PageIndex::new("On this page")` links to each part of the page: the titles of the cards and any
+other `h2`. It finds them on its own, and their addresses can be shared.
+
 ## What takes long
 
 `Lazy` requests a part of the page once the rest is on screen, and offers to try again if it
-fails. With `when_visible`, it waits until someone scrolls to it.
+fails. With `lines`, it shows the outline of what is coming. With `when_visible`, it waits until someone scrolls to it.
 
 ```rust
 use zingy::prelude::*;

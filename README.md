@@ -131,9 +131,9 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Calendar`, `Board`, `Timeline`, `Diff`, `LinkedText`, `PictureLink`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
-| Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `Lazy`, `Site::quick_search` (Ctrl+K) |
+| Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
