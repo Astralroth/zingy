@@ -414,6 +414,27 @@ assert_eq!(DateTimeField::utc("2026-12-22T15:04:05Z").as_deref(), Some("2026-12-
 assert_eq!(DateTimeField::utc("tomorrow"), None);
 ```
 
+`Schedule` puts events on the hours of a week, `Gantt` puts tasks on the days they take, and
+`Gauge` says how close a number is to its limits:
+
+```rust
+use zingy::prelude::*;
+
+// Minutes from midnight. Those at the same time go side by side.
+let week = Schedule::new("This week", ["Mon 21", "Tue 22", "Wed 23"])
+    .hours(8, 20)
+    .event(ScheduleEvent::new(0, 9 * 60, 10 * 60 + 30, "Planning").link("/meetings/7"))
+    .event(ScheduleEvent::new(0, 10 * 60, 11 * 60, "Late order").tone(Tone::Danger));
+
+// Also with the `NaiveDate` of chrono. The last number is how much is done.
+let plan = Gantt::new("Move to the new office")
+    .today("2026-12-22")
+    .task("Paint", "2026-12-14", "2026-12-23", Some(80))
+    .task("Move", "2026-12-28", "2026-12-28", None);
+
+let disk = Gauge::new("Disk", 78.5).unit("%").warning_from(70).danger_from(90);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

@@ -425,6 +425,38 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
                 (PasswordStrength::new("new-secret").avoid(["account"]))
             }
         }).title("Password strength"))
+        (Card::new(Schedule::new("Week of December 21", ["Mon 21", "Tue 22", "Wed 23", "Thu 24", "Fri 25"])
+            .event(ScheduleEvent::new(0, 9 * 60, 10 * 60 + 30, "Planning").link("/requests"))
+            .event(ScheduleEvent::new(0, 10 * 60, 12 * 60, "Interviews"))
+            .event(ScheduleEvent::new(0, 11 * 60, 11 * 60 + 15, "Call the supplier").tone(Tone::Neutral))
+            .event(ScheduleEvent::new(1, 7 * 60, 9 * 60, "Backup, from before the first hour").tone(Tone::Warning))
+            .event(ScheduleEvent::new(2, 14 * 60, 16 * 60, "Training").tone(Tone::Success))
+            .event(ScheduleEvent::new(3, 20 * 60, 23 * 60, "Dinner, after the last hour"))
+            .event(ScheduleEvent::new(4, 0, 24 * 60, "Closed: holiday").tone(Tone::Danger))
+            .to_html()).title("Schedule"))
+        (Card::new({
+            let today = chrono::Local::now().date_naive();
+            let day = |n: i64| today + chrono::Duration::days(n);
+            html! {
+                (Gantt::new("Move to the new office").today(today)
+                    .task("Find a place", day(-12), day(-5), Some(100))
+                    .task("Paint and install the network", day(-4), day(6), Some(40))
+                    .task("Move", day(7), day(7), Some(0))
+                    .task("Training", day(5), day(14), None))
+                br;
+                (Gantt::new("Projects of the year").today(today)
+                    .task("Website", day(-200), day(-60), Some(100))
+                    .task("Mobile application", day(-90), day(150), Some(35)))
+            }
+        }).title("Tasks over time"))
+        (Card::new(html! {
+            div.row {
+                (Gauge::new("Memory", 45).unit("%").warning_from(70).danger_from(90))
+                (Gauge::new("Disk", 78.5).unit("%").warning_from(70).danger_from(90))
+                (Gauge::new("Requests per minute", 1240).range(0, 1000).warning_from(700).danger_from(900))
+                (Gauge::new("Temperature", 21).range(-10, 40).unit(" °C"))
+            }
+        }).title("Gauges"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

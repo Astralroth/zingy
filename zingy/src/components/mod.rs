@@ -20,6 +20,7 @@ mod lists;
 mod navigation;
 mod people;
 mod structure;
+mod planning;
 mod text;
 mod wayfinding;
 
@@ -48,6 +49,7 @@ pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
+pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 
@@ -73,6 +75,9 @@ insertable!(
     ChoiceGrid,
     SortableList,
     TransferList,
+    Schedule,
+    Gantt,
+    Gauge,
     Donut,
     Sparkline,
     StackedBars,
