@@ -14,6 +14,7 @@ mod display;
 mod entries;
 mod exploring;
 mod forms;
+mod grids;
 mod guidance;
 mod guided;
 mod heatmap;
@@ -50,6 +51,7 @@ pub use exploring::{
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
+pub use grids::{GoodWhen, KeyFigure, KeyFigures, PivotTable, TreeRow, TreeTable};
 pub use guidance::{Checklist, Notice, NotificationBell, Tour};
 pub use guided::{DateTimeField, PasswordStrength, Wizard};
 pub use heatmap::Heatmap;
@@ -86,6 +88,9 @@ insertable!(
     FileList,
     FormattedText,
     ReadMore,
+    KeyFigures,
+    PivotTable,
+    TreeTable,
     Comparison,
     EditableTable,
     Facets,

@@ -236,6 +236,28 @@ async fn health(State(state): State<AppState>) -> (StatusCode, &'static str) {
 }
 
 /// Showcase of every component.
+fn accounts() -> TreeTable {
+    let row = |name, now: u32, before: u32| TreeRow::new(name, [now, before].map(|n| n.to_html()));
+    TreeTable::new("Accounts", ["Account", "This year", "Last year"])
+        .numeric([1, 2])
+        .row(
+            row("Assets", 1840, 1615)
+                .row(
+                    row("Current", 640, 515)
+                        .row(
+                            row("Cash", 210, 180)
+                                .row(row("Santiago office", 150, 130))
+                                .row(row("Valparaíso office", 60, 50)),
+                        )
+                        .row(row("Customers", 430, 335)),
+                )
+                .row(row("Fixed", 1200, 1100).row(row("Buildings", 1200, 1100)))
+                .open(),
+        )
+        .row(row("Debts", 720, 790).row(row("Suppliers", 720, 790)))
+        .row(row("Equity", 1120, 825))
+}
+
 async fn components(State(state): State<AppState>, Extension(user): Extension<User>) -> Html {
     let tones = [
         ("Neutral", Tone::Neutral),
@@ -543,6 +565,26 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             }))
             .to_html()).title("Side by side"))
         (Card::new(products_view(&[])).title("Filters at the side"))
+        (Card::new(PivotTable::new("Orders by area and month", [
+                ("Systems", "Oct", 14), ("Sales", "Oct", 32), ("Systems", "Nov", 9), ("Sales", "Dec", 41),
+                ("People", "Nov", 3), ("Sales", "Oct", 6), ("Systems", "Dec", 21), ("People", "Dec", 0),
+            ])
+            .rows(["People", "Sales", "Systems"])
+            .columns(["Oct", "Nov", "Dec"])
+            .shaded()
+            .links(|area, _| (area == "Sales").then(|| "/components".into()))
+            .to_html()).title("Crossed by two fields"))
+        (Card::new(accounts().to_html()).title("Rows inside rows"))
+        (Card::new(KeyFigures::new("against November")
+            .figure(KeyFigure::new("Sales", "$ 48,200").change(12.5, "%", GoodWhen::Up)
+                .line(Sparkline::new("Sales by month", [31, 35, 33, 40, 43, 48]))
+                .target("Target: $ 60,000", 48_200, 60_000))
+            .figure(KeyFigure::new("Complaints", 17).change(4, "", GoodWhen::Down)
+                .line(Sparkline::new("Complaints by month", [9, 12, 8, 11, 13, 17])))
+            .figure(KeyFigure::new("Time to answer", "3.5 h").change(-0.8, " h", GoodWhen::Down)
+                .target("Answered within a day", 132, 120))
+            .figure(KeyFigure::new("People", 86).change(0, "", GoodWhen::Neither))
+            .to_html()).title("Key figures"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

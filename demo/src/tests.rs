@@ -1439,6 +1439,68 @@ async fn summarizes_and_exports_requests(app: &App) {
     assert!(to_bytes(empty, usize::MAX).await.unwrap().len() < file.len());
 }
 
+async fn crosses_requests_by_category_and_priority(app: &App) {
+    use crate::data::{NewRequest, Priority};
+    app.db.create_category("<Crossed>").await.unwrap();
+    let categories = app.db.list_categories().await.unwrap();
+    let id = categories
+        .iter()
+        .find(|c| c.name == "<Crossed>")
+        .unwrap()
+        .id;
+    for (title, priority, category_id) in [
+        ("Crossed a", Priority::Urgent, Some(id)),
+        ("Crossed b", Priority::Urgent, Some(id)),
+        ("Crossed c", Priority::Low, Some(id)),
+        ("Crossed d", Priority::Low, None),
+    ] {
+        let new = NewRequest {
+            title: title.into(),
+            description: "x".into(),
+            priority,
+            category_id,
+            due: None,
+        };
+        app.db.create_request(1, &new).await.unwrap();
+    }
+    let get = async |url: &str| {
+        let request = Request::get(url).header("cookie", &app.cookie);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    let html = get("/summary").await;
+    let table = html.split("aria-label=\"Pending requests by category and priority\"");
+    let table = table.last().unwrap().split("</table>").next().unwrap();
+    let row = table
+        .split("<tr>")
+        .find(|row| row.contains("&lt;Crossed&gt;</th>"));
+    let row = row.unwrap();
+    assert!(row.contains("&lt;Crossed&gt;, Urgent: 2\">2</a>"), "{row}");
+    assert!(row.contains("&lt;Crossed&gt;, Low: 1\">1</a>"), "{row}");
+    assert!(row.contains("total\">3</td>"), "{row}");
+    // Without a category there is no list to go to.
+    let none = table.split("<tr>").find(|row| row.contains(">None</th>"));
+    assert!(!none.unwrap().contains("<a "));
+    let pending = crate::data::RequestFilter {
+        pending: true,
+        ..Default::default()
+    };
+    let pending = app.db.all_requests(&pending, 1000).await.unwrap().len();
+    assert!(table.contains(&format!(
+        "<td class=\"numeric\">{pending}</td></tr></tfoot>"
+    )));
+    // Each number leads to those same requests.
+    let link = row
+        .split("href=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let list = get(&link.replace("&amp;", "&")).await;
+    assert!(list.contains("Crossed a") && list.contains("Crossed b"));
+    assert!(!list.contains("Crossed c") && !list.contains("Crossed d"));
+}
+
 async fn finds_what_each_one_can_see(app: &App) {
     let (_, mine) = new_user(app, "find.m@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "find.o@example.com", Role::Viewer).await;
@@ -2102,6 +2164,7 @@ in_memory!(
     moves_requests_on_the_board,
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
+    crosses_requests_by_category_and_priority,
     follows_requests,
 );
 
@@ -2453,6 +2516,7 @@ async fn sql_server() {
         moves_requests_on_the_board(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
+        crosses_requests_by_category_and_priority(app).await;
         follows_requests(app).await;
         survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;

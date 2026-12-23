@@ -85,6 +85,29 @@ pub async fn summary(
             };
             (name, found)
         });
+    let none = "None";
+    let entries = requests.iter().map(|r| {
+        let category = r.category.as_deref().unwrap_or(none);
+        (category, r.priority.label(), 1)
+    });
+    let categories = group(&requests, |r| r.categorized()).into_keys();
+    let categories: Vec<_> = categories.flatten().collect();
+    let crossed = PivotTable::new("Pending requests by category and priority", entries)
+        .rows(categories.iter().map(|(name, _)| name))
+        .columns(Priority::ALL.into_iter().rev().map(Priority::label))
+        .shaded()
+        .empty_text("Nothing is pending.")
+        .links(|category, priority| {
+            // The list can't look for the ones without a category.
+            let (_, id) = categories.iter().find(|(name, _)| name == category)?;
+            let priority = Priority::ALL.into_iter().find(|p| p.label() == priority)?;
+            let filter = Filter {
+                category: id.to_string(),
+                priority: priority.name().into(),
+                ..pending()
+            };
+            Some(filter.url())
+        });
     let states = [Status::InProgress, Status::Open];
     let load = StackedBars::new("Pending requests by person", states.map(Status::label));
     let load = group(&requests, |r| r.assigned())
@@ -128,6 +151,7 @@ pub async fn summary(
             (Card::new(hours.to_html()).title("When they are requested"))
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
+            (Card::new(crossed.to_html()).title("By category and priority"))
             (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))
         }
     };

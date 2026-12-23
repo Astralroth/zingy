@@ -754,6 +754,48 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .facets details details > div { padding: 0; }
 .facets details details > summary { position: relative; padding: .4rem .6rem; font-size: .95rem; font-weight: 400; color: var(--primary); }
 .facets details[open] > summary .more, .facets details:not([open]) > summary .less { display: none; }
+.pivot :is(th, td):not(:first-child) { padding-inline: .75rem; }
+.pivot .total { font-weight: 600; border-left: 1px solid var(--border); }
+.pivot tbody tr:last-child th { border-bottom: 0; }
+.pivot tfoot :is(th, td) { font-weight: 600; color: var(--text); border-top: 1px solid var(--field-border); border-bottom: 0; }
+/* Light enough for the number to be read on all of them. */
+.pivot .shade-1 { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); }
+.pivot .shade-2 { background: color-mix(in srgb, var(--primary) 18%, var(--surface)); }
+.pivot .shade-3 { background: color-mix(in srgb, var(--primary) 28%, var(--surface)); }
+.pivot .shade-4 { background: color-mix(in srgb, var(--primary) 38%, var(--surface)); }
+.pivot [class*=shade-] a { color: inherit; }
+.tree-table tbody th { padding-block: .25rem; font-weight: 400; }
+.tree-table tbody :is(button, .leaf) { position: relative; display: block; padding: .35rem 0 .35rem 1.25rem; }
+.tree-table button { max-width: 100%; font: inherit; font-weight: 600; color: inherit; text-align: left; overflow-wrap: break-word; cursor: pointer; background: none; border: 0; border-radius: 6px; }
+.tree-table button:hover { color: var(--primary); }
+.tree-table button::before { content: "▸" / ""; position: absolute; left: .15rem; color: var(--muted); }
+.tree-table button[aria-expanded=true]::before { rotate: 90deg; }
+.tree-table .depth-1 { padding-left: 1.25rem; }
+.tree-table .depth-2 { padding-left: 2.5rem; }
+.tree-table .depth-3 { padding-left: 3.75rem; }
+.tree-table .depth-4 { padding-left: 5rem; }
+.tree-table .depth-5 { padding-left: 6.25rem; }
+/* The last one in sight, whatever is closed after it. */
+.tree-table tbody tr:nth-last-child(1 of :not([hidden])) > * { border-bottom: 0; }
+@media (max-width: 40rem) {
+  .tree-table tr > :first-child:not([colspan]) { max-width: 11rem; }
+  .tree-table .depth-1 { padding-left: .6rem; }
+  .tree-table .depth-2 { padding-left: 1.2rem; }
+  .tree-table .depth-3 { padding-left: 1.8rem; }
+  .tree-table .depth-4 { padding-left: 2.4rem; }
+  .tree-table .depth-5 { padding-left: 3rem; }
+}
+/* Everything is in sight, and the buttons do nothing. */
+@media (scripting: none) { .tree-table button { pointer-events: none; } .tree-table button::before { content: none; } }
+.key-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 1rem; margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.key-figures > li { display: flex; flex-direction: column; min-width: 0; padding: 1.25rem; overflow-wrap: break-word; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.key-figures p { margin: 0; }
+.key-figures .figure-value { font-size: 2.25rem; font-weight: 700; line-height: 1.25; }
+.key-figures .muted { font-size: .9rem; }
+.key-figures p strong { color: var(--tone); }
+.key-figures .sparkline { width: calc(100% - .6rem); height: 3rem; margin: 1rem .3rem .25rem; }
+/* At the bottom, so that the ones side by side line up. */
+.key-figures .progress { margin: auto 0 0; padding-top: 1rem; }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

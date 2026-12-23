@@ -255,7 +255,7 @@ impl Funnel {
 
 /// Rounded, but it says 0% only for nothing, and 100% only if none is missing. A dash if
 /// there is nothing to compare with.
-fn percentage(value: u64, whole: u64) -> Cow<'static, str> {
+pub(super) fn percentage(value: u64, whole: u64) -> Cow<'static, str> {
     if whole == 0 {
         return "–".into();
     }
@@ -524,7 +524,7 @@ fn range(values: impl Iterator<Item = f64> + Clone) -> String {
 
 /// Up to 10 digits, which hides what adding decimals leaves, such as 0.30000000000000004.
 /// The ones with many zeros are written like 1.5e20.
-fn number(value: f64) -> String {
+pub(super) fn number(value: f64) -> String {
     let rounded = format!("{value:.9e}").parse().unwrap_or(value);
     // The largest number there is would round to infinite.
     let value: f64 = if f64::is_finite(rounded) {

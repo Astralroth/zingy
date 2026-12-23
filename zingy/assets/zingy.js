@@ -1433,6 +1433,35 @@
     document.getElementById(facetsBefore.focused)?.focus({ preventScroll: true });
   });
 
+  // TreeTable. Each button keeps whether it is open, even inside a closed one: that way,
+  // opening that one again brings back what was open.
+  const showRows = (table) => {
+    let closed = Infinity;
+    for (const row of table.querySelectorAll("tbody > [data-depth]")) {
+      const depth = Number(row.dataset.depth);
+      row.hidden = depth > closed;
+      if (row.hidden) continue;
+      closed = row.querySelector("th [aria-expanded=false]") ? depth : Infinity;
+    }
+  };
+  const closeRows = (elt) => allIn(elt, ".tree-table").forEach((table) => {
+    for (const button of table.querySelectorAll("[data-closed]")) {
+      button.setAttribute("aria-expanded", "false");
+      delete button.dataset.closed;
+    }
+    showRows(table);
+  });
+  // Now and right after each swap, before it is drawn.
+  closeRows(document.body);
+  document.addEventListener("htmx:afterSwap", (e) => closeRows(e.target));
+  document.addEventListener("htmx:load", (e) => closeRows(e.detail.elt));
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".tree-table th [aria-expanded]");
+    if (!button) return;
+    button.setAttribute("aria-expanded", button.getAttribute("aria-expanded") !== "true");
+    showRows(button.closest(".tree-table"));
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

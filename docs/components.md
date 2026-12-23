@@ -599,6 +599,33 @@ let filters = Facets::new("#filters", "#list")
     });
 ```
 
+`PivotTable` crosses amounts by two fields and adds them up, `TreeTable` has rows inside its
+rows, and `KeyFigures` says how the few numbers that matter most are going:
+
+```rust
+use zingy::prelude::*;
+
+let orders = [("Sales", "Nov", 32), ("Systems", "Nov", 9), ("Sales", "Dec", 41), ("Sales", "Nov", 6)];
+let by_area = PivotTable::new("Orders by area and month", orders)
+    .columns(["Oct", "Nov", "Dec"]) // Also the ones with nothing, and in this order.
+    .shaded()
+    .links(|area, month| Some(format!("/orders?area={area}&month={month}")));
+
+let accounts = TreeTable::new("Accounts", ["Account", "Amount"])
+    .numeric([1])
+    .row(TreeRow::new("Assets", [html! { "1840" }])
+        .row(TreeRow::new("Cash", [html! { "640" }]))
+        .row(TreeRow::new("Buildings", [html! { "1200" }]))
+        .open());
+
+let month = KeyFigures::new("against November")
+    .figure(KeyFigure::new("Sales", "$ 48,200")
+        .change(12.5, "%", GoodWhen::Up)
+        .line(Sparkline::new("Sales by month", [31, 35, 40, 48]))
+        .target("Target: $ 60,000", 48_200, 60_000))
+    .figure(KeyFigure::new("Complaints", 17).change(4, "", GoodWhen::Down));
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
