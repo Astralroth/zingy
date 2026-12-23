@@ -599,6 +599,28 @@ let filters = Facets::new("#filters", "#list")
     });
 ```
 
+`OrgChart` draws who depends on whom, from nodes in any order, `Treemap` the parts of a whole when
+there are too many for a `Donut`, and `Flow` explains the steps of a process. Each step has at most
+one other way out, which ends there:
+
+```rust
+use zingy::prelude::*;
+
+let people = [(1, None, "Ana Rojas", "Director"), (2, Some(1), "Luis Soto", "Sales")];
+let team = people.into_iter().fold(OrgChart::new("The team"), |chart, (id, boss, name, role)| {
+    chart.node(OrgNode::new(id, boss, name, role).avatar().link(format!("/people/{id}")))
+});
+let space = Treemap::new("Space used, in GB").part("Photos", 420).part("Mail", 95);
+let approval = Flow::new("How a purchase is approved")
+    .step("Request", "Anyone says what they need.")
+    .step("Review", "Their boss looks at it.")
+    .condition("Approved")
+    .exit("Rejected", "End")
+    .step("Purchase", "The office orders it.")
+    // From 0. Without it, no step has a state.
+    .current(1);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

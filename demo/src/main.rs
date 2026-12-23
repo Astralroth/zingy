@@ -543,6 +543,27 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             }))
             .to_html()).title("Side by side"))
         (Card::new(products_view(&[])).title("Filters at the side"))
+        (Card::new([
+            ("ana", None, "Ana Rojas", "Director"),
+            ("luis", Some("ana"), "Luis Soto", "Sales"),
+            ("eva", Some("ana"), "Eva Muñoz", "Systems"),
+            ("leo", Some("ana"), "Leo Díaz", "People"),
+            ("sara", Some("luis"), "Sara Vega", "Shops"),
+            ("ivan", Some("luis"), "Iván Paz", "Online"),
+            ("nora", Some("eva"), "Nora Gil", "Support"),
+        ].into_iter().fold(OrgChart::new("Who depends on whom"), |chart, (id, parent, name, role)| {
+            chart.node(OrgNode::new(id, parent, name, role).avatar().link("/customers"))
+        }).to_html()).title("Who depends on whom"))
+        (Card::new([("Photos", 420), ("Videos", 310), ("Documents", 120), ("Mail", 95), ("Backups", 60), ("Music", 22), ("Notes", 3), ("Trash", 0)]
+            .into_iter().fold(Treemap::new("Space used, in GB"), |map, (name, size)| map.part(name, size))
+            .to_html()).title("Parts by size"))
+        (Card::new(Flow::new("How a purchase is approved")
+            .step("Request", "Anyone says what they need and why.").condition("Sent")
+            .step("Review", "Their boss looks at it within two days.").condition("Approved").exit("Rejected", "End")
+            .step("Purchase", "The office orders it.").condition("Arrives").exit("Out of stock", "Back to the request")
+            .step("Delivery", "It is left on their desk.")
+            .current(1)
+            .to_html()).title("A process"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
