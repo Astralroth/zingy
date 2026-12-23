@@ -599,6 +599,32 @@ let filters = Facets::new("#filters", "#list")
     });
 ```
 
+`Carousel` shows any content one slide at a time, and never moves by itself. `BeforeAfter` puts a
+picture over another of the same size, with a divider between them. `PrintSheet` is an order or a
+receipt, with a button that prints only the sheet. On a page that is only about it, `alone` leaves
+the rest out of what the menu of the browser prints too:
+
+```rust
+use zingy::prelude::*;
+
+let news = Carousel::new("What is new")
+    .slide(html! { p { "Orders by phone" } })
+    .slide(html! { p { "Longer hours" } });
+let works = BeforeAfter::new(
+    "How much is seen of each picture",
+    ("/photos/1", "The office with boxes"),
+    ("/photos/2", "The office, tidy"),
+)
+.texts("2025", "2026");
+let order = PrintSheet::new("Zingy Furniture", "Order 1042")
+    .sender_details("12 Main Street\nSpringfield")
+    .block("For", html! { "Ana Rojas" })
+    .line("Desk lamp", 2, "$ 40.00", "$ 80.00")
+    .total("Total", "$ 80.00")
+    .notes("It can be returned within 30 days.")
+    .alone();
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
