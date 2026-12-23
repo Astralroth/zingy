@@ -1593,6 +1593,11 @@ async fn notices_simultaneous_user_edits(app: &App) {
         (now.active, now.role, now.emails),
         (false, Role::Viewer, some)
     );
+    let (_, list) = view(app, "/users").await;
+    let mut rows = list.split("<tr").filter(|r| r.contains("person"));
+    let row = rows.find(|r| r.contains("<td>edited.u@example.com</td>"));
+    let row = row.expect("they are in the list");
+    assert!(row.contains(">Eva<") && row.contains(">Inactive<"));
 
     // A wrong email can be corrected, but not to someone else's.
     let body = |email: &str| format!("name=Eva&email={email}&role=viewer&active=true&version=2");

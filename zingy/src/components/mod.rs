@@ -15,6 +15,7 @@ mod inputs;
 mod line_chart;
 mod lists;
 mod navigation;
+mod people;
 mod text;
 
 pub use autocomplete::{Autocomplete, Options};
@@ -37,6 +38,7 @@ pub use inputs::{DateRange, InlineEdit, NumberField, Rating, Slider};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
+pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use text::LinkedText;
 
 /// Lets each component be inserted in `html!` with `(component)`.
@@ -57,6 +59,10 @@ insertable!(
     CodeField,
     DurationField,
     RepeatedFields,
+    AvatarGroup,
+    Countdown,
+    PersonCard,
+    StatusDot,
     Heatmap,
     Rating,
     Slider,

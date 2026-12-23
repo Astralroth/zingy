@@ -324,6 +324,31 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         }).minimum(1).maximum(5).texts("Product", "Add a product", "Remove").to_html()).title("Repeated fields"))
         (Card::new(CodeField::new("code", "Code from your phone").to_html()).title("One-time code"))
         (Card::new(DurationField::new("hours", "minutes", "How long did it take?").value(135).to_html()).title("Duration"))
+        (Card::new(html! {
+            (AvatarGroup::new(["Ana Rojas", "Luis Soto"]))
+            br;
+            (AvatarGroup::new(["Ana Rojas", "Luis Soto", "Eva Díaz", "Pedro Vera", "Zoé Paz", "Inés Mora"]).max(3))
+        }).title("Several people"))
+        (Card::new(html! {
+            div.row {
+                (StatusDot::new("Offline", Tone::Neutral))
+                (StatusDot::new("In a meeting", Tone::Primary))
+                (StatusDot::new("Online", Tone::Success))
+                (StatusDot::new("Away", Tone::Warning))
+                (StatusDot::new("Out of service", Tone::Danger))
+            }
+            p { "Only the mark: " (StatusDot::new("Online", Tone::Success).compact()) (StatusDot::new("Away", Tone::Warning).compact()) }
+        }).title("States"))
+        (Card::new(html! {
+            p { "This example ends in: " (Countdown::new(after(90)).over("it has ended").event("example-over")) }
+            p { "The offer ends in: " (Countdown::new(after(2 * 3600 + 5 * 60))) }
+            p { "The next one starts in: " (Countdown::new(after(30 * 86400))) }
+        }).title("Time left"))
+        (Card::new(html! {
+            (PersonCard::new("Ana Rojas").detail("Systems").email("ana@example.com"))
+            br;
+            (PersonCard::new("Luis Soto").detail("On holiday"))
+        }).title("People"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -379,6 +404,12 @@ struct From {
 /// Example of a list that brings what follows, for [`LoadMore`].
 async fn more_component(Query(From { from }): Query<From>) -> Html {
     numbers(from.min(12))
+}
+
+/// In how many seconds from now, for the examples.
+fn after(seconds: i64) -> String {
+    let moment = chrono::Utc::now() + chrono::Duration::seconds(seconds);
+    moment.format("%FT%TZ").to_string()
 }
 
 fn numbers(from: u32) -> Html {

@@ -570,6 +570,46 @@
     e.target.setSelectionRange(cursor, cursor);
   });
 
+  // Countdown: the two largest units, such as "2 hr 05 min".
+  const timeLeft = (seconds) => {
+    const units = [["day", 86400], ["hour", 3600], ["minute", 60], ["second", 1]];
+    const first = units.findIndex(([, size]) => seconds >= size);
+    return units.slice(first, first + 2).map(([unit, size], i) => {
+      const amount = Math.floor(seconds / size);
+      seconds %= size;
+      const digits = i && unit !== "hour" ? 2 : 1;
+      return new Intl.NumberFormat([], { style: "unit", unit, minimumIntegerDigits: digits }).format(amount);
+    }).join(" ");
+  };
+  // From the clock each time, so that it is right after the computer sleeps. Returns if it is over.
+  const countDown = (time) => {
+    const seconds = Math.ceil((new Date(time.dateTime) - Date.now()) / 1000);
+    const text = seconds > 0 ? timeLeft(seconds) : time.dataset.over;
+    if (time.textContent !== text) time.textContent = text;
+    return seconds <= 0;
+  };
+  document.addEventListener("htmx:load", (e) => {
+    const arrived = [...e.detail.elt.querySelectorAll(".countdown")];
+    if (e.detail.elt.matches(".countdown")) arrived.push(e.detail.elt);
+    for (const time of arrived) {
+      showTime(time);
+      time.title = time.textContent;
+      if (!countDown(time)) time.dataset.running = "";
+    }
+  });
+  // One timer for all. It only finds the ones on the page, so there is nothing to clean up.
+  setInterval(() => {
+    for (const time of document.querySelectorAll(".countdown[data-running]")) {
+      if (!countDown(time)) continue;
+      delete time.dataset.running;
+      if (time.dataset.event) document.body.dispatchEvent(new CustomEvent(time.dataset.event, { bubbles: true }));
+    }
+  }, 1000);
+  // On paper, the date.
+  addEventListener("beforeprint", () => {
+    for (const time of document.querySelectorAll(".countdown[data-running]")) time.textContent = time.title;
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

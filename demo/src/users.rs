@@ -86,10 +86,10 @@ fn list_view(users: &[User], sort: &str) -> Html {
             ("Inactive", Tone::Neutral)
         };
         table = table.row([
-            html! { (u.name) },
+            html! { (PersonCard::new(&u.name)) },
             html! { (u.email) },
             html! { (u.role.label()) },
-            html! { (Badge::new(status, tone)) },
+            html! { (StatusDot::new(status, tone)) },
             html! {
                 div.row {
                     (Button::new("Edit").id(format!("edit-{}", u.id)).label(format!("Edit {}", u.name))
