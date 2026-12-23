@@ -26,6 +26,7 @@ mod more_charts;
 mod navigation;
 mod people;
 mod planning;
+mod showing;
 mod structure;
 mod text;
 mod wayfinding;
@@ -64,6 +65,7 @@ pub use more_charts::{Funnel, ScatterChart, StackedColumns};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
+pub use showing::{BeforeAfter, Carousel, PrintSheet};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
@@ -99,6 +101,9 @@ insertable!(
     CodeBlock,
     Conversation,
     Gallery,
+    BeforeAfter,
+    Carousel,
+    PrintSheet,
     Accordion,
     Banner,
     SideNav,

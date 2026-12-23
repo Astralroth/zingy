@@ -1462,6 +1462,81 @@
     showRows(button.closest(".tree-table"));
   });
 
+  // Carousel. The browser moves it, whatever the way; this is for the buttons, and says where it is.
+  const slideAt = (list) => {
+    const distances = [...list.children].map((slide) => Math.abs(slide.offsetLeft - list.children[0].offsetLeft - list.scrollLeft));
+    return distances.indexOf(Math.min(...distances));
+  };
+  // Where each one is going, until it stops: pressing twice moves two.
+  const turning = new WeakMap();
+  const describeSlides = (list) => {
+    const bar = list.parentElement.querySelector(":scope > .row");
+    if (!bar) return;
+    const at = turning.get(list)?.at ?? slideAt(list);
+    const [previous, position, next] = bar.children;
+    const text = fill(position.dataset.text, { number: at + 1, total: list.children.length });
+    // Only when it changes, since it is read aloud.
+    if (position.textContent !== text) position.textContent = text;
+    previous.setAttribute("aria-disabled", at === 0);
+    next.setAttribute("aria-disabled", at === list.children.length - 1);
+  };
+  const waitForSlides = (list, at) => {
+    clearTimeout(turning.get(list)?.timer);
+    const timer = setTimeout(() => {
+      turning.delete(list);
+      describeSlides(list);
+    }, 150);
+    turning.set(list, { at, timer });
+    describeSlides(list);
+  };
+  const showSlide = (list, at) => {
+    list.scrollTo({ left: list.children[at].offsetLeft - list.children[0].offsetLeft });
+    waitForSlides(list, at);
+  };
+  document.addEventListener("scroll", (e) => {
+    if (e.target.matches?.(".carousel > .slides")) waitForSlides(e.target, turning.get(e.target)?.at);
+  }, true);
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".carousel [data-turn]");
+    if (!button || button.getAttribute("aria-disabled") === "true") return;
+    const list = button.closest(".carousel").querySelector(".slides");
+    showSlide(list, (turning.get(list)?.at ?? slideAt(list)) + Number(button.dataset.turn));
+  });
+  // The browser may bring only a part of the slide into view, and then go back to the one before.
+  document.addEventListener("focusin", (e) => {
+    const slide = e.target.closest(".carousel > .slides > li");
+    if (!slide) return;
+    const list = slide.parentElement;
+    const at = [...list.children].indexOf(slide);
+    // Afterwards, since it may do it after this event.
+    requestAnimationFrame(() => list.children[at] === slide && showSlide(list, at));
+  });
+
+  // BeforeAfter
+  const placeDivider = (range) => range.parentElement.style.setProperty("--at", `${range.value}%`);
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".before-after > input")) return;
+    placeDivider(e.target);
+    // Looking isn't a change to save.
+    e.target.defaultValue = e.target.value;
+  });
+  // Also when going back to a page.
+  document.addEventListener("htmx:load", (e) => {
+    allIn(e.detail.elt, ".before-after > input").forEach(placeDivider);
+    allIn(e.detail.elt, ".carousel > .slides").forEach(describeSlides);
+  });
+
+  // PrintSheet. Only from its button does the rest of the page stay out.
+  document.addEventListener("click", (e) => {
+    const sheet = e.target.closest(".print-now")?.closest(".print-sheet");
+    if (!sheet) return;
+    if (!sheet.classList.contains("only-printed")) {
+      sheet.classList.add("only-printed");
+      addEventListener("afterprint", () => sheet.classList.remove("only-printed"), { once: true });
+    }
+    print();
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
