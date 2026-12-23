@@ -134,7 +134,7 @@ the tests.
 | Forms | `HxForm`, `Wizard` (a form in steps), `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `DateTimeField`, `DurationField`, `CodeField`, `PasswordStrength`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `ChoiceGrid`, `TransferList`, `SortableList`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
-| Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `Actions::toast` |
+| Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
 example of each kind. `Lazy` requests a slow part of a page once the rest
@@ -170,7 +170,8 @@ Built-in texts default to English. To change them:
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - `Schedule::empty_text`, and `Gantt`: `today_text`, `months` and `empty_text`.
 - The rest: `Modal::close_label`, `Alert::close_label`, `Banner::close_label`, `SplitView::texts`, `PictureLink::close_label`, `Gallery::texts`, `Gallery::close_label`, `CodeBlock::texts`, `Conversation::you_text`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
-  `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts` and `Shortcuts::close_label`.
+  `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts`, `Shortcuts::close_label`,
+  `NotificationBell::texts`, `NotificationBell::loading_texts`, `Notice::unread_text`, `Tour::label`, `Tour::texts`, `Tour::close_label`, `Checklist::texts` and `Checklist::close_label`.
 
 ## Security
 
