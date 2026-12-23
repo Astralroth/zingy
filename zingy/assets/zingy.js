@@ -37,7 +37,7 @@
   };
 
   // Compared with what the server sent.
-  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] .chosen[data-changed]") ||
+  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated)[data-changed]") ||
     [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some((field) =>
       field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
         : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
@@ -507,6 +507,67 @@
     try {
       localStorage.setItem(`zingy-columns-${part.dataset.key}`, JSON.stringify(hidden));
     } catch {}
+  });
+
+  // RepeatedFields. What refers to an id of the row must go on doing so once it has another.
+  const references = ["for", "list", "aria-controls", "aria-describedby", "aria-labelledby", "popovertarget", "hx-target", "hx-include"];
+  let addedRows = 0;
+  const cloneRow = (list) => {
+    const row = list.querySelector(":scope > template").content.firstElementChild.cloneNode(true);
+    const suffix = `-${++addedRows}`;
+    const ids = new Set();
+    for (const elt of row.querySelectorAll("[id]")) {
+      ids.add(elt.id);
+      elt.id += suffix;
+    }
+    const rename = (word) => (ids.has(word.replace(/^#/, "")) ? word + suffix : word);
+    for (const name of references) {
+      for (const elt of row.querySelectorAll(`[${name}]`)) {
+        elt.setAttribute(name, elt.getAttribute(name).split(" ").map(rename).join(" "));
+      }
+    }
+    return row;
+  };
+  const updateRows = (list) => {
+    const { row: text, min, max } = list.dataset;
+    const rows = [...list.querySelector(":scope > .repeated-rows").children];
+    rows.forEach((row, i) => {
+      const remove = row.querySelector(":scope > .remove-row");
+      row.setAttribute("aria-label", `${text} ${i + 1}`);
+      remove.setAttribute("aria-label", `${remove.textContent}: ${text} ${i + 1}`);
+      remove.disabled = rows.length <= Number(min);
+    });
+    list.querySelector(":scope > .add-row").disabled = rows.length >= Number(max ?? Infinity);
+    list.dataset.changed = "";
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".add-row, .remove-row");
+    if (!button) return;
+    const list = button.closest(".repeated");
+    let row;
+    if (button.matches(".add-row")) {
+      row = cloneRow(list);
+      list.querySelector(":scope > .repeated-rows").append(row);
+      htmx.process(row);
+    } else {
+      const removed = button.closest(".repeated-row");
+      // The one that takes its place or, if it was the last one, the one before.
+      row = removed.nextElementSibling ?? removed.previousElementSibling;
+      removed.remove();
+    }
+    updateRows(list);
+    (row?.querySelector("input:not([type=hidden]), select, textarea") ?? list.querySelector(":scope > .add-row")).focus();
+  });
+
+  // CodeField. The cursor stays after the same digit.
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".one-time-code")) return;
+    const { value, selectionStart, dataset } = e.target;
+    const digits = (text) => text.replace(/\D/g, "").slice(0, Number(dataset.digits));
+    if (digits(value) === value) return;
+    const cursor = digits(value.slice(0, selectionStart)).length;
+    e.target.value = digits(value);
+    e.target.setSelectionRange(cursor, cursor);
   });
 
   // ActiveFilters: the form does the rest.

@@ -365,6 +365,12 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--field-border); border-b
 .column-menu input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
 /* On paper, the totals only go at the end and not on every page. */
 @media print { tfoot { display: table-row-group; } }
+.repeated-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 .75rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); }
+.repeated-row > .field { flex: 1 1 10rem; min-width: 0; }
+.remove-row { margin: 0 0 1rem auto; }
+.one-time-code { width: auto; max-width: 100%; font-family: ui-monospace, monospace; font-size: 1.25rem; letter-spacing: .75ch; }
+.duration label { display: flex; align-items: center; gap: .5rem; margin: 0; font-weight: 400; }
+.duration input { width: 5rem; }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

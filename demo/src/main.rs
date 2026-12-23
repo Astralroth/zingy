@@ -318,6 +318,12 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .selectable_row(3, "Select the lamp", [html! { "Lamp" }, html! { "Legal" }, html! { "108" }, html! { "$ 9" }])
             .footer([html! { "Total" }, html! {}, html! { "123" }, html! { "$ 174" }])
             .to_html()).title("Table with groups and totals"))
+        (Card::new(RepeatedFields::new("lines", "Products", [("Laptop", "2"), ("Mouse", "5")], |row, (product, quantity)| html! {
+            (Field::new("product", "Product").id(format!("{row}-product")).value(product))
+            (Field::new("quantity", "Quantity").id(format!("{row}-quantity")).kind("number").value(quantity))
+        }).minimum(1).maximum(5).texts("Product", "Add a product", "Remove").to_html()).title("Repeated fields"))
+        (Card::new(CodeField::new("code", "Code from your phone").to_html()).title("One-time code"))
+        (Card::new(DurationField::new("hours", "minutes", "How long did it take?").value(135).to_html()).title("Duration"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

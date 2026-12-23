@@ -210,6 +210,54 @@ let table = Table::new(["Name", "Area", "Stock"])
     .footer([html! { "Total" }, html! {}, html! { "15" }]);
 ```
 
+`RepeatedFields` is for rows with the same fields, which can be added and removed. The function
+draws one, and gives each field an `id` of its own. The names are repeated:
+
+```rust
+use zingy::prelude::*;
+
+#[derive(Default)]
+struct Line {
+    product: String,
+    quantity: String,
+}
+
+fn fields(lines: Vec<Line>) -> Html {
+    let lines = RepeatedFields::new("lines", "Products", lines, |row, line: Line| {
+        html! {
+            (Field::new("product", "Product").id(format!("{row}-product")).value(line.product))
+            (Field::new("quantity", "Quantity").id(format!("{row}-quantity")).value(line.quantity))
+        }
+    });
+    lines.minimum(1).maximum(20).to_html()
+}
+
+/// From `Form<Vec<(String, String)>>`. The first field of each row starts another one.
+fn read(form: Vec<(String, String)>) -> Vec<Line> {
+    let mut lines: Vec<Line> = Vec::new();
+    for (name, value) in form {
+        match (name.as_str(), lines.last_mut()) {
+            ("product", _) => lines.push(Line { product: value, ..Line::default() }),
+            ("quantity", Some(line)) => line.quantity = value,
+            _ => {}
+        }
+    }
+    lines
+}
+```
+
+`CodeField` is for a code that arrives by phone or email, and `DurationField` for hours and
+minutes, which `total_minutes` adds up:
+
+```rust
+use zingy::prelude::*;
+
+let code = CodeField::new("code", "Code").error(Some("It isn't that one."));
+let duration = DurationField::new("hours", "minutes", "Duration").value(135);
+assert_eq!(DurationField::total_minutes("2", "15"), Some(135));
+assert_eq!(DurationField::total_minutes("2", "75"), None);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
