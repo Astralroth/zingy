@@ -37,7 +37,7 @@ impl LineChart {
 
     pub(super) fn html(&self) -> Html {
         let highest = self.points.iter().map(|(_, value)| *value).max();
-        let half = round_half(highest.unwrap_or(0));
+        let half = round_half(highest.unwrap_or(0).into());
         let top = half as f64 * 2.0;
         let last = self.points.len().saturating_sub(1);
         let x = |i: usize| {
@@ -86,8 +86,8 @@ impl LineChart {
 }
 
 /// The lowest of 1, 2, 5, 10, 20, 50… whose double reaches the number.
-fn round_half(highest: u64) -> u64 {
-    let mut size = 1u64;
+pub(super) fn round_half(highest: u128) -> u128 {
+    let mut size = 1u128;
     loop {
         for step in [1, 2, 5] {
             let half = size.saturating_mul(step);
@@ -116,7 +116,7 @@ mod tests {
         ] {
             assert_eq!(round_half(highest), half, "{highest}");
         }
-        assert!(round_half(u64::MAX) > u64::MAX / 2);
+        assert!(round_half(u128::MAX) > u128::MAX / 2);
     }
 
     #[test]

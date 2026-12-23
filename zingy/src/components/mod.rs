@@ -19,6 +19,7 @@ mod heatmap;
 mod inputs;
 mod line_chart;
 mod lists;
+mod more_charts;
 mod navigation;
 mod people;
 mod planning;
@@ -50,6 +51,7 @@ pub use heatmap::Heatmap;
 pub use inputs::{DateRange, InlineEdit, NumberField, Rating, Slider};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
+pub use more_charts::{Funnel, ScatterChart, StackedColumns};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
@@ -91,6 +93,9 @@ insertable!(
     Donut,
     Sparkline,
     StackedBars,
+    StackedColumns,
+    Funnel,
+    ScatterChart,
     CodeField,
     DurationField,
     RepeatedFields,

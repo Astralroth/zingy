@@ -5,7 +5,7 @@ use maud::{Html, ToHtml, html};
 use std::{cmp::Reverse, f64::consts::TAU};
 
 /// How many colors there are for series.
-const COLORS: usize = 5;
+pub(super) const COLORS: usize = 5;
 
 /// Parts of a whole, with the total in the middle. With more than 5, the smallest ones go
 /// together at the end. To compare amounts that don't add up to anything, use
@@ -38,12 +38,8 @@ impl Donut {
 
     /// The ones to draw, in the order they were added.
     fn shown(&self) -> Vec<(&str, u128)> {
-        let mut order: Vec<_> = (0..self.parts.len()).collect();
-        if order.len() > COLORS {
-            order.sort_by_key(|i| Reverse(self.parts[*i].1));
-            order.truncate(COLORS - 1);
-            order.sort_unstable();
-        }
+        let sizes: Vec<_> = self.parts.iter().map(|(_, value)| *value).collect();
+        let order = largest(&sizes, COLORS);
         let part = |i: &usize| (self.parts[*i].0.as_str(), u128::from(self.parts[*i].1));
         let mut shown: Vec<_> = order.iter().map(part).collect();
         if self.parts.len() > COLORS {
@@ -111,6 +107,18 @@ impl Donut {
     }
 }
 
+/// Where the largest ones are, in the order they were. If there are more than `max`, one
+/// less than that, to leave room for the rest together.
+pub(super) fn largest<T: Ord>(values: &[T], max: usize) -> Vec<usize> {
+    let mut order: Vec<_> = (0..values.len()).collect();
+    if order.len() > max {
+        order.sort_by_key(|i| Reverse(&values[*i]));
+        order.truncate(max - 1);
+        order.sort_unstable();
+    }
+    order
+}
+
 /// The point of a circle after that part of the turn, from 0 at the top to 1.
 fn at(turn: f64, radius: f64) -> String {
     let (sin, cos) = (turn * TAU).sin_cos();
@@ -135,7 +143,7 @@ fn percentages(values: &[u128]) -> Vec<u128> {
 }
 
 /// Bigger than each number, so that it always fits.
-fn sum(values: impl Iterator<Item = u64>) -> u128 {
+pub(super) fn sum(values: impl Iterator<Item = u64>) -> u128 {
     values.map(u128::from).sum()
 }
 
@@ -208,10 +216,10 @@ impl Sparkline {
 /// number appears on hover, and in a table.
 #[derive(Clone, Debug)]
 pub struct StackedBars {
-    label: String,
-    series: Vec<String>,
-    rows: Vec<(String, Vec<u64>)>,
-    texts: [String; 3],
+    pub(super) label: String,
+    pub(super) series: Vec<String>,
+    pub(super) rows: Vec<(String, Vec<u64>)>,
+    pub(super) texts: [String; 3],
 }
 
 impl StackedBars {
@@ -252,20 +260,8 @@ impl StackedBars {
         }
         let totals = self.rows.iter().map(|(_, row)| sum(row.iter().copied()));
         let max = totals.max().unwrap_or(0).max(1) as f64;
-        let [open, name, total] = &self.texts;
-        let headers = [name].into_iter().chain(&self.series).chain([total]);
-        let mut table = Table::new(headers);
-        for (name, row) in &self.rows {
-            let numbers = row.iter().map(|value| html! { (value) });
-            let total = html! { (sum(row.iter().copied())) };
-            table = table.row([html! { (name) }].into_iter().chain(numbers).chain([total]));
-        }
         html! {
-            ul.chart-legend.stacked-legend {
-                @for (i, name) in self.series.iter().enumerate() {
-                    li { i class={ "series-" (i + 1) } {} span { (name) } }
-                }
-            }
+            (legend(&self.series))
             ul.bars.stacked aria-label=(self.label) {
                 @for (name, row) in &self.rows {
                     li {
@@ -275,8 +271,21 @@ impl StackedBars {
                     }
                 }
             }
-            (Details::new(open, table.to_html()))
+            (self.numbers())
         }
+    }
+
+    /// The table with all of them.
+    pub(super) fn numbers(&self) -> Html {
+        let [open, name, total] = &self.texts;
+        let headers = [name].into_iter().chain(&self.series).chain([total]);
+        let mut table = Table::new(headers);
+        for (name, row) in &self.rows {
+            let numbers = row.iter().map(|value| html! { (value) });
+            let total = html! { (sum(row.iter().copied())) };
+            table = table.row([html! { (name) }].into_iter().chain(numbers).chain([total]));
+        }
+        Details::new(open, table.to_html()).to_html()
     }
 
     /// Each part goes from the start to where it ends, with the ones before it on top.
@@ -295,6 +304,17 @@ impl StackedBars {
             }
             @for (_, _, end) in parts.iter().rev().skip(1) {
                 line x1=(end) x2=(end) y2="100%" {}
+            }
+        }
+    }
+}
+
+/// The color of each series.
+pub(super) fn legend<T: AsRef<str>>(series: &[T]) -> Html {
+    html! {
+        ul.chart-legend.stacked-legend {
+            @for (i, name) in series.iter().enumerate() {
+                li { i class={ "series-" (i + 1) } {} span { (name.as_ref()) } }
             }
         }
     }

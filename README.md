@@ -132,7 +132,7 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Wizard` (a form in steps), `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `MoneyField`, `Slider`, `Rating`, `DateRange`, `TimeRange`, `DateTimeField`, `DurationField`, `CodeField`, `PasswordStrength`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `ColorChoice`, `CheckboxGroup`, `ChoiceGrid`, `TransferList`, `SortableList`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
+| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `StackedColumns`, `Funnel`, `ScatterChart`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `Actions::toast` |
 
@@ -166,7 +166,7 @@ Built-in texts default to English. To change them:
 - Forms: `Field::reveal_texts`, `NumberField::texts`, `MoneyField::invalid_text`, `Rating::texts`, `DateRange::texts`, `TimeRange::texts`, `TimeRange::notes`, `DurationField::texts`, `RepeatedFields::texts`, `SortableList::texts`, `ChoiceGrid::all_text`, `TransferList::titles`, `TransferList::texts`, `Wizard::texts`, `PasswordStrength::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `ActiveFilters::texts`, `LoadMore::text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
-- Charts: `LineChart::texts`, `Heatmap::texts`, `Donut::other_text`, `Sparkline::texts`, `StackedBars::texts` and `Gauge::texts`.
+- Charts: `LineChart::texts`, `Heatmap::texts`, `Donut::other_text`, `Sparkline::texts`, `StackedBars::texts`, `StackedColumns::texts`, `StackedColumns::other_text`, `Funnel::texts`, `ScatterChart::texts`, `ScatterChart::other_text` and `Gauge::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - `Schedule::empty_text`, and `Gantt`: `today_text`, `months` and `empty_text`.
 - The rest: `Modal::close_label`, `Alert::close_label`, `Banner::close_label`, `SplitView::texts`, `PictureLink::close_label`, `Gallery::texts`, `Gallery::close_label`, `CodeBlock::texts`, `Conversation::you_text`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
