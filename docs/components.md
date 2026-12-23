@@ -293,6 +293,35 @@ let shortcuts = Shortcuts::new()
     .focus("/", "Search", "[name=q]");
 ```
 
+`SortableList` puts items in order, by dragging or with buttons. In a form it is one more field, and
+with `save` it sends the order after each change. `ChoiceGrid` is a table of checkboxes, and
+`TransferList` two lists to choose among many. All of them repeat their name for each value:
+
+```rust
+use zingy::prelude::*;
+
+let steps = SortableList::new("step", "Steps")
+    .item(7, "Design")
+    .item(3, "Build")
+    .save(Hx::put("/steps/order"));
+let permissions = ChoiceGrid::new("can", "Permissions", [("admin", "Administrator"), ("guest", "Guest")])
+    .row("read", "Read")
+    .row("edit", "Edit")
+    .chosen([("read", "admin"), ("edit", "admin"), ("read", "guest")])
+    .disabled([("read", "admin")]);
+let members = TransferList::new("member", "Members")
+    .option(1, "Ana Rojas", true)
+    .option(2, "Luis Soto", false);
+
+/// What `ChoiceGrid` sends, from `Form<Vec<(String, String)>>`: the row and the column.
+fn allowed(form: &[(String, String)]) -> Vec<(&str, &str)> {
+    let cells = form.iter().filter(|(name, _)| name == "can");
+    cells.filter_map(|(_, cell)| cell.split_once(':')).collect()
+}
+```
+
+Browsers don't send the disabled cells, so the server must leave them as they were.
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
