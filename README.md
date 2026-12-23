@@ -187,3 +187,12 @@ add a CSP that forbids inline scripts and styles. Behind a proxy, keep the origi
 header.
 
 Not included: HTTPS, which the proxy in `deploy/` adds.
+
+## License
+
+Under the [Apache License, Version 2.0](LICENSE-APACHE) or the [MIT license](LICENSE-MIT),
+whichever you prefer. `zingy/assets/htmx.min.js` is [htmx](https://htmx.org), under its own
+license, 0BSD.
+
+Unless you say otherwise, whatever you contribute to Zingy on purpose is under both licenses, as
+the Apache one defines it, without other terms or conditions.

@@ -21,8 +21,7 @@ What is already written, tested where it will be used.
 
 - [x] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
       the SQL Server tests.
-- [ ] A license, before making the repository public. Without one, nobody else has permission to
-      use the code.
+- [x] A license, before making the repository public: MIT or Apache 2.0.
 - [ ] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
       `deploy/README.md`, and correct whatever it doesn't say.
@@ -91,4 +90,3 @@ So that a second application doesn't begin by copying the demo.
 | Question | What it changes |
 |---|---|
 | Windows or Linux for the first server, and which proxy? | What stage 1 tests first |
-| Which license? | Who can use the code, and how |
