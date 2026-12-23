@@ -145,11 +145,11 @@ async fn list(
         .db
         .list_requests(&filter.wanted(&user), filter.page)
         .await?;
-    let list = list_view(&filter, &page, sees_all);
+    let categories = state.db.list_categories().await?;
+    let list = list_view(&filter, &page, &categories, sees_all);
     if fragment {
         return Ok(list);
     }
-    let categories = state.db.list_categories().await?;
     Ok(state.site(&user).page("Requests", "/requests", html! {
         div."row toolbar" {
             (filter_view(&filter, &categories))
@@ -164,7 +164,7 @@ async fn list(
 /// Updates the list as it changes.
 fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
     html! {
-        form."row filters" action="/requests" hx-get="/requests" hx-target="#list" hx-swap="outerHTML"
+        form."row filters" id="filters" action="/requests" hx-get="/requests" hx-target="#list" hx-swap="outerHTML"
             hx-trigger="input delay:300ms, submit" hx-sync="this:replace" hx-push-url="true" hx-include="#list [type=hidden]"
         {
             input.search type="search" name="q" value=(filter.q) autocomplete="off"
@@ -187,7 +187,28 @@ fn filter_view(filter: &Filter, categories: &[Category]) -> Html {
     }
 }
 
-fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html {
+fn list_view(
+    filter: &Filter,
+    page: &Page<WorkRequest>,
+    categories: &[Category],
+    sees_all: bool,
+) -> Html {
+    let search = filter.q.trim();
+    let priority = Priority::from_name(&filter.priority);
+    let category = categories
+        .iter()
+        .find(|c| c.id.to_string() == filter.category);
+    let active = ActiveFilters::new("#filters")
+        .filter(
+            "q",
+            if search.is_empty() {
+                String::new()
+            } else {
+                format!("“{search}”")
+            },
+        )
+        .filter("priority", priority.map_or("", |p| p.label()))
+        .filter("category", category.map_or("", |c| &c.name));
     let mut views = vec![("All", ""), ("Pending", "pending")];
     views.extend(Status::ALL.map(|s| (s.label(), s.name())));
     views.extend([("Overdue", "overdue"), ("Next 7 days", "soon")]);
@@ -266,6 +287,7 @@ fn list_view(filter: &Filter, page: &Page<WorkRequest>, sees_all: bool) -> Html 
                         hx-push-url="true" aria-current=[(filter.view == view).then_some("true")] { (text) }
                 }
             }
+            (active)
             (table)
             (Pagination::new(page.current, page.total, "#list", page_url))
             @if !page.rows.is_empty() {

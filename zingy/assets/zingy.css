@@ -33,6 +33,12 @@ a { color: var(--primary); }
 .topbar a { color: var(--muted); text-decoration: none; padding: .25rem 0; }
 .topbar a:hover, .topbar a[aria-current] { color: var(--text); }
 .topbar a[aria-current] { box-shadow: 0 2px var(--primary); }
+.open-search { padding: .45rem .6rem; line-height: 0; }
+.open-search svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* It doesn't move as options come and go. */
+#quick-search { margin-top: 12vh; }
+#quick-search .field { margin: 0; }
+#quick-search .options { position: static; max-height: 50vh; margin-top: .5rem; box-shadow: none; }
 .topbar .brand { color: var(--text); font-weight: 700; }
 
 /* A tone only sets a color; each component decides how to use it. */
@@ -184,6 +190,12 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .copy code { flex: 1; min-width: 0; padding: .45rem .6rem; }
 
 .autocomplete { position: relative; }
+.active-filters { gap: .4rem; margin-bottom: .75rem; }
+.active-filters button { display: flex; gap: .5rem; max-width: 100%; padding: .2rem .8rem; font: inherit; font-size: .9rem; color: inherit; cursor: pointer; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); border: 0; border-radius: 99px; }
+.active-filters button:hover { box-shadow: 0 0 0 1px var(--primary); }
+.active-filters span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.active-filters .all { color: var(--primary); background: none; }
+.load-more { margin: 1rem 0; text-align: center; }
 .chosen { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 .4rem; padding: 0; list-style: none; }
 .chosen:empty { display: none; }
 .chosen li { display: flex; align-items: center; max-width: 100%; padding-left: .7rem; background: color-mix(in srgb, var(--primary) 14%, var(--surface)); border-radius: 99px; }

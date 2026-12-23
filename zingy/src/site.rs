@@ -1,4 +1,5 @@
 use crate::assets::{STARTED, VERSION};
+use crate::components::Autocomplete;
 use maud::{DOCTYPE, Html, html};
 
 // No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
@@ -42,6 +43,8 @@ pub struct Site {
     discard: [String; 2],
     menu: String,
     live: Option<String>,
+    search: Option<String>,
+    search_text: String,
     skip: String,
     errors: ErrorTexts,
 }
@@ -60,6 +63,8 @@ impl Site {
             ],
             menu: "Menu".into(),
             live: None,
+            search: None,
+            search_text: "Go to…".into(),
             skip: "Skip to the content".into(),
             errors: ErrorTexts::default(),
         }
@@ -85,6 +90,20 @@ impl Site {
     /// Address that answers [`Live::listen`](crate::Live::listen).
     pub fn live(mut self, url: impl Into<String>) -> Self {
         self.live = Some(url.into());
+        self
+    }
+
+    /// Adds a search that opens with Ctrl+K from any page. Like the one of an
+    /// [`Autocomplete`](crate::Autocomplete), `url` receives the text as `q` and answers with
+    /// [`Options`](crate::Options), whose value is the address to open.
+    pub fn quick_search(mut self, url: impl Into<String>) -> Self {
+        self.search = Some(url.into());
+        self
+    }
+
+    /// Name of [`Self::quick_search`].
+    pub fn quick_search_text(mut self, text: impl Into<String>) -> Self {
+        self.search_text = text.into();
         self
     }
 
@@ -142,7 +161,7 @@ impl Site {
                     a."button neutral skip" href="#content" { (self.skip) }
                     header.topbar {
                         a.brand href="/" { (self.name) }
-                        @if !self.links.is_empty() || self.account.is_some() {
+                        @if !self.links.is_empty() || self.account.is_some() || self.search.is_some() {
                             button.button.neutral.open-menu type="button" aria-controls="main-menu" aria-expanded="false" { (self.menu) }
                         }
                         div id="main-menu" {
@@ -151,11 +170,24 @@ impl Site {
                                     a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
                                 }
                             }
+                            @if self.search.is_some() {
+                                button.button.neutral.open-search type="button" aria-label=(self.search_text)
+                                    title={ (self.search_text) " (Ctrl+K)" } aria-keyshortcuts="Control+K" {
+                                    svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" {
+                                        path d="M11 11l4 4M12.5 7a5.5 5.5 0 1 1-11 0a5.5 5.5 0 0 1 11 0" {}
+                                    }
+                                }
+                            }
                             @if let Some(account) = &self.account { div.account { (account) } }
                         }
                     }
                     main id="content" tabindex="-1" { h1 { (title) } (content) }
                     div id="modal" {}
+                    @if let Some(url) = &self.search {
+                        dialog id="quick-search" aria-label=(self.search_text) {
+                            (Autocomplete::new("go", &self.search_text, url).id("quick-search"))
+                        }
+                    }
                     dialog id="confirm" role="alertdialog" aria-labelledby="confirm-question"
                         data-discard=(self.discard[0]) data-discard-button=(self.discard[1]) {
                         p id="confirm-question" {}

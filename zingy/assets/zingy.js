@@ -1,5 +1,5 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
-// toasts, tabs, theme, autocomplete, copying, seeing passwords, editing in place, numbers, local times and retrying what didn't load.
+// toasts, tabs, theme, autocomplete, copying, seeing passwords, editing in place, numbers, quick search, local times and retrying what didn't load.
 (() => {
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
@@ -163,7 +163,34 @@
     list.parentElement.querySelector("[role=combobox]").focus();
   });
 
+  // Site::quick_search.
+  const quickSearch = document.getElementById("quick-search");
+  const openSearch = () => {
+    if (document.querySelector("dialog[open]")) return;
+    quickSearch.querySelector("[role=combobox]").value = "";
+    quickSearch.showModal();
+  };
+  if (quickSearch) {
+    document.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() !== "k" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault();
+      openSearch();
+    });
+    document.addEventListener("click", (e) => {
+      if (e.target.closest(".open-search")) openSearch();
+      // Outside of it, which counts as itself.
+      const { left, right, top, bottom } = quickSearch.getBoundingClientRect();
+      const inside = e.clientX >= left && e.clientX <= right && e.clientY >= top && e.clientY <= bottom;
+      if (e.target === quickSearch && !inside) quickSearch.close();
+    });
+  }
+
   const choose = (input, option) => {
+    if (input.closest("#quick-search")) {
+      const url = new URL(option.dataset.value, location.href);
+      if (url.origin === location.origin) location.assign(url);
+      return quickSearch.close();
+    }
     const list = input.parentElement.querySelector(".chosen");
     if (list) {
       addChosen(list, option.dataset.value, option.textContent);
@@ -214,15 +241,21 @@
 
   // If what had the focus was replaced, the keyboard goes on from what replaced it
   // instead of going back to the start of the page.
-  const hadFocus = new WeakSet();
+  const hadFocus = new WeakMap();
   document.addEventListener("htmx:beforeSwap", (e) => {
     const { target, xhr } = e.detail;
-    if (document.activeElement !== document.body && target.contains(document.activeElement)) hadFocus.add(xhr);
+    if (document.activeElement === document.body || !target.contains(document.activeElement)) return;
+    const { parentElement: list, previousElementSibling: last } = target;
+    // LoadMore: from the first of the new ones.
+    const added = () => (last ? last.nextElementSibling : list.firstElementChild);
+    hadFocus.set(xhr, target.matches(".load-more") ? added : null);
   });
   document.addEventListener("htmx:afterSettle", (e) => {
-    const { elt, xhr } = e.detail;
+    const { xhr } = e.detail;
     if (!hadFocus.has(xhr) || document.activeElement !== document.body) return;
-    if (!elt.isConnected || !elt.children.length) return;
+    const added = hadFocus.get(xhr);
+    const elt = added ? added() : e.detail.elt;
+    if (!elt?.isConnected || (!added && !elt.children.length)) return;
     elt.dataset.focus = "";
     elt.tabIndex = -1;
     elt.focus({ preventScroll: true });
@@ -357,6 +390,15 @@
     const [from, to] = range.querySelectorAll("input");
     from.max = to.value;
     to.min = from.value;
+  });
+
+  // ActiveFilters: the form does the rest.
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest("[data-clear]");
+    const form = button && document.querySelector(button.closest("[data-form]").dataset.form);
+    if (!form) return;
+    for (const name of button.dataset.clear.split(" ")) form.elements[name].value = "";
+    form.dispatchEvent(new Event("input", { bubbles: true }));
   });
 
   document.addEventListener("click", (e) => {

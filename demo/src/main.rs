@@ -3,6 +3,7 @@ mod activity;
 mod categories;
 mod customers;
 mod data;
+mod find;
 mod mail;
 mod requests;
 #[cfg(test)]
@@ -41,21 +42,9 @@ struct AppState {
 impl AppState {
     /// Menu and sign-out button for whoever has signed in.
     fn site(&self, user: &User) -> Site {
-        let mut site = Site::new("Zingy")
-            .live("/live")
-            .link("Requests", "/requests");
-        if user.role >= Role::Editor {
-            site = site.link("Summary", "/summary");
-        }
-        site = site
-            .link("Customers", "/customers")
-            .link("Components", "/components");
-        if user.role == Role::Admin {
-            site = site
-                .link("Categories", "/categories")
-                .link("Users", "/users")
-                .link("Activity", "/activity");
-        }
+        let site = Site::new("Zingy").live("/live").quick_search("/find");
+        let links = find::pages(user.role).into_iter();
+        let site = links.fold(site, |site, (text, url)| site.link(text, url));
         site.account(html! {
             (ThemeButton::new())
             a href="/account" { (user.name) }
@@ -86,8 +75,10 @@ fn routes(state: AppState) -> Router {
             "/live",
             get(async |State(state): State<AppState>| state.live.listen()),
         )
+        .route("/find", get(find::options))
         .route("/components", get(components))
         .route("/components/slow", get(slow_component))
+        .route("/components/more", get(more_component))
         .route("/components/side", get(side_component))
         .route("/components/regions", get(regions))
         .merge(account::routes())
@@ -287,6 +278,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new((1..=30).fold(LineChart::new("Visits in November"), |chart, day: u64| {
             chart.point(format!("Nov {day}"), 40 + day * 3 + (day * day * 7) % 45)
         }).to_html()).title("Line"))
+        (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
             .column("Doing", [html! { "Move the archive" }])
@@ -331,6 +323,23 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .action(Button::new("New order").tone(Tone::Primary).to_html()).to_html()).title("Empty state"))
         (Card::new(Lazy::new("/components/slow").when_visible().to_html()).title("Loaded afterwards"))
     })
+}
+
+#[derive(serde::Deserialize)]
+struct From {
+    from: u32,
+}
+
+/// Example of a list that brings what follows, for [`LoadMore`].
+async fn more_component(Query(From { from }): Query<From>) -> Html {
+    numbers(from.min(12))
+}
+
+fn numbers(from: u32) -> Html {
+    html! {
+        @for n in from + 1..=from + 4 { p { "Item " (n) } }
+        @if from < 12 { (LoadMore::new(format!("/components/more?from={}", from + 4))) }
+    }
 }
 
 /// Example of something that takes long, for [`Lazy`].

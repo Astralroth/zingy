@@ -263,9 +263,114 @@ impl Pagination {
     }
 }
 
+/// What a list is being filtered by. Each one is a button that stops filtering by it, by
+/// emptying its field in the form with the filters, which then updates the list.
+#[derive(Clone, Debug)]
+pub struct ActiveFilters {
+    form: String,
+    filters: Vec<(String, String)>,
+    texts: [String; 2],
+}
+
+impl ActiveFilters {
+    /// `form` is the CSS selector of the one with the filters, which updates the list as it
+    /// changes.
+    pub fn new(form: impl Into<String>) -> Self {
+        Self {
+            form: form.into(),
+            filters: Vec::new(),
+            texts: ["Remove the filter".into(), "Clear all".into()],
+        }
+    }
+    /// Adds one, unless its text is empty. `field` is the name of the one it empties.
+    pub fn filter(mut self, field: impl Into<String>, text: impl Into<String>) -> Self {
+        let text = text.into();
+        if !text.is_empty() {
+            self.filters.push((field.into(), text));
+        }
+        self
+    }
+    /// What each one does, for screen readers, and the button that removes them all.
+    pub fn texts(mut self, remove: impl Into<String>, clear: impl Into<String>) -> Self {
+        self.texts = [remove.into(), clear.into()];
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let [remove, clear] = &self.texts;
+        let all: Vec<_> = self
+            .filters
+            .iter()
+            .map(|(field, _)| field.as_str())
+            .collect();
+        html! {
+            @if !self.filters.is_empty() {
+                div."row active-filters" data-form=(self.form) {
+                    @for (field, text) in &self.filters {
+                        button type="button" data-clear=(field) aria-label={ (remove) ": " (text) } {
+                            span { (text) } span aria-hidden="true" { "×" }
+                        }
+                    }
+                    @if all.len() > 1 { button.all type="button" data-clear=(all.join(" ")) { (clear) } }
+                }
+            }
+        }
+    }
+}
+
+/// Button at the end of a list that brings what follows. The response to `url` replaces
+/// it: the next items and, if there are still more, another one.
+#[derive(Clone, Debug)]
+pub struct LoadMore {
+    url: String,
+    text: String,
+    trigger: &'static str,
+}
+
+impl LoadMore {
+    pub fn new(url: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            text: "Show more".into(),
+            trigger: "click",
+        }
+    }
+    pub fn text(mut self, text: impl Into<String>) -> Self {
+        self.text = text.into();
+        self
+    }
+    /// Also without a click, when someone gets to the end. What goes after the list becomes
+    /// hard to reach.
+    pub fn when_visible(mut self) -> Self {
+        self.trigger = "click, revealed";
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            div.load-more {
+                button.button.neutral type="button" hx-get=(self.url) hx-trigger=(self.trigger)
+                    hx-target="closest .load-more" hx-swap="outerHTML" hx-sync="this:drop" { (self.text) }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shows_only_active_filters() {
+        let none = ActiveFilters::new("#f").filter("q", "");
+        assert_eq!(none.clone().html().into_string(), "");
+        let one = none.filter("q", "\"<lamp>\"");
+        let html = one.clone().html().into_string();
+        assert!(html.contains("Remove the filter: &quot;&lt;lamp&gt;"));
+        assert!(!html.contains("Clear all"));
+        let html = one.filter("area", "IT").html().into_string();
+        assert!(html.contains("data-clear=\"q area\">Clear all"));
+    }
 
     #[test]
     fn chooses_rows() {

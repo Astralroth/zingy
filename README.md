@@ -132,8 +132,8 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup`, `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
-| Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy` |
+| Data | `Table` (sortable), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Calendar`, `Board`, `Timeline`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
+| Structure | `Card`, `Tabs`, `Details`, `Modal` (also at the side), `Breadcrumbs`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert`, `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
@@ -162,10 +162,10 @@ impl maud::ToHtml for Greeting {
 
 Built-in texts default to English. To change them:
 
-- `Site`: `lang`, `menu_text`, `skip_text`, `cancel_text`, `discard_texts` and `error_texts`.
+- `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.
 - Forms: `Field::reveal_texts`, `NumberField::texts`, `DateRange::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.
-- Lists: `Table::empty_text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
+- Lists: `Table::empty_text`, `ActiveFilters::texts`, `LoadMore::text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
 - `LineChart::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - The rest: `Modal::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts` and

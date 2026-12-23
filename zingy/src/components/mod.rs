@@ -24,7 +24,7 @@ pub use forms::{
 };
 pub use inputs::{DateRange, InlineEdit, NumberField};
 pub use line_chart::LineChart;
-pub use lists::{Pagination, Selection, Table};
+pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu};
 
 /// Lets each component be inserted in `html!` with `(component)`.
@@ -39,6 +39,8 @@ macro_rules! insertable {
 }
 
 insertable!(
+    ActiveFilters,
+    LoadMore,
     Bars,
     ThemeButton,
     Autocomplete,

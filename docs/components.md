@@ -94,6 +94,12 @@ let people = Autocomplete::new("person", "People", "/people/options").several([(
 Someone can send any value without going through the list, so check that it exists and that
 they can use it.
 
+### Going anywhere with Ctrl+K
+
+`Site::quick_search("/find")` adds a search to every page. It works like an `Autocomplete`, but
+the value of each option is the address it opens. Offer only what each person can see: see
+`find.rs` in the demo.
+
 ## Lists
 
 ```rust
@@ -135,6 +141,17 @@ let table = Table::new(["Name"])
 
 The request brings an `id` for each one. Read them with `Form<Vec<(String, String)>>`: see
 `delete_several` in the demo.
+
+`ActiveFilters` goes in the list and shows what it is filtered by. Each one is a button that
+empties its field in the form, which updates the list as when someone changes it. `LoadMore`
+goes at the end, and the response replaces it with the next items:
+
+```rust
+use zingy::prelude::*;
+
+let active = ActiveFilters::new("#filters").filter("q", "lamp").filter("area", "IT");
+let more = LoadMore::new("/items/more?from=20");
+```
 
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 

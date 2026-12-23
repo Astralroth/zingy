@@ -1200,6 +1200,34 @@ async fn summarizes_and_exports_requests(app: &App) {
     assert!(to_bytes(empty, usize::MAX).await.unwrap().len() < file.len());
 }
 
+async fn finds_what_each_one_can_see(app: &App) {
+    let (_, mine) = new_user(app, "find.m@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "find.o@example.com", Role::Viewer).await;
+    let body = "title=%3Cb%3EFindable&description=x&priority=low";
+    let r = submit(app, "POST", "/requests", &mine, body).await;
+    let url = header(&r, "hx-redirect").to_owned();
+    let id = url.rsplit('/').next().unwrap();
+    let link = format!("data-value=\"{url}\"");
+    let find = async |cookie: &str, q: &str| {
+        let request = Request::get(format!("/find?q={q}")).header("cookie", cookie);
+        let r = call(&app.router, request.body(Body::empty()).unwrap()).await;
+        assert_eq!(r.status(), StatusCode::OK, "{q}");
+        text(r).await
+    };
+    for q in ["findable", id, &format!("%23{id}")] {
+        for (cookie, times) in [(&mine, 1), (&other, 0), (&app.cookie, 1)] {
+            let html = find(cookie, q).await;
+            assert_eq!(html.matches(&link).count(), times, "{q}");
+            assert!(!html.contains("<b>"));
+        }
+    }
+    // Pages that would answer that they are forbidden aren't offered.
+    assert!(find(&app.cookie, "ACTIV").await.contains("\"/activity\""));
+    assert!(!find(&mine, "activ").await.contains("\"/activity\""));
+    assert!(find(&mine, "+").await.contains("No matches"));
+    find(&mine, "99999999999").await;
+}
+
 /// With a modal open, each label still leads to its own field.
 async fn shows_a_calendar(app: &App) {
     let (_, mine) = new_user(app, "cal.m@example.com", Role::Viewer).await;
@@ -1795,6 +1823,7 @@ in_memory!(
     invites_users,
     respects_roles,
     records_activity,
+    finds_what_each_one_can_see,
     keeps_an_administrator,
     changes_own_password,
     closes_other_sessions,
@@ -2137,6 +2166,7 @@ async fn sql_server() {
         invites_users(app).await;
         respects_roles(app).await;
         records_activity(app).await;
+        finds_what_each_one_can_see(app).await;
         keeps_an_administrator(app).await;
         changes_own_password(app).await;
         closes_other_sessions(app).await;
