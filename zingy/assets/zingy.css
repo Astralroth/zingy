@@ -483,6 +483,42 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
   .with-side-nav, .split-view { display: block; }
   .split-view > nav { max-height: none; }
 }
+.sortable ol { margin: 0; padding: 0; list-style: none; }
+/* With a margin, dragging one to the edge brings more of the list into view. */
+.sortable li { display: flex; align-items: center; gap: .5rem; padding: .35rem .5rem; scroll-margin-block: 4rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.sortable li + li { margin-top: .4rem; }
+.sortable .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+/* Only from here, so that the page can be scrolled with a finger on the rest. */
+.sortable .handle { display: flex; flex: none; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; color: var(--muted); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+.sortable .button { flex: none; width: 2.5rem; height: 2.5rem; padding: 0; line-height: 1; }
+.sortable [aria-disabled=true] { opacity: .55; cursor: default; }
+.sortable .dragging { outline: 2px solid var(--primary); box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+.sortable .dragging .handle { cursor: grabbing; }
+@media print { .sortable .handle { display: none; } }
+/* What is inside doesn't pass over the rest of the page. */
+.choice-grid .table { isolation: isolate; scroll-padding-left: 10rem; }
+/* Collapsed borders wouldn't follow the first column. */
+.choice-grid table { border-collapse: separate; border-spacing: 0; }
+.choice-grid :is(th, td) { padding: 0; }
+.choice-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); border-right: 1px solid var(--border); }
+.choice-grid tbody th { max-width: 10rem; overflow-wrap: anywhere; }
+.choice-grid tbody tr:last-child th { border-bottom: 0; }
+.choice-grid thead th { vertical-align: bottom; }
+.choice-grid label { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .6rem .8rem; font-weight: inherit; cursor: pointer; }
+.choice-grid thead label { flex-direction: column-reverse; text-align: center; }
+.choice-grid td label { justify-content: center; }
+.choice-grid label:hover { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+.choice-grid label:has(:disabled) { cursor: default; background: none; }
+.choice-grid input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
+.transfer-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 1rem; }
+.transfer-side { min-width: 0; }
+.transfer-side > p { margin: 0 0 .4rem; }
+.transfer ul { height: 14rem; margin: .5rem 0; padding: .35rem; overflow-y: auto; list-style: none; border: 1px solid var(--field-border); border-radius: var(--radius); }
+.transfer label { display: flex; align-items: center; gap: .6rem; margin: 0; padding: .4rem .6rem; font-weight: 400; overflow-wrap: anywhere; cursor: pointer; border-radius: 6px; -webkit-user-select: none; user-select: none; }
+.transfer label:hover, .transfer label:has(:checked) { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); }
+.transfer li input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
+/* What only works with JavaScript. */
+@media (scripting: none) { .sortable :is(.handle, .button), .choice-grid th input, .transfer :is(.button, [type=search]) { display: none; } }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

@@ -37,7 +37,7 @@
   };
 
   // Compared with what the server sent.
-  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated)[data-changed]") ||
+  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated, .sortable, .transfer)[data-changed]") ||
     [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some((field) =>
       field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
         : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
@@ -761,6 +761,177 @@
     if (banner && !banner.closest("main")) document.querySelector("main").focus({ preventScroll: true });
   });
 
+  // Texts with {names}. All at once, because what replaces them may have braces too.
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (all, name) => values[name] ?? all);
+  // The same text twice in a row wouldn't be read again.
+  const announce = (part, text) => {
+    const status = part.querySelector("[role=status]");
+    status.textContent = status.textContent === text ? `${text}\u00a0` : text;
+  };
+  const allIn = (elt, selector) => [...(elt.matches(selector) ? [elt] : []), ...elt.querySelectorAll(selector)];
+
+  // SortableList. It is always the others that move around the one chosen: taking it out of
+  // the page, even for a moment, would lose the focus or the finger that drags it.
+  const orderChanged = (item) => {
+    const list = item.closest(".sortable");
+    const items = [...item.parentElement.children];
+    items.forEach((li, i) => {
+      li.querySelector("[data-move=up]").setAttribute("aria-disabled", i === 0);
+      li.querySelector("[data-move=down]").setAttribute("aria-disabled", i === items.length - 1);
+    });
+    const position = items.indexOf(item) + 1;
+    announce(list, fill(list.dataset.moved, { item: item.querySelector(".name").textContent, position, count: items.length }));
+    list.dataset.changed = "";
+    list.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".sortable [data-move]");
+    if (!button || button.getAttribute("aria-disabled") === "true") return;
+    const item = button.closest("li");
+    if (button.dataset.move === "up") item.after(item.previousElementSibling);
+    else item.before(item.nextElementSibling);
+    item.scrollIntoView({ block: "nearest" });
+    orderChanged(item);
+  });
+  let drag;
+  document.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest?.(".sortable .handle");
+    if (!handle || e.button || !e.isPrimary) return;
+    const item = handle.closest("li");
+    drag = { pointer: e.pointerId, item, order: [...item.parentElement.children] };
+    item.classList.add("dragging");
+    handle.setPointerCapture(e.pointerId);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const { item } = drag;
+    const middle = (li) => {
+      const { top, height } = li.getBoundingClientRect();
+      return top + height / 2;
+    };
+    const before = item.previousElementSibling;
+    let other;
+    while ((other = item.nextElementSibling) && e.clientY > middle(other)) item.before(other);
+    while ((other = item.previousElementSibling) && e.clientY < middle(other)) item.after(other);
+    if (item.previousElementSibling !== before) item.scrollIntoView({ block: "nearest" });
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const { item, order } = drag;
+    drag = undefined;
+    item.classList.remove("dragging");
+    // The list may have been replaced meanwhile.
+    if (!item.isConnected) return;
+    const list = item.parentElement;
+    if (e.type === "pointercancel") list.append(...order);
+    else if (order.some((li, i) => li !== list.children[i])) orderChanged(item);
+  };
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
+  // SortableList::save.
+  document.addEventListener("htmx:afterRequest", (e) => {
+    if (e.target.matches?.(".sortable")) e.target.toggleAttribute("data-changed", !e.detail.successful);
+  });
+
+  // ChoiceGrid. The disabled ones only count if there are no others: choosing.rs does the same.
+  const boxesOf = (all) => {
+    const title = all.closest("th");
+    const cells = title.scope === "row" ? [...title.parentElement.cells].slice(1)
+      : [...title.closest("table").tBodies[0].rows].map((row) => row.cells[title.cellIndex]);
+    const boxes = cells.map((cell) => cell.querySelector("input"));
+    const free = boxes.filter((box) => !box.disabled);
+    return free.length ? free : boxes;
+  };
+  const updateGrid = (grid) => {
+    for (const all of grid.querySelectorAll("th input")) {
+      const boxes = boxesOf(all);
+      const count = boxes.filter((box) => box.checked).length;
+      all.checked = count > 0 && count === boxes.length;
+      all.indeterminate = count > 0 && count < boxes.length;
+    }
+  };
+  document.addEventListener("htmx:load", (e) => allIn(e.detail.elt, ".choice-grid").forEach(updateGrid));
+  document.addEventListener("change", (e) => {
+    const grid = e.target.closest?.(".choice-grid");
+    if (!grid) return;
+    if (e.target.matches("th input")) for (const box of boxesOf(e.target)) box.checked = e.target.checked;
+    updateGrid(grid);
+  });
+
+  // TransferList. Each option gets a hidden field, which is what is sent while it is chosen, and
+  // its checkbox only marks it to be moved. Marks and searches aren't changes to save, so they
+  // also become the default.
+  document.addEventListener("htmx:load", (e) => {
+    for (const box of allIn(e.detail.elt, ".transfer").flatMap((transfer) => [...transfer.querySelectorAll("li input")])) {
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = box.name;
+      field.value = box.value;
+      field.disabled = !box.closest("[data-chosen]");
+      box.removeAttribute("name");
+      box.checked = box.defaultChecked = false;
+      box.after(field);
+    }
+  });
+  const updateSide = (side) => {
+    side.querySelector(".badge").textContent = side.querySelectorAll("li").length;
+    side.querySelector(".button").disabled = !side.querySelector("li :checked");
+  };
+  const moveOptions = (from, moved) => {
+    const transfer = from.closest(".transfer");
+    const to = [...transfer.querySelectorAll(".transfer-side")].find((side) => side !== from);
+    const list = to.querySelector("ul");
+    const order = (li) => Number(li.dataset.order);
+    // The keyboard goes on from the one that takes its place or, if there are no more, from the
+    // one before. If none is left, it goes with them.
+    const moving = new Set(moved);
+    const rest = [...from.querySelectorAll("li:not([hidden])")].filter((li) => !moving.has(li));
+    const next = rest.find((li) => order(li) > order(moved.at(-1))) ?? rest.at(-1) ?? moved[0];
+    for (const li of moved) {
+      const [box, field] = li.querySelectorAll("input");
+      box.checked = box.defaultChecked = false;
+      field.disabled = !("chosen" in to.dataset);
+      // In sight, even if it isn't what was being searched there.
+      li.hidden = false;
+    }
+    list.append(...[...list.children, ...moved].sort((a, b) => order(a) - order(b)));
+    updateSide(from);
+    updateSide(to);
+    next.querySelector("input").focus();
+    announce(transfer, fill(transfer.dataset.moved, { count: moved.length, list: to.getAttribute("aria-label") }));
+    transfer.dataset.changed = "";
+    transfer.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  document.addEventListener("click", (e) => {
+    const side = e.target.closest(".transfer-side > .button")?.parentElement;
+    if (side) moveOptions(side, [...side.querySelectorAll("li")].filter((li) => li.querySelector(":checked")));
+  });
+  // Its two clicks have left the mark as it was.
+  document.addEventListener("dblclick", (e) => {
+    const item = e.target.closest(".transfer li");
+    if (item) moveOptions(item.closest(".transfer-side"), [item]);
+  });
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches(".transfer li input")) return;
+    e.target.defaultChecked = e.target.checked;
+    updateSide(e.target.closest(".transfer-side"));
+  });
+  // Without accents, to find them either way.
+  const plain = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".transfer [type=search]")) return;
+    e.target.defaultValue = e.target.value;
+    const searched = plain(e.target.value);
+    for (const li of e.target.closest(".transfer-side").querySelectorAll("li")) {
+      // The marked ones stay in sight, since the button moves them too.
+      li.hidden = !li.querySelector(":checked") && !plain(li.textContent).includes(searched);
+    }
+  });
+  // It would send the form.
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches?.(".transfer [type=search]")) e.preventDefault();
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
@@ -835,7 +1006,7 @@
     const pending = new Map();
     // Reloading now would lose what is being typed, chosen, asked or sent.
     const isBusy = () => isChanged(document.querySelector("main")) ||
-      document.querySelector(".selection:not([hidden]), .menu:popover-open, .inline-edit > div:not([hidden]), dialog[open], .htmx-request");
+      document.querySelector(".selection:not([hidden]), .menu:popover-open, .inline-edit > div:not([hidden]), dialog[open], .sortable .dragging, .htmx-request");
     const reload = () => {
       timer = undefined;
       if (!pending.size) return;

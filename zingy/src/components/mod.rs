@@ -7,6 +7,7 @@ mod board;
 mod calendar;
 mod charts;
 mod content;
+mod choosing;
 mod diff;
 mod display;
 mod entries;
@@ -29,6 +30,7 @@ pub use board::Board;
 pub use calendar::Calendar;
 pub use charts::{Donut, Sparkline, StackedBars};
 pub use content::{CodeBlock, Conversation, Gallery, Message};
+pub use choosing::{ChoiceGrid, SortableList, TransferList};
 pub use diff::Diff;
 pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
@@ -66,6 +68,9 @@ insertable!(
     Banner,
     SideNav,
     SplitView,
+    ChoiceGrid,
+    SortableList,
+    TransferList,
     Donut,
     Sparkline,
     StackedBars,
