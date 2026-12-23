@@ -29,6 +29,7 @@ mod planning;
 mod showing;
 mod structure;
 mod text;
+mod typing;
 mod wayfinding;
 mod working;
 mod writing;
@@ -69,6 +70,7 @@ pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use showing::{BeforeAfter, Carousel, PrintSheet};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
+pub use typing::{MaskedField, SignatureField, TagsField};
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 pub use working::{FaqList, TodoItem, TodoList, Vote, VoteButtons};
 pub use writing::{FileItem, FileList, FormattedText, ReadMore};
@@ -89,6 +91,9 @@ insertable!(
     TodoItem,
     TodoList,
     VoteButtons,
+    MaskedField,
+    SignatureField,
+    TagsField,
     ColorChoice,
     MoneyField,
     TimeRange,

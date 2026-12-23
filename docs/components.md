@@ -699,6 +699,38 @@ let questions = FaqList::new()
     .question("phones", "Does it work on phones?", html! { p { "Yes." } });
 ```
 
+`MaskedField` puts the separators of a phone or a code while it is typed: in its pattern, `#` is a
+digit and `@` a letter. `TagsField` is for free texts, and `SignatureField` for a drawing or, for
+whoever can't make it, a name. Each one has a function that reads what the form sends:
+
+```rust
+use zingy::prelude::*;
+
+fn fields() -> Html {
+    html! {
+        (MaskedField::new("phone", "Phone", "+56 9 #### ####").value("12345678"))
+        (MaskedField::chilean_rut("rut", "RUT"))
+        (TagsField::new("tag", "Labels").values(["Fragile"]).suggestions(["Urgent"]).maximum(5))
+        (SignatureField::new("signature", "signer", "Signature"))
+    }
+}
+
+/// From `Form<Vec<(String, String)>>`, since the labels arrive with the same name many times.
+fn labels(form: &[(String, String)]) -> Vec<String> {
+    TagsField::read(form, "tag")
+}
+
+/// The image, to save it. The name typed is in `signer`.
+fn signature(sent: &str) -> Option<Vec<u8>> {
+    SignatureField::png(sent, SignatureField::MAX_SIZE)
+}
+
+assert_eq!(MaskedField::read("+56 9 #### ####", "+56 9 1234 5678").as_deref(), Some("12345678"));
+assert_eq!(MaskedField::read("+56 9 #### ####", "+56 9 1234"), None);
+assert_eq!(MaskedField::valid_chilean_rut("12.345.678-5").as_deref(), Some("123456785"));
+assert_eq!(MaskedField::valid_chilean_rut("12.345.678-9"), None);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

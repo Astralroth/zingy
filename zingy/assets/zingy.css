@@ -951,6 +951,17 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 /* The one chosen is filled too, so that it doesn't depend on the color. */
 .votes [aria-pressed=true] svg { fill: currentColor; }
 @media (scripting: none) { .faq > :is([type=search], p), .todo-add, .todo-item .button { display: none; } }
+.masked { max-width: 18rem; }
+.tags .hint:empty { margin: 0; }
+.signature-pad { max-width: 36rem; margin-bottom: .75rem; }
+/* White also in the dark, like the paper it stands for: it is how the image will look. */
+.signature-pad canvas { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--field-border); border-radius: var(--radius); cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
+.signature:has([aria-invalid=true]) canvas { border-color: var(--danger); }
+.signature-pad .row { justify-content: space-between; margin-top: .4rem; }
+.signature-pad .hint { flex: 1 1 12rem; margin: 0; }
+.signature-pad .error:empty { display: none; }
+.signature > input { max-width: 36rem; }
+@media (scripting: none) { .signature-pad { display: none; } }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }
