@@ -37,11 +37,12 @@
   };
 
   // Compared with what the server sent.
+  const isFieldChanged = (field) =>
+    field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
+      : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
+        : field.value !== field.defaultValue;
   const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated, .sortable, .transfer)[data-changed]") ||
-    [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some((field) =>
-      field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
-        : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
-          : field.value !== field.defaultValue);
+    [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some(isFieldChanged);
   const closeModal = (dialog) => {
     if (!isChanged(dialog)) return dialog.close();
     const { discard, discardButton } = document.getElementById("confirm").dataset;
@@ -1072,12 +1073,111 @@
     }
   });
 
+  // EditableTable. What was typed and couldn't be saved arrives in the fields, with what is
+  // saved next to it. That becomes the default, so that it still counts as a change to save.
+  const restoreSaved = (field) => {
+    const { value: typed, dataset: { saved } } = field;
+    if (saved === undefined) return;
+    if (field.matches("select")) for (const option of field.options) option.defaultSelected = option.value === saved;
+    else field.defaultValue = saved;
+    field.value = typed;
+    delete field.dataset.saved;
+  };
+  const markCell = (field) => {
+    const cell = field.closest("td");
+    const changed = isFieldChanged(field);
+    if (changed === cell.hasAttribute("data-changed")) return;
+    cell.toggleAttribute("data-changed", changed);
+    const { id } = field.closest(".editable").firstElementChild;
+    const described = (field.getAttribute("aria-describedby") ?? "").split(" ").filter((other) => other && other !== id);
+    if (changed) described.push(id);
+    if (described.length) field.setAttribute("aria-describedby", described.join(" "));
+    else field.removeAttribute("aria-describedby");
+  };
+  const countChanges = (table) => {
+    const form = table.closest("form");
+    if (!form) return;
+    const count = form.querySelectorAll(".editable td[data-changed]").length;
+    for (const button of form.querySelectorAll("[type=submit]")) {
+      button.dataset.text ??= button.textContent;
+      const { text } = button.dataset;
+      button.textContent = count ? fill(table.dataset.save, { button: text, count }) : text;
+    }
+  };
+  document.addEventListener("htmx:load", (e) => {
+    for (const table of allIn(e.detail.elt, ".editable")) {
+      for (const field of table.querySelectorAll("td :is(input, select)")) {
+        restoreSaved(field);
+        markCell(field);
+      }
+      countChanges(table);
+    }
+  });
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".editable td :is(input, select)")) return;
+    markCell(e.target);
+    countChanges(e.target.closest(".editable"));
+  });
+  // Rows without changes aren't sent.
+  document.addEventListener("htmx:configRequest", (e) => {
+    if (!e.target.matches?.("form")) return;
+    for (const row of e.target.querySelectorAll(".editable tbody tr:not(:has(> [data-changed]))")) {
+      for (const { name } of row.querySelectorAll("[name]")) e.detail.formData.delete(name);
+    }
+  });
+  // To the same column of another row. In the first and last ones, Enter doesn't send the form either.
+  document.addEventListener("keydown", (e) => {
+    const field = e.target;
+    if (!field.matches?.(".editable td :is(input, select)")) return;
+    if (e.isComposing || e.ctrlKey || e.altKey || e.metaKey) return;
+    const enter = e.key === "Enter";
+    const step = enter ? (e.shiftKey ? -1 : 1) : !e.shiftKey && { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    // There, the arrows choose, and so does Enter while it is open.
+    const isOpen = () => CSS.supports("selector(:open)") && field.matches(":open");
+    if (field.matches("select") && (!enter || isOpen())) return;
+    e.preventDefault();
+    const cell = field.closest("td");
+    const row = step > 0 ? cell.parentElement.nextElementSibling : cell.parentElement.previousElementSibling;
+    const next = row?.cells[cell.cellIndex].querySelector("input, select");
+    next?.focus();
+    next?.select?.();
+  });
+
+  // Facets. Their form sends them at once: with a delay, the response to the one before could
+  // arrive meanwhile and undo the last one.
+  document.addEventListener("change", (e) => {
+    if (e.target.matches(".facets [type=checkbox]")) e.target.form?.requestSubmit();
+  });
+  // They arrive again with the list: what was open stays open, and htmx can't give the focus
+  // back to something that is still closed.
+  let facetsBefore = { open: [] };
+  document.addEventListener("htmx:beforeSwap", (e) => {
+    const open = [...e.detail.target.querySelectorAll(".facets details[open]")].map((details) => details.id);
+    const focused = document.activeElement?.closest(".facets") && document.activeElement.id;
+    facetsBefore = { open, focused };
+  });
+  document.addEventListener("htmx:afterSwap", (e) => {
+    for (const details of e.target.querySelectorAll(".facets details")) {
+      if (facetsBefore.open.includes(details.id)) details.open = true;
+    }
+    if (!facetsBefore.focused || document.activeElement !== document.body) return;
+    document.getElementById(facetsBefore.focused)?.focus({ preventScroll: true });
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
     const form = button && document.querySelector(button.closest("[data-form]").dataset.form);
     if (!form) return;
-    for (const name of button.dataset.clear.split(" ")) form.elements[name].value = "";
+    const { clear, value } = button.dataset;
+    const names = clear.split(" ");
+    for (const field of form.elements) {
+      if (!names.includes(field.name)) continue;
+      // Facets: only the one with that value or, to clear all, every one.
+      if (!field.matches("[type=checkbox]")) field.value = "";
+      else if (value === undefined || field.value === value) field.checked = false;
+    }
     form.dispatchEvent(new Event("input", { bubbles: true }));
   });
 

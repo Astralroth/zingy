@@ -361,7 +361,8 @@ impl Pagination {
 #[derive(Clone, Debug)]
 pub struct ActiveFilters {
     form: String,
-    filters: Vec<(String, String)>,
+    /// Of each one: its field, its value if there can be several, and its text.
+    filters: Vec<(String, Option<String>, String)>,
     texts: [String; 2],
 }
 
@@ -379,8 +380,20 @@ impl ActiveFilters {
     pub fn filter(mut self, field: impl Into<String>, text: impl Into<String>) -> Self {
         let text = text.into();
         if !text.is_empty() {
-            self.filters.push((field.into(), text));
+            self.filters.push((field.into(), None, text));
         }
+        self
+    }
+    /// Adds one of several chosen in the same field, such as those of [`Facets`](super::Facets).
+    /// It only removes that one.
+    pub fn filter_value(
+        mut self,
+        field: impl Into<String>,
+        value: impl ToString,
+        text: impl Into<String>,
+    ) -> Self {
+        let value = Some(value.to_string());
+        self.filters.push((field.into(), value, text.into()));
         self
     }
     /// What each one does, for screen readers, and the button that removes them all.
@@ -391,20 +404,18 @@ impl ActiveFilters {
 
     pub(super) fn html(&self) -> Html {
         let [remove, clear] = &self.texts;
-        let all: Vec<_> = self
-            .filters
-            .iter()
-            .map(|(field, _)| field.as_str())
-            .collect();
+        let mut all: Vec<_> = self.filters.iter().map(|f| f.0.as_str()).collect();
+        // The ones of the same field go together.
+        all.dedup();
         html! {
             @if !self.filters.is_empty() {
                 div."row active-filters" data-form=(self.form) {
-                    @for (field, text) in &self.filters {
-                        button type="button" data-clear=(field) aria-label={ (remove) ": " (text) } {
+                    @for (field, value, text) in &self.filters {
+                        button type="button" data-clear=(field) data-value=[value] aria-label={ (remove) ": " (text) } {
                             span { (text) } span aria-hidden="true" { "×" }
                         }
                     }
-                    @if all.len() > 1 { button.all type="button" data-clear=(all.join(" ")) { (clear) } }
+                    @if self.filters.len() > 1 { button.all type="button" data-clear=(all.join(" ")) { (clear) } }
                 }
             }
         }
@@ -463,6 +474,10 @@ mod tests {
         assert!(!html.contains("Clear all"));
         let html = one.filter("area", "IT").html().into_string();
         assert!(html.contains("data-clear=\"q area\">Clear all"));
+        let several = ActiveFilters::new("#f").filter_value("area", 1, "IT");
+        let html = several.filter_value("area", 2, "HR").html().into_string();
+        assert!(html.contains("data-clear=\"area\" data-value=\"2\""));
+        assert!(html.contains("data-clear=\"area\">Clear all"));
     }
 
     #[test]

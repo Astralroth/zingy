@@ -460,6 +460,59 @@ async fn chooses_from_a_list(app: &App) {
     }
 }
 
+async fn edits_many_rows(app: &App) {
+    let send = async |body: &str| {
+        let r = submit(app, "POST", "/components/prices", &app.cookie, body).await;
+        (r.status(), header(&r, "hx-trigger"), text(r).await)
+    };
+    // Those of number 11 are right, and those of 12 aren't.
+    let right = "version%5B11%5D=1&price%5B11%5D=50&state%5B11%5D=sale&note%5B11%5D=";
+    let wrong = "version%5B12%5D=1&price%5B12%5D=3x&state%5B12%5D=hidden&note%5B12%5D=%3Cb%3E";
+    let (status, _, html) = send(&format!("{right}&{wrong}")).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(html.matches("aria-invalid").count(), 1);
+    assert!(html.contains("value=\"3x\"") && html.contains("data-saved=\"320\""));
+    assert!(html.contains("value=\"50\"") && html.contains("data-saved=\"45\""));
+    assert!(html.contains("&lt;b&gt;") && html.contains("data-saved=\"sale\""));
+    let (status, toast, html) = send(right).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(toast.contains("received: 1.") && !html.contains("data-saved"));
+    // Without changes, nothing is sent.
+    let (status, toast, _) = send("").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(toast.contains("received: 0."), "{toast}");
+}
+
+async fn filters_from_the_side(app: &App) {
+    let htmx = async |query: &str| {
+        let url = format!("/components/facets?{query}");
+        let request = Request::get(url).header("hx-request", "true");
+        send(app, request.body(Body::empty()).unwrap()).await.2
+    };
+    let html = htmx("q=&kind=Chairs&kind=Lamps&price=low").await;
+    assert!(html.starts_with("<div id=\"products\">"));
+    assert_eq!(html.matches(" checked").count(), 2);
+    // The three found, and the title.
+    assert_eq!(html.matches("<tr>").count(), 4);
+    // Each group is counted without its own filter.
+    assert!(html.contains("<span>Desks</span> <span class=\"count\">0</span>"));
+    assert!(html.contains("<span>Stands</span> <span class=\"count\">1</span>"));
+    assert!(html.contains("<span>More than $ 50</span> <span class=\"count\">1</span>"));
+    assert!(
+        html.contains(
+            "href=\"/components/facets?q=&amp;price=high&amp;kind=Chairs&amp;kind=Lamps\""
+        )
+    );
+    assert!(html.contains("data-clear=\"kind price\">Clear all"));
+    // One of those behind the button.
+    let html = htmx("kind=Cabinets").await;
+    assert!(html.contains("id=\"product-filters-more-kind\" open>"));
+    let (status, page) = view(app, "/components/facets?q=%3Clamp%3E&price=other").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(page.starts_with("<!DOCTYPE html>") && page.contains("value=\"&lt;lamp&gt;\""));
+    assert!(page.contains("No data"));
+}
+
 async fn receives_a_form_in_steps(app: &App) {
     let send = async |body: &str| {
         let r = submit(app, "POST", "/components/party", &app.cookie, body).await;
@@ -1972,6 +2025,8 @@ in_memory!(
     serves_assets_and_components,
     chooses_from_a_list,
     receives_a_form_in_steps,
+    edits_many_rows,
+    filters_from_the_side,
     treats_special_characters_as_text,
     requires_signing_in,
     signs_in_and_out,
@@ -2308,6 +2363,8 @@ async fn sql_server() {
         let app = &app(customers).await;
         searches_and_paginates(app).await;
         receives_a_form_in_steps(app).await;
+        edits_many_rows(app).await;
+        filters_from_the_side(app).await;
         creates_edits_and_deletes(app).await;
         deletes_several_customers(app).await;
         imports_customers(app).await;

@@ -11,6 +11,7 @@ mod content;
 mod diff;
 mod display;
 mod entries;
+mod exploring;
 mod forms;
 mod guided;
 mod heatmap;
@@ -38,6 +39,9 @@ pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
 };
 pub use entries::{CodeField, DurationField, RepeatedFields};
+pub use exploring::{
+    ComparedValue, Comparison, EditableRow, EditableTable, EditedRow, Facet, Facets,
+};
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
@@ -65,6 +69,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Comparison,
+    EditableTable,
+    Facets,
     CodeBlock,
     Conversation,
     Gallery,
