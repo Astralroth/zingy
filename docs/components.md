@@ -177,6 +177,25 @@ let comment = html! { p.text { (LinkedText::new("See https://example.com.")) } }
 let photo = PictureLink::new("/items/7/photo", "The lamp, turned on", html! { "See the photo" });
 ```
 
+`PersonCard` shows someone in a list, and `AvatarGroup` several in little room. `StatusDot` always
+has a text: with `compact`, on hover. `Countdown` receives UTC and says how much time is left. When
+it runs out, it can fire an event to reload something:
+
+```rust
+use zingy::prelude::*;
+
+fn auction() -> Html {
+    html! {
+        (PersonCard::new("Ana Rojas").detail("Seller").email("ana@example.com"))
+        (StatusDot::new("Online", Tone::Success))
+        (AvatarGroup::new(["Luis Soto", "Eva Díaz", "Zoé Paz"]).max(2))
+        div hx-get="/auction" hx-trigger="auction-over from:body" {
+            (Countdown::new("2026-12-22T15:04:05Z").over("Closed").event("auction-over"))
+        }
+    }
+}
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

@@ -72,8 +72,8 @@ async fn list(
 }
 
 fn list_view(users: &[User], sort: &str) -> Html {
-    let mut table = Table::new(["Name", "Email", "Role", "Status", ""]).sortable(
-        ["name", "email", "role", "status", ""],
+    let mut table = Table::new(["Name", "Role", "Status", ""]).sortable(
+        ["name", "role", "status", ""],
         sort,
         "#list",
         Order::url,
@@ -86,10 +86,9 @@ fn list_view(users: &[User], sort: &str) -> Html {
             ("Inactive", Tone::Neutral)
         };
         table = table.row([
-            html! { (u.name) },
-            html! { (u.email) },
+            html! { (PersonCard::new(&u.name).email(&u.email)) },
             html! { (u.role.label()) },
-            html! { (Badge::new(status, tone)) },
+            html! { (StatusDot::new(status, tone)) },
             html! {
                 div.row {
                     (Button::new("Edit").id(format!("edit-{}", u.id)).label(format!("Edit {}", u.name))
