@@ -242,7 +242,6 @@ impl Funnel {
                         span.value.muted {
                             @if let Some(part) = part {
                                 span.unseen { (from_previous) ": " }
-                                span aria-hidden="true" { "↓ " }
                                 (part)
                             }
                         }
@@ -692,7 +691,10 @@ mod tests {
         assert_eq!(funnel.html().into_string(), "");
         let funnel = funnel.step("<Visits>", 200);
         let html = funnel.html().into_string();
-        assert!(html.contains("x=\"0.00%\" width=\"100.00%\"") && !html.contains("↓"));
+        assert!(
+            html.contains("x=\"0.00%\" width=\"100.00%\"")
+                && !html.contains("From the previous one: ")
+        );
         let html = funnel.step("Cart", 50).step("Order", 0).html();
         let html = html.into_string();
         assert!(html.contains("x=\"37.50%\" width=\"25.00%\""));

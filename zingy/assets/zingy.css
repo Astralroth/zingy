@@ -724,6 +724,7 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .editable { margin-bottom: 1rem; }
 .editable tbody td { position: relative; padding: .45rem .5rem; vertical-align: top; }
 .editable tbody th { padding-block: .95rem; vertical-align: top; }
+.editable tbody td:not(:has(input, select)) { padding-block: .95rem; }
 .editable thead th:not(:first-child) { padding-inline: .5rem; }
 .editable input { min-width: 9rem; }
 .editable select { min-width: 8rem; }
