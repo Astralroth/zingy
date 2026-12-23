@@ -298,6 +298,17 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(html! {
             p.text { (LinkedText::new("Written by someone: see https://htmx.org/docs/ (or https://maud.lambda.xyz).")) }
         }).title("Links in a text"))
+        (Card::new(Table::new(["Item", "Area", "Stock", "Price"])
+            .column_choice("components", "Columns")
+            .numeric([2, 3])
+            .selectable(Selection::new("item").button(Button::new("Order")))
+            .group("Furniture")
+            .selectable_row(1, "Select the desk", [html! { "Desk" }, html! { "Systems" }, html! { "4" }, html! { "$ 120" }])
+            .selectable_row(2, "Select the chair", [html! { "Chair" }, html! { "People" }, html! { "11" }, html! { "$ 45" }])
+            .group("Lighting")
+            .selectable_row(3, "Select the lamp", [html! { "Lamp" }, html! { "Legal" }, html! { "108" }, html! { "$ 9" }])
+            .footer([html! { "Total" }, html! {}, html! { "123" }, html! { "$ 174" }])
+            .to_html()).title("Table with groups and totals"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

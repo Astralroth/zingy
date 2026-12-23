@@ -177,6 +177,23 @@ let comment = html! { p.text { (LinkedText::new("See https://example.com.")) } }
 let photo = PictureLink::new("/items/7/photo", "The lamp, turned on", html! { "See the photo" });
 ```
 
+A `Table` can also have groups of rows, totals and numbers aligned to the right. With
+`column_choice`, each person hides the columns they don't need, and their browser remembers it by
+the key:
+
+```rust
+use zingy::prelude::*;
+
+let table = Table::new(["Name", "Area", "Stock"])
+    .column_choice("items", "Columns")
+    .numeric([2])
+    .group("Lamps")
+    .row([html! { "Red lamp" }, html! { "IT" }, html! { "12" }])
+    .group("Desks")
+    .row([html! { "Oak desk" }, html! { "Legal" }, html! { "3" }])
+    .footer([html! { "Total" }, html! {}, html! { "15" }]);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

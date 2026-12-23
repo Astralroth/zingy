@@ -206,10 +206,17 @@ fn group(
 }
 
 fn table<'a>(title: &str, rows: impl Iterator<Item = (Html, Vec<&'a WorkRequest>)>) -> Html {
-    let mut table = Table::new([title, "Pending", "Overdue"]).empty_text("Nothing is pending.");
+    let mut table = Table::new([title, "Pending", "Overdue"])
+        .empty_text("Nothing is pending.")
+        .numeric([1, 2]);
+    let mut totals = [0; 2];
     for (name, requests) in rows {
         let overdue = requests.iter().filter(|r| r.is_overdue(today())).count();
+        totals[0] += requests.len();
+        totals[1] += overdue;
         table = table.row([name, html! { (requests.len()) }, html! { (overdue) }]);
     }
-    table.to_html()
+    let [pending, overdue] = totals;
+    let totals = [html! { "Total" }, html! { (pending) }, html! { (overdue) }];
+    table.footer(totals).to_html()
 }
