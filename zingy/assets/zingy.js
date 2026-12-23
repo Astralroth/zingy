@@ -41,7 +41,7 @@
     field.matches("select") ? field.value !== (field.querySelector("[selected]") ?? field.options[0])?.value
       : field.matches("[type=checkbox], [type=radio]") ? field.checked !== field.defaultChecked
         : field.value !== field.defaultValue;
-  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated, .sortable, .transfer)[data-changed]") ||
+  const isChanged = (part) => "changed" in part.dataset || part.querySelector("form[method=post] :is(.chosen, .repeated, .sortable, .transfer, .signature)[data-changed]") ||
     [...part.querySelectorAll("form[method=post] :is(input, textarea, select)")].some(isFieldChanged);
   const closeModal = (dialog) => {
     if (!isChanged(dialog)) return dialog.close();
@@ -161,7 +161,7 @@
     const list = button.closest(".chosen");
     button.parentElement.remove();
     list.dataset.changed = "";
-    list.parentElement.querySelector("[role=combobox]").focus();
+    list.parentElement.querySelector("[role=combobox], .tag-text").focus();
   });
 
   // Site::quick_search.
@@ -1431,6 +1431,323 @@
     }
     if (!facetsBefore.focused || document.activeElement !== document.body) return;
     document.getElementById(facetsBefore.focused)?.focus({ preventScroll: true });
+  });
+
+  // MaskedField. A mask says what fits in it, how it looks and where each character goes. In a
+  // pattern, "#" is a digit and "@" a letter: typing.rs reads it in the same way.
+  const lettersAndDigits = (text) => [...text].filter((char) => /[\p{L}\p{N}]/u.test(char));
+  const patternMask = (pattern) => {
+    const isMark = (char) => char === "#" || char === "@";
+    const fits = (mark, char) => (mark === "#" ? /^[0-9]$/ : /^[a-z]$/i).test(char);
+    const isSame = (one, other) => one.toLowerCase() === other?.toLowerCase();
+    const form = [...pattern].filter((char) => isMark(char) || lettersAndDigits(char).length);
+    const marks = form.filter(isMark);
+    const lead = pattern.slice(0, Math.max(pattern.search(/[#@]/), 0));
+    const fixed = lettersAndDigits(lead);
+    // Such as a "+", which can only be the start of what goes before.
+    const startsAsPattern = (text) => lead && isSame(text.slice(0, 1), lead[0]) && !fits(marks[0], text[0]);
+    const fit = (chars) => {
+      const fitting = [];
+      for (const char of chars) if (fitting.length < marks.length && fits(marks[fitting.length], char)) fitting.push(char);
+      return fitting;
+    };
+    // Complete, and with what is fixed: all of it, or only the end of what goes before.
+    const complete = (chars) => {
+      for (let from = 0; from <= fixed.length; from++) {
+        const whole = form.slice(from);
+        if (whole.length !== chars.length) continue;
+        if (whole.every((mark, i) => (isMark(mark) ? fits(mark, chars[i]) : isSame(mark, chars[i])))) {
+          return chars.filter((_, i) => isMark(whole[i]));
+        }
+      }
+    };
+    return {
+      size: marks.length,
+      fit,
+      read: (chars) => complete(chars) ?? fit(chars),
+      readAll: (text) => {
+        const chars = lettersAndDigits(text);
+        let from = 0;
+        if (startsAsPattern(text)) while (from < fixed.length && isSame(fixed[from], chars[from])) from++;
+        return complete(chars) ?? fit(chars.slice(from));
+      },
+      isStart: (text) => {
+        const [start, whole] = [text, lead].map((part) => part.replace(/\s/g, "").toLowerCase());
+        return Boolean(startsAsPattern(text)) && whole.startsWith(start);
+      },
+      show: (chars) => {
+        const places = [];
+        let text = "";
+        if (!chars.length) return { text, places };
+        for (const char of pattern) {
+          // A separator only appears with what goes after it, or it couldn't be deleted.
+          if (places.length === chars.length && chars.length < marks.length) break;
+          if (isMark(char)) places.push(text.length);
+          text += isMark(char) ? chars[places.length - 1] : char;
+        }
+        return { text, places };
+      },
+    };
+  };
+  const rutMask = (() => {
+    const fit = (chars) => {
+      const fitting = [];
+      for (const char of chars) {
+        if (fitting.length === 9 || fitting.at(-1) === "K") break;
+        if (/^[0-9]$/.test(char)) fitting.push(char);
+        else if (/^k$/i.test(char) && fitting.length) fitting.push("K");
+      }
+      return fitting;
+    };
+    return {
+      size: 9,
+      fit,
+      read: fit,
+      readAll: (text) => fit(lettersAndDigits(text)),
+      isStart: () => false,
+      show: (chars) => {
+        const places = [];
+        let text = "";
+        chars.forEach((char, i) => {
+          const after = chars.length - 1 - i;
+          if (i && !after) text += "-";
+          else if (i && after % 3 === 0) text += ".";
+          places.push(text.length);
+          text += char;
+        });
+        return { text, places };
+      },
+    };
+  })();
+  const maskOf = ({ dataset }) => (dataset.pattern === undefined ? rutMask : patternMask(dataset.pattern));
+  // What each field had before the change, and where in it is what was typed.
+  const masked = new WeakMap();
+  const rememberMasked = (input, value) => {
+    const mask = maskOf(input);
+    const shown = mask.show(mask.readAll(value));
+    const all = () => (mask.isStart(value) ? [] : [...value.matchAll(/[\p{L}\p{N}]/gu)].map(({ index }) => index));
+    const before = { value, places: shown.text === value ? shown.places : all() };
+    masked.set(input, before);
+    return before;
+  };
+  document.addEventListener("focusin", (e) => {
+    if (e.target.matches(".masked") && masked.get(e.target)?.value !== e.target.value) rememberMasked(e.target, e.target.value);
+  });
+  const editMasked = (e) => {
+    const input = e.target;
+    // Otherwise, the keyboards that compose words would write them twice.
+    if (!input.matches?.(".masked") || e.isComposing) return;
+    const mask = maskOf(input);
+    const { value: text } = input;
+    const before = masked.get(input) ?? rememberMasked(input, input.defaultValue);
+    if (text === before.value) return;
+    // The cursor is where the change ends: what goes after it was already there.
+    const cursor = before.value.endsWith(text.slice(input.selectionEnd)) ? input.selectionEnd : text.length;
+    const rest = text.slice(cursor);
+    const end = before.value.length - rest.length;
+    let start = 0;
+    while (start < Math.min(cursor, end) && before.value[start] === text[start]) start++;
+    const charsAt = (isThere) => before.places.filter(isThere).map((place) => before.value[place]);
+    const head = charsAt((place) => place < start);
+    const tail = charsAt((place) => place >= end);
+    const added = lettersAndDigits(text.slice(start, cursor));
+    const isDeleting = Boolean(e.inputType?.startsWith("delete"));
+
+    let chars;
+    if (tail.length) chars = mask.fit([...head, ...added]).slice(0, Math.max(mask.size - tail.length, 0));
+    else if (head.length) chars = mask.read([...head, ...added]);
+    else if (mask.isStart(text) && !isDeleting) return void masked.set(input, { value: text, places: [] });
+    else chars = mask.readAll(text);
+
+    const join = (first) => {
+      const all = mask.fit([...first, ...tail]);
+      return all.length === first.length + tail.length ? all : null;
+    };
+    let all = join(chars);
+    // What was added would leave out something that was already there.
+    if (!all && join(head)) all = join(chars = head);
+    let shown, position;
+    if (all) {
+      shown = mask.show(all);
+      const { places } = shown;
+      position = chars.length ? places[chars.length - 1] + 1 : places[0] ?? 0;
+      // Delete stops before a separator, and would never get past it.
+      if (e.inputType === "deleteContentForward" && shown.text === before.value) position = places[chars.length] ?? position;
+    } else {
+      // Without a letter in the middle, the digits after it have nowhere to go: they wait.
+      const { text: first, places } = mask.show(chars);
+      const moved = before.places.filter((place) => place >= end).map((place) => place - end + first.length);
+      shown = { text: first + rest, places: [...places, ...moved] };
+      position = first.length;
+    }
+    masked.set(input, { value: shown.text, places: shown.places });
+    if (text !== shown.text) input.value = shown.text;
+    if (document.activeElement === input) input.setSelectionRange(position, position);
+  };
+  // Before the form finds out, in case it is sent with each change.
+  for (const type of ["input", "compositionend"]) document.addEventListener(type, editMasked, true);
+
+  // TagsField. What isn't a tag yet stays in the text, which is sent too.
+  const tagsIn = (text) => text.split(/[,\r\n]/).map((tag) => tag.trim()).filter(Boolean);
+  // Returns the ones that don't fit.
+  const addTags = (field, tags, max = Number(field.dataset.max ?? Infinity)) => {
+    const list = field.querySelector(".chosen");
+    const seen = new Set([...list.querySelectorAll("input")].map(({ value }) => value.toLowerCase()));
+    const left = [];
+    let message = "";
+    for (const tag of tags) {
+      if (seen.has(tag.toLowerCase())) message ||= fill(field.dataset.repeated, { tag });
+      else if (seen.size >= max) left.push(tag);
+      else {
+        seen.add(tag.toLowerCase());
+        addChosen(list, tag, tag);
+      }
+    }
+    if (left.length) message = fill(field.dataset.full, { max });
+    if (message) announce(field, message);
+    else field.querySelector("[role=status]").textContent = "";
+    return left;
+  };
+  const openTags = (elt) => {
+    for (const field of allIn(elt, ".tags")) {
+      const input = field.querySelector(".tag-text");
+      const { value, defaultValue: sent } = input;
+      if (!sent) continue;
+      // Also what the server sent, so that it doesn't count as a change to save.
+      input.defaultValue = "";
+      input.value = value === sent ? "" : value;
+      addTags(field, tagsIn(sent), Infinity);
+      delete field.querySelector(".chosen").dataset.changed;
+    }
+  };
+  // Now and right after each swap, before it is drawn.
+  openTags(document.body);
+  document.addEventListener("htmx:afterSwap", (e) => openTags(e.target));
+  document.addEventListener("htmx:load", (e) => openTags(e.detail.elt));
+  const addTyped = (input) => {
+    input.value = addTags(input.closest(".tags"), tagsIn(input.value)).join(", ");
+  };
+  const editTags = (e) => {
+    const input = e.target;
+    if (!input.matches?.(".tag-text") || e.isComposing) return;
+    const { value } = input;
+    // Chosen among the suggestions. The correction of a word looks the same.
+    const isPicked = e.type === "input" && (!e.inputType || e.inputType === "insertReplacementText");
+    if (isPicked && [...(input.list?.options ?? [])].some((option) => option.value === value)) return addTyped(input);
+    if (!value.includes(",")) return void (input.closest(".tags").querySelector("[role=status]").textContent = "");
+    const after = value.length - input.selectionEnd;
+    const typed = value.slice(value.lastIndexOf(",") + 1).trimStart();
+    const left = addTags(input.closest(".tags"), tagsIn(value.slice(0, value.lastIndexOf(","))));
+    input.value = [...left, typed].filter(Boolean).join(", ");
+    const cursor = Math.max(input.value.length - after, 0);
+    input.setSelectionRange(cursor, cursor);
+  };
+  for (const type of ["input", "compositionend"]) document.addEventListener(type, editTags, true);
+  document.addEventListener("paste", (e) => {
+    const input = e.target;
+    const text = e.clipboardData?.getData("text/plain");
+    // The browser would join the lines.
+    if (!input.matches?.(".tag-text") || !/[,\r\n]/.test(text ?? "")) return;
+    e.preventDefault();
+    input.setRangeText(text.replace(/[\r\n]+/g, ","), input.selectionStart, input.selectionEnd, "end");
+    addTyped(input);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (e.target.matches?.(".tag-text")) {
+      if (e.key === "Enter") {
+        // Never the form: it would be sent by pressing it once too many.
+        e.preventDefault();
+        addTyped(e.target);
+      } else if (e.key === "Backspace" && !e.target.value && !e.repeat) {
+        e.target.closest(".tags").querySelector(".chosen li:last-child button")?.focus();
+        e.preventDefault();
+      }
+    } else if (e.target.matches?.(".tags .chosen button") && ["Backspace", "Delete"].includes(e.key)) {
+      e.preventDefault();
+      if (!e.repeat) e.target.click();
+    }
+  });
+  // Before it is removed: there may be room for one more now.
+  document.addEventListener("click", (e) => {
+    const field = e.target.closest(".chosen button")?.closest(".tags");
+    if (field) field.querySelector("[role=status]").textContent = "";
+  }, true);
+
+  // SignatureField. The ink is always dark and the paper white, also in what is sent.
+  const cleanPad = (canvas) => {
+    const context = canvas.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return context;
+  };
+  const openPads = new WeakSet();
+  document.addEventListener("htmx:load", (e) => {
+    for (const canvas of allIn(e.detail.elt, ".signature-pad canvas")) {
+      if (openPads.has(canvas)) continue;
+      openPads.add(canvas);
+      const context = cleanPad(canvas);
+      const { value } = canvas.previousElementSibling;
+      if (!value) continue;
+      const image = new Image();
+      image.onload = () => context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      image.src = value;
+    }
+  });
+  const saveSignature = (canvas) => {
+    const field = canvas.closest(".signature");
+    const { max, tooLarge } = field.dataset;
+    const url = canvas.toDataURL("image/png");
+    // Each 4 characters are 3 bytes.
+    const isTooLarge = (url.length - url.indexOf(",") - 1) * 3 / 4 > Number(max);
+    canvas.previousElementSibling.value = isTooLarge ? "" : url;
+    const status = field.querySelector("[role=status]");
+    if (isTooLarge && !status.textContent) status.textContent = tooLarge;
+    field.dataset.changed = "";
+  };
+  let stroke;
+  const drawTo = ({ clientX, clientY }) => {
+    const { canvas, context, x, y } = stroke;
+    const { left, top, width } = canvas.getBoundingClientRect();
+    const scale = canvas.width / width;
+    stroke.x = (clientX - left) * scale;
+    stroke.y = (clientY - top) * scale;
+    // As thick on any screen.
+    Object.assign(context, { strokeStyle: "#14213d", lineWidth: 2.5 * scale, lineCap: "round" });
+    context.beginPath();
+    // A line without any length isn't drawn, and a dot is one.
+    context.moveTo(x ?? stroke.x + 0.1, y ?? stroke.y);
+    context.lineTo(stroke.x, stroke.y);
+    context.stroke();
+  };
+  document.addEventListener("pointerdown", (e) => {
+    // Neither the other buttons nor the palm of the hand.
+    if (!e.target.matches?.(".signature-pad canvas") || e.button !== 0 || !e.isPrimary) return;
+    e.target.setPointerCapture(e.pointerId);
+    stroke = { canvas: e.target, context: e.target.getContext("2d"), pointer: e.pointerId };
+    drawTo(e);
+  });
+  document.addEventListener("pointermove", (e) => {
+    if (stroke?.pointer !== e.pointerId) return;
+    // All the points since the last frame, for a smooth line.
+    const points = e.getCoalescedEvents?.() ?? [];
+    (points.length ? points : [e]).forEach(drawTo);
+  });
+  for (const type of ["pointerup", "pointercancel"]) {
+    document.addEventListener(type, (e) => {
+      if (stroke?.pointer !== e.pointerId) return;
+      saveSignature(stroke.canvas);
+      stroke = undefined;
+    });
+  }
+  document.addEventListener("click", (e) => {
+    const field = e.target.closest(".clear-signature")?.closest(".signature");
+    if (!field) return;
+    const canvas = field.querySelector("canvas");
+    cleanPad(canvas);
+    canvas.previousElementSibling.value = "";
+    field.querySelector("[role=status]").textContent = "";
+    field.dataset.changed = "";
   });
 
   // ActiveFilters: the form does the rest.

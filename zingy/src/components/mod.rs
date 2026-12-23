@@ -26,6 +26,7 @@ mod people;
 mod planning;
 mod structure;
 mod text;
+mod typing;
 mod wayfinding;
 mod writing;
 
@@ -62,6 +63,7 @@ pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
+pub use typing::{MaskedField, SignatureField, TagsField};
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 pub use writing::{FileItem, FileList, FormattedText, ReadMore};
 
@@ -77,6 +79,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    MaskedField,
+    SignatureField,
+    TagsField,
     ColorChoice,
     MoneyField,
     TimeRange,
