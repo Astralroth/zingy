@@ -1,16 +1,19 @@
 //! Data access. The rest of the application only knows [`Database`], which
-//! keeps its data in memory or in SQL Server.
+//! keeps its data in memory, in SQL Server or in PostgreSQL.
 
+mod common;
 mod memory;
+mod postgres;
 mod requests;
-mod sql;
+mod settings;
+mod sqlserver;
 
 use chrono::{NaiveDate, NaiveDateTime};
 pub use requests::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
     RequestColumn, RequestFilter, RequestOrder, Status, WorkRequest,
 };
-pub use sql::Settings;
+pub use settings::{Engine, Settings};
 use std::time::Duration;
 use zingy::{Actor, WebError};
 
@@ -181,7 +184,8 @@ fn bounds(rows: usize, requested: usize) -> (usize, usize) {
 #[derive(Clone)]
 pub enum Database {
     Memory(memory::Store),
-    Sql(sql::Store),
+    SqlServer(sqlserver::Store),
+    Postgres(postgres::Store),
 }
 
 /// Calls the same method on whichever store is in use.
@@ -189,7 +193,8 @@ macro_rules! forward {
     ($self:ident.$method:ident($($arg:expr),*)) => {
         match $self {
             Self::Memory(store) => store.$method($($arg),*),
-            Self::Sql(store) => store.$method($($arg),*).await,
+            Self::SqlServer(store) => store.$method($($arg),*).await,
+            Self::Postgres(store) => store.$method($($arg),*).await,
         }
     };
 }
@@ -199,20 +204,29 @@ impl Database {
         Self::Memory(memory::Store::sample())
     }
 
-    /// Connects to SQL Server and brings its tables up to date.
+    /// Connects to the database and brings its tables up to date.
     pub async fn connect(settings: &Settings) -> Result<Self, String> {
-        sql::Store::connect(settings).await.map(Self::Sql)
+        match settings.engine {
+            Engine::SqlServer => sqlserver::Store::connect(settings)
+                .await
+                .map(Self::SqlServer),
+            Engine::Postgres => postgres::Store::connect(settings).await.map(Self::Postgres),
+        }
     }
 
     #[cfg(test)]
     pub async fn drop_test_database(settings: &Settings) -> Result<(), String> {
-        sql::Store::drop_database(settings).await
+        match settings.engine {
+            Engine::SqlServer => sqlserver::Store::drop_database(settings).await,
+            Engine::Postgres => postgres::Store::drop_database(settings).await,
+        }
     }
 
     #[cfg(test)]
     pub async fn slow_query(&self) -> Result<(), WebError> {
         match self {
-            Self::Sql(store) => store.slow_query().await,
+            Self::SqlServer(store) => store.slow_query().await,
+            Self::Postgres(store) => store.slow_query().await,
             Self::Memory(_) => Ok(()),
         }
     }
@@ -220,14 +234,18 @@ impl Database {
     #[cfg(test)]
     pub async fn lock_in_order(&self, first: i32, second: i32) -> Result<(), WebError> {
         match self {
-            Self::Sql(store) => store.lock_in_order(first, second).await,
+            Self::SqlServer(store) => store.lock_in_order(first, second).await,
+            Self::Postgres(store) => store.lock_in_order(first, second).await,
             Self::Memory(_) => Ok(()),
         }
     }
 
     #[cfg(test)]
     pub async fn cut_connections(settings: &Settings) -> Result<(), String> {
-        sql::Store::cut_connections(settings).await
+        match settings.engine {
+            Engine::SqlServer => sqlserver::Store::cut_connections(settings).await,
+            Engine::Postgres => postgres::Store::cut_connections(settings).await,
+        }
     }
 
     /// Checks that the data is available.

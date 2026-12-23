@@ -2,9 +2,10 @@
 
 mod requests;
 
+use super::common::{QUERY_TIME, customer_order, like_pattern};
 use super::{
-    Activity, ActivityFilter, Customer, CustomerColumn, CustomerOrder, Emails, PER_PAGE, Page,
-    Role, User, UserSaved, bounds,
+    Activity, ActivityFilter, Customer, CustomerOrder, Emails, PER_PAGE, Page, Role, Settings,
+    User, UserSaved, bounds,
 };
 use chrono::NaiveDateTime;
 use mssql_rs::{
@@ -65,52 +66,9 @@ const MIGRATIONS: [(&str, &str); 12] = [
 /// The only optional one.
 const SAMPLE: &str = "002_sample_customers";
 
-/// How long a query can take. The driver has no limit of its own.
-const QUERY_TIME: Duration = Duration::from_secs(if cfg!(test) { 5 } else { 30 });
-
-/// The same for the ones that send or receive a file.
-const FILE_TIME: Duration = Duration::from_secs(120);
-
 const LOCALDB: &str = "(localdb)\\";
 
-/// Where the database is and how to sign in.
-pub struct Settings {
-    /// `server`, `server\Instance`, `.\Instance` for this computer without using
-    /// the network, or `(localdb)\Instance`.
-    pub host: String,
-    pub port: Option<u16>,
-    pub database: String,
-    /// User and password. Without them, the Windows account is used.
-    pub login: Option<(String, String)>,
-    /// Accepts a certificate that can't be verified. Only for development.
-    pub trust_cert: bool,
-    /// Adds made-up customers to a new database.
-    pub sample_data: bool,
-}
-
 impl Settings {
-    /// Reads the `DB_*` variables. Returns `None` when `DB_HOST` is not set.
-    pub fn from_env() -> Result<Option<Self>, String> {
-        let var = |name| std::env::var(name).ok().filter(|v| !v.is_empty());
-        let Some(host) = var("DB_HOST") else {
-            return Ok(None);
-        };
-        let login = match (var("DB_USER"), var("DB_PASSWORD")) {
-            (Some(user), Some(password)) => Some((user, password)),
-            (None, None) => None,
-            _ => return Err("set both DB_USER and DB_PASSWORD, or neither".into()),
-        };
-        let port = var("DB_PORT").map(|p| p.parse()).transpose();
-        Ok(Some(Self {
-            host,
-            port: port.map_err(|_| "DB_PORT is not a valid port")?,
-            database: var("DB_NAME").unwrap_or_else(|| "zingy_demo".into()),
-            login,
-            trust_cert: var("DB_TRUST_CERT").is_some_and(|v| v == "true"),
-            sample_data: var("SAMPLE_DATA").is_some_and(|v| v == "true"),
-        }))
-    }
-
     /// Server and instance names.
     fn server(&self) -> (&str, Option<&str>) {
         match self.host.split_once('\\') {
@@ -277,20 +235,12 @@ impl Store {
             .await?;
         let count: i64 = column(count.first().ok_or(WebError::NotFound)?, "n")?;
         let (current, total) = bounds(count as usize, page);
-        // Always up to the number: without it, two pages could repeat someone.
-        let order = match (order.by, order.reverse) {
-            (CustomerColumn::Name, false) => "name, id",
-            (CustomerColumn::Name, true) => "name DESC, id DESC",
-            (CustomerColumn::Email, false) => "email, name, id",
-            (CustomerColumn::Email, true) => "email DESC, name DESC, id DESC",
-            (CustomerColumn::Status, false) => "active DESC, name, id",
-            (CustomerColumn::Status, true) => "active, name DESC, id DESC",
-        };
         let sql = format!(
             r"SELECT id, name, email, active, version FROM customers
               WHERE name LIKE @P1 ESCAPE '\' OR email LIKE @P1 ESCAPE '\'
-              ORDER BY {order}
-              OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY"
+              ORDER BY {}
+              OFFSET @P2 ROWS FETCH NEXT @P3 ROWS ONLY",
+            customer_order(order)
         );
         let rows = self
             .rows(
@@ -707,19 +657,6 @@ fn customer(row: &Row) -> Result<Customer, WebError> {
     })
 }
 
-/// Searches for the text as it is: `%`, `_` and `[` lose their special meaning.
-fn like_pattern(text: &str) -> String {
-    let mut pattern = String::from("%");
-    for c in text.chars() {
-        if matches!(c, '%' | '_' | '[' | '\\') {
-            pattern.push('\\');
-        }
-        pattern.push(c);
-    }
-    pattern.push('%');
-    pattern
-}
-
 async fn create_database(settings: &Settings) -> Result<(), String> {
     let mut client = Client::connect(&settings.config("master")?)
         .await
@@ -778,7 +715,7 @@ impl Store {
                    UPDATE users SET name = name WHERE id = @P2;
                    COMMIT;";
         // SQL Server can take 5 seconds to notice, the same as the limit of the tests.
-        self.execute_within(FILE_TIME, sql, &[&first, &second])
+        self.execute_within(super::common::FILE_TIME, sql, &[&first, &second])
             .await
             .map(drop)
     }
@@ -815,6 +752,7 @@ impl Store {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Engine;
     use super::*;
 
     #[test]
@@ -834,6 +772,7 @@ mod tests {
         for (host, port, expected) in cases {
             let (host, database) = (host.to_owned(), String::new());
             let settings = Settings {
+                engine: Engine::SqlServer,
                 host,
                 port,
                 database,

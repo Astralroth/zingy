@@ -167,14 +167,15 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
     let db = match Settings::from_env()? {
         Some(settings) => {
             tracing::info!(
-                "Using SQL Server: {} on {}",
+                "Using {}: {} on {}",
+                settings.engine.label(),
                 settings.database,
                 settings.host
             );
             Database::connect(&settings).await?
         }
         None => {
-            tracing::info!("Using sample data in memory. Set DB_HOST to use SQL Server.");
+            tracing::info!("Using sample data in memory. Set DB_HOST to use a database.");
             Database::in_memory()
         }
     };

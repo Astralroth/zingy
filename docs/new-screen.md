@@ -6,11 +6,15 @@ them. Everyone who signs in sees the notes, and only editors change them.
 How the pieces fit together:
 
 ```text
-browser ──htmx──> notes.rs (routes and HTML) ──> data/mod.rs ──> memory.rs or sql.rs
+browser ──htmx──> notes.rs (routes and HTML) ──> data/mod.rs ──> memory.rs, sqlserver.rs
+                                                                 or postgres.rs
 ```
 
 A handler answers with the whole page the first time and, afterwards, only with the piece of
 HTML that changes. There is no JavaScript to write.
+
+The demo works with several databases, so it asks for the queries of each one. In your own
+application, keep the one you use and delete the others.
 
 ## 1. The table
 
@@ -24,13 +28,29 @@ CREATE TABLE notes (
 );
 ```
 
-Add it at the end of `MIGRATIONS` in `demo/src/data/sql.rs`, and change its size from 12 to 13:
+Add it at the end of `MIGRATIONS` in `demo/src/data/sqlserver.rs`, and change its size from 12
+to 13:
 
 ```rust
     ("013_notes", include_str!("../../migrations/013_notes.sql")),
 ```
 
-It is applied on the next start. Once it has run anywhere, don't edit it: add another one.
+For PostgreSQL, create `demo/migrations/postgres/003_notes.sql`:
+
+```sql
+CREATE TABLE notes (
+    id   INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    text TEXT NOT NULL
+);
+```
+
+It goes at the end of `MIGRATIONS` in `demo/src/data/postgres.rs`, with its size from 2 to 3:
+
+```rust
+    ("003_notes", include_str!("../../migrations/postgres/003_notes.sql")),
+```
+
+They are applied on the next start. Once one has run anywhere, don't edit it: add another.
 
 ## 2. The data
 
@@ -58,7 +78,7 @@ And, inside `impl Database`, what can be done with it:
     }
 ```
 
-In `demo/src/data/sql.rs`, add `Note` to `use super::{…}` and, inside `impl Store`:
+In `demo/src/data/sqlserver.rs`, add `Note` to `use super::{…}` and, inside `impl Store`:
 
 ```rust
     pub async fn list_notes(&self) -> Result<Vec<Note>, WebError> {
@@ -76,7 +96,29 @@ In `demo/src/data/sql.rs`, add `Note` to `use super::{…}` and, inside `impl St
     }
 ```
 
-Always pass values as `@P1`, `@P2`…, never inside the text of the query: that is what stops
+In `demo/src/data/postgres.rs`, also with `Note` in `use super::{…}`:
+
+```rust
+    pub async fn list_notes(&self) -> Result<Vec<Note>, WebError> {
+        let rows = self.rows("SELECT id, text FROM notes ORDER BY id DESC", &[]).await?;
+        let note = |row| Ok(Note { id: column(row, "id")?, text: column(row, "text")? });
+        rows.iter().map(note).collect()
+    }
+
+    pub async fn create_note(&self, text: &str) -> Result<(), WebError> {
+        let sql = "INSERT INTO notes (text) VALUES ($1) RETURNING id";
+        self.change(sql, &[text.into()]).await
+    }
+
+    pub async fn delete_note(&self, id: i32) -> Result<(), WebError> {
+        let sql = "DELETE FROM notes WHERE id = $1 RETURNING id";
+        self.change(sql, &[id.into()]).await
+    }
+```
+
+There, `change` counts the rows that `RETURNING` gives back.
+
+Always pass values as `@P1` or `$1`, never inside the text of the query: that is what stops
 SQL injection.
 
 In `demo/src/data/memory.rs`, add `Note` to `use super::{…}`, this field to `struct Data`:
@@ -256,9 +298,10 @@ async fn keeps_notes(app: &App) {
 ```
 
 Then add `keeps_notes,` to the `in_memory!` list, and `keeps_notes(app).await;` to
-`sql_server` to check it against SQL Server too:
+`passes_everything` to check it against the databases too:
 
 ```sh
 cargo test -p demo
-cargo test -p demo -- --ignored
+cargo test -p demo -- --ignored sql_server
+cargo test -p demo -- --ignored postgres    # with TEST_PG_PASSWORD
 ```

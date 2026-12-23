@@ -37,6 +37,17 @@ jobs:
           --health-timeout 5s
           --health-start-period 20s
           --health-retries 20
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: Only-for-tests-1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal --component clippy,rustfmt && rustup default $RUST
@@ -45,10 +56,14 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
       - name: The same, in SQL Server
-        run: cargo test --locked -p demo -- --ignored
+        run: cargo test --locked -p demo -- --ignored sql_server
         env:
           TEST_DB_HOST: localhost
           TEST_DB_PASSWORD: Only-for-tests-1
+      - name: The same, in PostgreSQL
+        run: cargo test --locked -p demo -- --ignored postgres
+        env:
+          TEST_PG_PASSWORD: Only-for-tests-1
 
   windows:
     runs-on: windows-latest

@@ -1,6 +1,9 @@
 use crate::{
     account::SESSION,
-    data::{Database, Emails, Role, Settings, User, UserSaved},
+    data::{
+        CustomerOrder, Database, Emails, Engine, NewRequest, Priority, Role, Settings, User,
+        UserSaved,
+    },
 };
 use axum::{
     Router,
@@ -2233,6 +2236,7 @@ in_memory!(
     reminds_once_per_deadline,
     summarizes_and_exports_requests,
     crosses_requests_by_category_and_priority,
+    agrees_with_other_databases,
     follows_requests,
 );
 
@@ -2266,6 +2270,57 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
 }
 
 /// Two changes that wait for each other both end up done.
+/// What each database does in its own way.
+async fn agrees_with_other_databases(app: &App) {
+    let (db, order) = (&app.db, CustomerOrder::default());
+    let (name, email) = ("Íñigo Ñandú", "ÍÑIGO@example.com");
+    db.create_customer(name, email, true).await.unwrap();
+    for (text, found) in [("íñigo", 1), ("ÑANDÚ", 1), ("inigo", 0)] {
+        let page = db.search_customers(text, order, 1).await.unwrap();
+        assert_eq!(page.rows.len(), found, "{text}");
+    }
+    // The same email in another case, also with accents, is the same person.
+    let again = [("Other".to_owned(), "íñigo@example.com".to_owned())];
+    assert_eq!(db.import_customers(&again).await.unwrap(), 0);
+    let viewer = Role::Viewer;
+    assert!(
+        db.create_user("One", email, viewer)
+            .await
+            .unwrap()
+            .is_some()
+    );
+    let taken = db.create_user("Two", "íñigo@example.com", viewer).await;
+    assert!(taken.unwrap().is_none());
+    assert!(db.create_category("Ñuñoa").await.unwrap());
+    assert!(!db.create_category("ñUÑOA").await.unwrap());
+
+    // PostgreSQL can't keep this character.
+    db.create_customer("Nul\0l", "nul@example.com", true)
+        .await
+        .unwrap();
+    db.search_customers("a\0b", order, 1).await.unwrap();
+
+    // Whoever comments either arrives before or finds out that it's gone.
+    let user = db.list_users().await.unwrap()[0].id;
+    for _ in 0..10 {
+        let new = NewRequest {
+            title: "Race".into(),
+            description: "x".into(),
+            priority: Priority::Normal,
+            category_id: None,
+            due: None,
+        };
+        let id = db.create_request(user, &new).await.unwrap();
+        let (gone, comment) = tokio::join!(
+            db.delete_request(id, false),
+            db.comment_request(id, user, "Hi")
+        );
+        assert!(gone.unwrap());
+        assert!(matches!(comment, Ok(()) | Err(WebError::NotFound)));
+        assert!(db.request_entries(id).await.unwrap().is_empty());
+    }
+}
+
 async fn survives_deadlocks(app: &App) {
     let (one, _) = new_user(app, "lock1@example.com", Role::Viewer).await;
     let (two, _) = new_user(app, "lock2@example.com", Role::Viewer).await;
@@ -2522,11 +2577,9 @@ fn reads_mail_settings() {
 #[tokio::test]
 #[ignore = "needs SQL Server"]
 async fn sql_server() {
-    // Internal errors only reach the log.
-    let log = tracing_subscriber::fmt().with_max_level(tracing::Level::ERROR);
-    log.with_test_writer().init();
     let password = std::env::var("TEST_DB_PASSWORD").ok();
-    let settings = Settings {
+    passes_everything(Settings {
+        engine: Engine::SqlServer,
         host: std::env::var("TEST_DB_HOST").unwrap_or_else(|_| r"(localdb)\MSSQLLocalDB".into()),
         port: None,
         database: format!("zingy_test_{}", std::process::id()),
@@ -2534,7 +2587,32 @@ async fn sql_server() {
         trust_cert: password.is_some(),
         login: password.map(|password| ("sa".into(), password)),
         sample_data: true,
-    };
+    })
+    .await;
+}
+
+/// The same against PostgreSQL on this computer, as `postgres` with `TEST_PG_PASSWORD`.
+#[tokio::test]
+#[ignore = "needs PostgreSQL"]
+async fn postgres() {
+    let password = std::env::var("TEST_PG_PASSWORD").expect("TEST_PG_PASSWORD");
+    let port = std::env::var("TEST_PG_PORT").ok();
+    passes_everything(Settings {
+        engine: Engine::Postgres,
+        host: "127.0.0.1".into(),
+        port: port.map(|port| port.parse().unwrap()),
+        database: format!("zingy_test_{}", std::process::id()),
+        trust_cert: false,
+        login: Some(("postgres".into(), password)),
+        sample_data: true,
+    })
+    .await;
+}
+
+async fn passes_everything(settings: Settings) {
+    // Internal errors only reach the log.
+    let log = tracing_subscriber::fmt().with_max_level(tracing::Level::ERROR);
+    let _ = log.with_test_writer().try_init();
     let settings = std::sync::Arc::new(settings);
     let shared = settings.clone();
     // As a separate task, a failed check still lets the database be deleted.
@@ -2591,6 +2669,7 @@ async fn sql_server() {
         follows_requests(app).await;
         // After the one above, which looks for its request on the first page of the list.
         crosses_requests_by_category_and_priority(app).await;
+        agrees_with_other_databases(app).await;
         survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

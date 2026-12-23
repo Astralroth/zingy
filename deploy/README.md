@@ -3,7 +3,7 @@
 The same installation serves an internal network and the internet:
 
 ```text
-browser ──HTTPS──> proxy (443) ──> Zingy (127.0.0.1:3000) ──> SQL Server
+browser ──HTTPS──> proxy (443) ──> Zingy (127.0.0.1:3000) ──> database
 ```
 
 Zingy only listens on its own computer, and the proxy is the only way in. HTTPS is
@@ -17,8 +17,10 @@ not optional: without it, browsers don't keep the session.
      `target/release/demo`. Rename it to `zingy`.
 2. Put the settings next to it, based on `.env.example`:
    - `PUBLIC_URL`, with the final address, such as `https://customers.example.com`.
-   - A database that already exists and its own SQL Server login, never `sa`. The login
-     needs `db_datareader`, `db_datawriter` and `db_ddladmin` in that database.
+   - A database that already exists and its own login, never `sa` or `postgres`. In SQL Server,
+     the login needs `db_datareader`, `db_datawriter` and `db_ddladmin` in that database. In
+     PostgreSQL, with `DB_ENGINE=postgres`, it is enough to make it the owner:
+     `CREATE DATABASE zingy OWNER zingy ENCODING 'UTF8' TEMPLATE template0`.
    - Without `SAMPLE_DATA`, so that there are no made-up customers.
 3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux.
 4. Set up one proxy, on the same computer:
@@ -32,7 +34,8 @@ not optional: without it, browsers don't keep the session.
    Each file explains its own steps. If you change `PORT`, change it there too.
 5. Open the setup link to create the first account. It is in the log: the
    `logs` folder on Windows, `journalctl -u zingy` on Linux.
-6. Schedule `backup-sqlserver.ps1`, and try restoring a copy before you need it.
+6. Schedule a backup, and try restoring a copy before you need it: `backup-sqlserver.ps1`, or
+   `pg_dump --format=custom` in PostgreSQL.
 
 The log has a line per request, with the address and the number of the user, and also failed
 sign-ins and changes to users.
@@ -50,7 +53,7 @@ buffer of Application Request Routing. Everything else works the same without it
 
 `busy` in the log means that the database didn't answer in time or that every connection was
 in use. The usual cause is a server without enough memory, above all when saving files. To
-check it, in SQL Server:
+check it, in SQL Server (PostgreSQL has `pg_stat_activity`):
 
 ```sql
 -- 1 in the first column: Windows is running out of memory.
@@ -73,7 +76,7 @@ EXEC sp_configure 'min server memory (MB)', 1024; RECONFIGURE;
 
 ## On the internet
 
-- Only open ports 80 and 443. Never SQL Server's (1433) or Zingy's (3000).
+- Only open ports 80 and 443. Never the one of the database (1433 or 5432) or Zingy's (3000).
 - Sign-in attempts are limited, every 15 minutes, to 10 per account from one address, 50 per
   account and 100 per address. The count restarts with the application.
 - `X-Forwarded-For` is only trusted from a proxy on the same computer. With another proxy or

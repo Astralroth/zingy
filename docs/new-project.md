@@ -1,7 +1,7 @@
 # Starting a project
 
 To try things out, or for an application that has little to do with the demo. If it needs
-people to sign in, SQL Server or emails, it is quicker to copy the demo and remove what is
+people to sign in, a database or emails, it is quicker to copy the demo and remove what is
 left over.
 
 1. Create it next to this folder:

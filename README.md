@@ -4,7 +4,8 @@ Server-rendered web components with Axum, Maud and htmx. No WebAssembly.
 
 - `zingy/`: the library.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
-- `demo/`: an application to handle requests and customers, with its data in memory or in SQL Server.
+- `demo/`: an application to handle requests and customers, with its data in memory, in
+  SQL Server or in PostgreSQL.
 
 ```sh
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
@@ -33,26 +34,31 @@ html! {
 }
 ```
 
-## SQL Server
+## Database
 
-The demo uses Microsoft's `mssql-rs` driver. Copy `.env.example` to `.env`, adjust it and
+The demo works with SQL Server, through Microsoft's `mssql-rs` driver, and with PostgreSQL, through
+`sqlx`, checked with version 18. Copy `.env.example` to `.env`, adjust it and
 run `cargo run -p demo` from this folder. The tables are created on startup, from
-`demo/migrations/`.
+`demo/migrations/` for SQL Server and `demo/migrations/postgres/` for PostgreSQL.
 
 | Variable | Use | Default |
 |---|---|---|
-| `DB_HOST` | `server`, `server\Instance`, `.\Instance` (this computer, by shared memory; its name works too) or `(localdb)\Instance` | None: data in memory |
-| `DB_PORT` | TCP port. On this computer, setting it uses the network | `1433` |
-| `DB_NAME` | Database. Created automatically only on this computer (shared memory or LocalDB) | `zingy_demo` |
-| `DB_USER`, `DB_PASSWORD` | SQL Server login | The Windows account |
+| `DB_ENGINE` | `sqlserver` or `postgres` | `sqlserver` |
+| `DB_HOST` | `server` or, in SQL Server, also `server\Instance`, `.\Instance` (this computer, by shared memory; its name works too) or `(localdb)\Instance` | None: data in memory |
+| `DB_PORT` | TCP port. On this computer, setting it makes SQL Server use the network | `1433` or `5432` |
+| `DB_NAME` | Database. Created automatically only on this computer (for SQL Server, with shared memory or LocalDB) | `zingy_demo` |
+| `DB_USER`, `DB_PASSWORD` | Login. PostgreSQL always needs it | In SQL Server, the Windows account |
 | `SAMPLE_DATA` | `true` adds made-up customers to a new database | `false` |
 | `DB_TRUST_CERT` | `true` accepts an unverified certificate. Development only | `false` |
 
-`cargo test -p demo -- --ignored` runs the checks in a temporary database, on LocalDB or on
-the server in `TEST_DB_HOST`. With `TEST_DB_PASSWORD`, they sign in as `sa` instead of with the
-Windows account.
+These run the same checks in a temporary database of each one:
 
-After each push to `main`, GitHub runs every check on Linux, with SQL Server, and the tests on
+- `cargo test -p demo -- --ignored sql_server`: on LocalDB or on the server in `TEST_DB_HOST`.
+  With `TEST_DB_PASSWORD`, they sign in as `sa` instead of with the Windows account.
+- `cargo test -p demo -- --ignored postgres`: on this computer, as `postgres` with
+  `TEST_PG_PASSWORD`, and on port `TEST_PG_PORT` if it isn't 5432.
+
+After each push to `main`, GitHub runs every check on Linux, with both databases, and the tests on
 Windows too: `.github/workflows/check.yml`.
 
 If the build runs out of memory, limit it with `cargo build -j 2`.

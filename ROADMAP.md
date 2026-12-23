@@ -11,7 +11,7 @@ Zingy will be public, and its applications will be able to use SQL Server, MySQL
 - The library: components, typed htmx attributes, live updates, sign-in pieces and security
   headers, without WebAssembly.
 - The demo: requests, customers, users with three roles, emails, attached files, calendar, board
-  and summary, with its data in memory or in SQL Server.
+  and summary, with its data in memory, in SQL Server or in PostgreSQL.
 - `cargo dev`, guides to start a project and to add a screen, and files to deploy behind Caddy,
   nginx or IIS.
 
@@ -41,10 +41,11 @@ checked without anybody remembering to.
 
 So that a second application doesn't begin by copying the demo.
 
-- [ ] A command that creates a project, with or without sign-in, and with the database of your choice.
-- [ ] PostgreSQL and then MySQL in the demo, besides SQL Server, with the same tests on the three.
-      Each one needs its own migrations and its own version of many queries, so this goes before
-      moving anything that touches the data.
+- [ ] A command that creates a project, with or without sign-in, and with the database you
+      choose.
+- [x] PostgreSQL in the demo, besides SQL Server, with the same tests.
+- [ ] MySQL too. Each one needs its own migrations and its own version of many queries, so this
+      goes before moving anything that touches the data.
 - [ ] Move from the demo to the library what every application repeats: accounts and sessions,
       migrations, emails and Excel files, each one optional.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each

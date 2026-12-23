@@ -22,10 +22,14 @@ cargo dev                  # http://127.0.0.1:3000, and starts again after each 
 cargo fmt
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p demo -- --ignored    # only if it touches the data: needs SQL Server
+cargo test -p demo -- --ignored    # only if it touches the data: needs both databases
 ```
 
-GitHub runs them all again on Linux, SQL Server included, and the tests on Windows.
+GitHub runs them all again on Linux, databases included, and the tests on Windows. If you only
+have SQL Server or PostgreSQL, add `sql_server` or `postgres` at the end to run its own.
+
+What changes in one database changes in the others: each has its queries in `demo/src/data/` and
+its migrations in `demo/migrations/`, and all of them pass the same checks.
 
 ## How it is written
 
