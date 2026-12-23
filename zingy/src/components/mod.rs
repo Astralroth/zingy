@@ -8,6 +8,7 @@ mod calendar;
 mod diff;
 mod display;
 mod forms;
+mod heatmap;
 mod inputs;
 mod line_chart;
 mod lists;
@@ -27,7 +28,8 @@ pub use display::{
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
-pub use inputs::{DateRange, InlineEdit, NumberField};
+pub use heatmap::Heatmap;
+pub use inputs::{DateRange, InlineEdit, NumberField, Rating, Slider};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
@@ -45,6 +47,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Heatmap,
+    Rating,
+    Slider,
     PageIndex,
     LinkedText,
     PictureLink,

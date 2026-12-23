@@ -31,6 +31,8 @@ fn form(name: &str, error: Option<&str>) -> Html {
         (RadioGroup::new("size", "Size").option("s", "Small").option("l", "Large").value("s"))
         (CheckboxGroup::new("day", "Days").option("mon", "Monday", true).option("fri", "Friday", false))
         (NumberField::new("copies", "Copies").value(1).range(1..=20).unit("pages"))
+        (Slider::new("volume", "Volume", 0..=100).value(40).unit("%"))
+        (Rating::new("stars", "How was it?"))
         (DateRange::new("from", "to", "Holidays"))
         (Checkbox::new("active", "Active").checked(true))
         (Checkbox::new("alerts", "Alerts").switch())
@@ -243,6 +245,7 @@ fn order() -> Html {
         (Stats::new().stat("Items", 3).link("Pending", 1, "/orders?view=pending"))
         (Columns::new("Orders by month").column("Nov", 9).column("Dec", 17))
         (LineChart::new("Visits by day").point("Dec 1", 40).point("Dec 2", 65).point("Dec 3", 52))
+        (Heatmap::new("Visits", ["Morning", "Night"]).row("Sat", [5, 60]).row("Sun", [0, 14]))
         (Bars::new().bar("North", 12).link("South", 5, "/orders?area=south"))
         // From 0. With 3, the three of them are done.
         (Steps::new(["Order", "Payment", "Delivery"], 1))

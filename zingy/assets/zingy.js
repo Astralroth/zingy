@@ -464,6 +464,13 @@
     }
   }
 
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".slider input")) return;
+    const text = e.target.value + e.target.dataset.unit;
+    e.target.parentElement.querySelector("output").textContent = text;
+    e.target.setAttribute("aria-valuetext", text);
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

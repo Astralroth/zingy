@@ -256,6 +256,8 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             (Field::new("secret", "Password").kind("password").autocomplete("off"))
             (FileField::new("document", "Document").drop_area("Choose it or drop it here."))
             (NumberField::new("copies", "Copies").value(5).range(0..=20).step(5).unit("pages"))
+            (Slider::new("volume", "Volume", 0..=100).value(40).step(5).unit("%"))
+            (Rating::new("stars", "How was it?").value(4))
             (DateRange::new("first", "last", "Holidays").values("2026-12-24", ""))
             (Autocomplete::new("birthplace", "Region of birth", "/components/regions"))
             (Autocomplete::new("offices", "Regions with an office", "/components/regions").several([(12, "Metropolitana")]))
@@ -278,6 +280,8 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .title("Bars"))
         (Card::new(Columns::new("Orders by month").column("Sep", 12).column("Oct", 31).column("Nov", 0).column("Dec", 24).to_html())
             .title("Columns"))
+        (Card::new(Heatmap::new("Visits by day and time", ["Morning", "Afternoon", "Night"])
+            .row("Fri", [12, 30, 44]).row("Sat", [5, 21, 60]).row("Sun", [0, 9, 14]).to_html()).title("Heatmap"))
         (Card::new((1..=30).fold(LineChart::new("Visits in November"), |chart, day: u64| {
             chart.point(format!("Nov {day}"), 40 + day * 3 + (day * day * 7) % 45)
         }).to_html()).title("Line"))

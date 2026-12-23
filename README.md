@@ -131,8 +131,8 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Calendar`, `Board`, `Timeline`, `Diff`, `LinkedText`, `PictureLink`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
+| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Data | `Table` (sortable), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Heatmap`, `Calendar`, `Board`, `Timeline`, `Diff`, `LinkedText`, `PictureLink`, `Steps`, `Progress`, `Badge`, `Avatar`, `LocalTime` (also as "3 hours ago"), `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Actions::toast` |
 
@@ -163,10 +163,10 @@ impl maud::ToHtml for Greeting {
 Built-in texts default to English. To change them:
 
 - `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.
-- Forms: `Field::reveal_texts`, `NumberField::texts`, `DateRange::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
+- Forms: `Field::reveal_texts`, `NumberField::texts`, `Rating::texts`, `DateRange::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `ActiveFilters::texts`, `LoadMore::text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
-- `LineChart::texts`.
+- `LineChart::texts` and `Heatmap::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - The rest: `Modal::close_label`, `Alert::close_label`, `PictureLink::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts` and
   `ThemeButton::label`.

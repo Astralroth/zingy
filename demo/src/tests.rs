@@ -1232,6 +1232,9 @@ async fn summarizes_and_exports_requests(app: &App) {
     let all = app.db.all_requests(&all, 1000).await.unwrap().len();
     let week = html.split("<li>").find(|li| li.contains(">This week<"));
     assert!(week.unwrap().contains(&format!(">{all}</text>")));
+    let hours = html.split("class=\"unseen\">").skip(1);
+    let hours = hours.filter_map(|cell| cell.split('<').next()?.parse::<usize>().ok());
+    assert_eq!(hours.sum::<usize>(), all);
     let later = today + chrono::Days::new(2);
     assert!(app.db.requests_by_hour(later).await.unwrap().is_empty());
 

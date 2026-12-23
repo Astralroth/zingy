@@ -6,7 +6,7 @@ use crate::{
     data::{Priority, RequestFilter, Status, User, WorkRequest},
 };
 use axum::{Extension, extract::State};
-use chrono::{Datelike, Days, Local};
+use chrono::{Datelike, Days, Local, Timelike};
 use std::collections::BTreeMap;
 use zingy::prelude::*;
 
@@ -100,7 +100,12 @@ pub async fn summary(
                 found,
             )
         });
-    let (weeks, this, last) = weeks(&state).await?;
+    let Weeks {
+        columns: weeks,
+        this,
+        last,
+        hours,
+    } = weeks(&state).await?;
     let stats = stats
         .stat("Requested this week", this)
         .note(format!("{last} in all of last week"), Tone::Neutral);
@@ -118,6 +123,7 @@ pub async fn summary(
                     }))
                 }
             }).title("Requested each week"))
+            (Card::new(hours.to_html()).title("When they are requested"))
             (Card::new(table("Priority", by_priority)).title("By priority"))
             (Card::new(table("Category", by_category)).title("By category"))
             (Card::new(html! { (load) (table("Person", by_person)) }).title("By person"))
@@ -129,23 +135,33 @@ pub async fn summary(
     Ok(state.site(&user).page("Summary", "/summary", view))
 }
 
-/// How many were requested in each of the last weeks, which start on Monday.
-///
-/// Also returns the ones of this week and of the last one.
-async fn weeks(state: &AppState) -> Result<(Columns, u64, u64), WebError> {
+/// What was requested in the last weeks, which start on Monday.
+struct Weeks {
+    columns: Columns,
+    /// How many this week, and how many the one before.
+    this: u64,
+    last: u64,
+    /// By day of the week and hour.
+    hours: Heatmap,
+}
+
+async fn weeks(state: &AppState) -> Result<Weeks, WebError> {
     const WEEKS: usize = 8;
     let monday = today() - Days::new(today().weekday().num_days_from_monday().into());
     let first = monday - Days::new(7 * (WEEKS as u64 - 1));
     let mut counts = [0; WEEKS];
+    let mut by_hour = [[0; 24]; 7];
     // Since a day before, because the hours are in UTC and the weeks are not.
     for (hour, n) in state.db.requests_by_hour(first - Days::new(1)).await? {
-        let day = hour.and_utc().with_timezone(&Local).date_naive();
+        let time = hour.and_utc().with_timezone(&Local);
+        let day = time.date_naive();
         let week = (day - first).num_days().div_euclid(7);
         if let Some(count) = usize::try_from(week)
             .ok()
             .and_then(|week| counts.get_mut(week))
         {
             *count += n;
+            by_hour[day.weekday().num_days_from_monday() as usize][time.hour() as usize] += n;
         }
     }
     let all = Columns::new("Requests made in each of the last 8 weeks");
@@ -159,7 +175,19 @@ async fn weeks(state: &AppState) -> Result<(Columns, u64, u64), WebError> {
         };
         all.column(name, count)
     });
-    Ok((columns, this, last))
+    let names = (0..24).map(|hour| format!("{hour}h"));
+    let map = Heatmap::new(
+        "Requests by day of the week and hour, in the last 8 weeks",
+        names,
+    );
+    let days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let hours = days.into_iter().zip(by_hour);
+    Ok(Weeks {
+        columns,
+        this,
+        last,
+        hours: hours.fold(map, |map, (day, counts)| map.row(day, counts)),
+    })
 }
 
 /// Requests by name and number, in alphabetical order. The ones without go first.

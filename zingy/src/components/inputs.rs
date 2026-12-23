@@ -95,6 +95,116 @@ impl NumberField {
     }
 }
 
+/// Number that is chosen by dragging, for when the exact one matters little. If it does, use
+/// a [`NumberField`].
+#[derive(Clone, Debug)]
+pub struct Slider {
+    name: String,
+    label: String,
+    range: (i64, i64),
+    value: i64,
+    step: u32,
+    unit: String,
+}
+
+impl Slider {
+    /// It starts at the lowest one.
+    pub fn new(
+        name: impl Into<String>,
+        label: impl Into<String>,
+        range: RangeInclusive<i64>,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            range: (*range.start(), *range.end()),
+            value: *range.start(),
+            step: 1,
+            unit: String::new(),
+        }
+    }
+    pub fn value(mut self, value: i64) -> Self {
+        self.value = value;
+        self
+    }
+    pub fn step(mut self, step: u32) -> Self {
+        self.step = step.max(1);
+        self
+    }
+    /// What goes right after the number, such as `%` or `" km"`.
+    pub fn unit(mut self, unit: impl Into<String>) -> Self {
+        self.unit = unit.into();
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        // Browsers do the same with the ones out of range.
+        let value = self.value.min(self.range.1).max(self.range.0);
+        let text = format!("{value}{}", self.unit);
+        html! {
+            div.field.slider {
+                label for={ "field-" (self.name) } { (self.label) }
+                output for={ "field-" (self.name) } { (text) }
+                input id={ "field-" (self.name) } type="range" name=(self.name) min=(self.range.0) max=(self.range.1)
+                    step=(self.step) value=(value) data-unit=(self.unit) aria-valuetext=(text);
+            }
+        }
+    }
+}
+
+/// From 1 to 5 stars. The form sends the number, or nothing if none was chosen.
+#[derive(Clone, Debug)]
+pub struct Rating {
+    name: String,
+    label: String,
+    value: u8,
+    texts: [String; 5],
+    error: Option<String>,
+}
+
+impl Rating {
+    pub fn new(name: impl Into<String>, label: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            label: label.into(),
+            value: 0,
+            texts: ["Very bad", "Bad", "Fair", "Good", "Very good"].map(Into::into),
+            error: None,
+        }
+    }
+    pub fn value(mut self, stars: u8) -> Self {
+        self.value = stars;
+        self
+    }
+    /// What each number of stars means, for screen readers and on hover.
+    pub fn texts(mut self, texts: [&str; 5]) -> Self {
+        self.texts = texts.map(Into::into);
+        self
+    }
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = error.map(Into::into);
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        let error = self.error.as_ref().map(|_| format!("error-{}", self.name));
+        html! {
+            fieldset.field role="radiogroup" aria-invalid=[self.error.as_ref().map(|_| "true")] aria-describedby=[&error] {
+                legend { (self.label) }
+                div.rating {
+                    @for (stars, text) in (1..).zip(&self.texts) {
+                        label title=(text) {
+                            input type="radio" name=(self.name) value=(stars) aria-label=(text) checked[self.value == stars];
+                            span aria-hidden="true" { "★" }
+                        }
+                    }
+                }
+                @if let Some(text) = &self.error { p.error id=[&error] { (text) } }
+            }
+        }
+    }
+}
+
 /// Two days, the first and the last one. Neither calendar offers days on the wrong side of
 /// the other, but the server must check them.
 #[derive(Clone, Debug)]
@@ -263,6 +373,28 @@ mod tests {
         let html = NumberField::new("n", "N").html().into_string();
         assert!(
             !html.contains("value=") && !html.contains("min=") && !html.contains("describedby")
+        );
+    }
+
+    #[test]
+    fn slides_within_its_range() {
+        let slider = Slider::new("s", "S", 10..=90).unit("%");
+        for (value, shown) in [(5, "10%"), (50, "50%"), (99, "90%")] {
+            let html = slider.clone().value(value).html().into_string();
+            assert!(html.contains(&format!(">{shown}</output>")), "{value}");
+        }
+    }
+
+    #[test]
+    fn rates_with_stars() {
+        let html = Rating::new("r", "R").value(4).html().into_string();
+        assert_eq!(html.matches("type=\"radio\"").count(), 5);
+        assert!(html.contains("value=\"4\" aria-label=\"Good\" checked"));
+        assert!(
+            !Rating::new("r", "R")
+                .html()
+                .into_string()
+                .contains("checked")
         );
     }
 

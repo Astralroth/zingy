@@ -286,6 +286,34 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .joined label:has(:checked:focus-visible) { outline-color: var(--on-primary); }
 [aria-invalid=true] > .joined { border-color: var(--danger); }
 @media (forced-colors: active) { .joined label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
+.slider { display: grid; grid-template-columns: 1fr auto; }
+.slider output { font-variant-numeric: tabular-nums; }
+.slider input { grid-column: 1 / -1; padding: 0; accent-color: var(--primary); }
+.rating { display: inline-flex; }
+.field .rating label { position: relative; margin: 0; padding: 0 .15rem; font-size: 1.7rem; line-height: 1.2; color: var(--field-border); cursor: pointer; }
+/* The one chosen and the ones before it. */
+.rating label:has(:checked), .rating label:has(~ label :checked) { color: light-dark(#a86400, #f5b942); }
+.rating input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.rating label:has(:focus-visible) { outline: 3px solid var(--primary); border-radius: 6px; }
+@media (forced-colors: active) { .rating label:has(:checked), .rating label:has(~ label :checked) { color: Highlight; } }
+
+.heatmap table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: .85rem; background: none; border: 0; }
+.heatmap :is(th, td) { padding: 0; border: 0; font-weight: 400; color: var(--muted); }
+.heatmap thead th { text-align: left; white-space: nowrap; }
+.heatmap tbody th, .heatmap thead td { width: 2.75rem; text-align: left; }
+.heatmap tbody td { position: relative; height: 1.4rem; border-radius: 3px; }
+.heatmap p { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin: .5rem 0 0; font-size: .85rem; }
+.heatmap i { width: .9rem; height: .9rem; border-radius: 3px; }
+.heatmap p i:first-of-type { margin-left: .3rem; }
+.heatmap p i:last-of-type { margin-right: .3rem; }
+.heatmap .level-0 { background: color-mix(in srgb, var(--border) 45%, var(--surface)); }
+.heatmap .level-1 { background: color-mix(in srgb, var(--primary) 30%, var(--surface)); }
+.heatmap .level-2 { background: color-mix(in srgb, var(--primary) 52%, var(--surface)); }
+.heatmap .level-3 { background: color-mix(in srgb, var(--primary) 76%, var(--surface)); }
+.heatmap .level-4 { background: var(--primary); }
+.heatmap tbody td:hover { outline: 2px solid var(--text); }
+/* Without colors of its own, the numbers. */
+@media (forced-colors: active) { .heatmap td .unseen { position: static; clip-path: none; } .heatmap p { display: none; } }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }
