@@ -48,7 +48,11 @@ run `cargo run -p demo` from this folder. The tables are created on startup, fro
 | `DB_TRUST_CERT` | `true` accepts an unverified certificate. Development only | `false` |
 
 `cargo test -p demo -- --ignored` runs the checks in a temporary database, on LocalDB or on
-the server in `TEST_DB_HOST`.
+the server in `TEST_DB_HOST`. With `TEST_DB_PASSWORD`, they sign in as `sa` instead of with the
+Windows account.
+
+After each push to `main`, GitHub runs every check on Linux, with SQL Server, and the tests on
+Windows too: `.github/workflows/check.yml`.
 
 If the build runs out of memory, limit it with `cargo build -j 2`.
 

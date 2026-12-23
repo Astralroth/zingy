@@ -194,7 +194,7 @@ pub struct Store(Pool);
 impl Store {
     pub async fn connect(settings: &Settings) -> Result<Self, String> {
         // On a real server the database is created by whoever manages it.
-        if settings.is_local() {
+        if settings.is_local() || cfg!(test) {
             create_database(settings)
                 .await
                 .map_err(|e| format!("can't create the database: {e}"))?;

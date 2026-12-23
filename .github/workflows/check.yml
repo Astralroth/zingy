@@ -1,0 +1,59 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the one before pointless.
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Fixed, so that a new version of Rust with more warnings doesn't fail an old change.
+  RUST: "1.100.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      sql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # It only exists while this runs.
+          MSSQL_SA_PASSWORD: Only-for-tests-1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Only-for-tests-1 -Q 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-start-period 20s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST --profile minimal --component clippy,rustfmt && rustup default $RUST
+      - run: cargo fmt --check
+      - run: node --check zingy/assets/zingy.js
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - name: The same, in SQL Server
+        run: cargo test --locked -p demo -- --ignored
+        env:
+          TEST_DB_HOST: localhost
+          TEST_DB_PASSWORD: Only-for-tests-1
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $env:RUST --profile minimal && rustup default $env:RUST
+      - run: cargo test --locked --workspace

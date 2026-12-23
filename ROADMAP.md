@@ -4,6 +4,8 @@ What comes next, in order. There are no dates: each stage is finished when every
 "Done when" is true. New components are no longer the priority: there are over a hundred, and
 what is missing is proof that they work everywhere and an easy way for others to use them.
 
+Zingy will be public, and its applications will be able to use SQL Server, MySQL or PostgreSQL.
+
 ## Today
 
 - The library: components, typed htmx attributes, live updates, sign-in pieces and security
@@ -18,12 +20,15 @@ what is missing is proof that they work everywhere and an easy way for others to
 What is already written, tested where it will be used.
 
 - [ ] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
-      the SQL Server tests.
+      the SQL Server tests. Written in `.github/workflows/check.yml`; it has yet to run there.
+- [ ] A license, before making the repository public. Without one, nobody else has permission to
+      use the code.
+- [ ] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
       `deploy/README.md`, and correct whatever it doesn't say.
 - [ ] Live updates through the chosen proxy, with two people at once.
-- [ ] Compress what is sent. Of the three proxies, only the Caddy file asks for it, and the scripts and
-      styles go from 230 KB to 60.
+- [ ] Compress what is sent. Of the three proxies, only the Caddy file asks for it, and the scripts
+      and styles go from 230 KB to 60.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
@@ -37,8 +42,10 @@ checked without anybody remembering to.
 
 So that a second application doesn't begin by copying the demo.
 
-- [ ] A license. Without one, nobody else has permission to use the code.
-- [ ] A command that creates a project, with or without sign-in and SQL Server.
+- [ ] A command that creates a project, with or without sign-in, and with the database of your choice.
+- [ ] PostgreSQL and then MySQL in the demo, besides SQL Server, with the same tests on the three.
+      Each one needs its own migrations and its own version of many queries, so this goes before
+      moving anything that touches the data.
 - [ ] Move from the demo to the library what every application repeats: accounts and sessions,
       migrations, emails and Excel files, each one optional.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
@@ -83,6 +90,5 @@ So that a second application doesn't begin by copying the demo.
 
 | Question | What it changes |
 |---|---|
-| Is it for your own applications or for anyone? | The license, crates.io and how much of stage 2 is needed |
 | Windows or Linux for the first server, and which proxy? | What stage 1 tests first |
-| Only SQL Server, or PostgreSQL too? | Moving the data pieces to the library costs much more with both |
+| Which license? | Who can use the code, and how |

@@ -2525,12 +2525,14 @@ async fn sql_server() {
     // Internal errors only reach the log.
     let log = tracing_subscriber::fmt().with_max_level(tracing::Level::ERROR);
     log.with_test_writer().init();
+    let password = std::env::var("TEST_DB_PASSWORD").ok();
     let settings = Settings {
         host: std::env::var("TEST_DB_HOST").unwrap_or_else(|_| r"(localdb)\MSSQLLocalDB".into()),
         port: None,
         database: format!("zingy_test_{}", std::process::id()),
-        login: None,
-        trust_cert: false,
+        // In a container, for example, with the certificate it made for itself.
+        trust_cert: password.is_some(),
+        login: password.map(|password| ("sa".into(), password)),
         sample_data: true,
     };
     let settings = std::sync::Arc::new(settings);
