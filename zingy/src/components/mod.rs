@@ -5,6 +5,7 @@ mod autocomplete;
 mod basics;
 mod board;
 mod calendar;
+mod charts;
 mod diff;
 mod display;
 mod forms;
@@ -21,6 +22,7 @@ pub use basics::{
 };
 pub use board::Board;
 pub use calendar::Calendar;
+pub use charts::{Donut, Sparkline, StackedBars};
 pub use diff::Diff;
 pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
@@ -47,6 +49,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Donut,
+    Sparkline,
+    StackedBars,
     Heatmap,
     Rating,
     Slider,

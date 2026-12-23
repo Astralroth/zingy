@@ -177,6 +177,22 @@ let comment = html! { p.text { (LinkedText::new("See https://example.com.")) } }
 let photo = PictureLink::new("/items/7/photo", "The lamp, turned on", html! { "See the photo" });
 ```
 
+`Donut` shows the parts of a whole, and `StackedBars` compares totals and what they are made of.
+Both say each number next to the drawing or in a table, and have colors for 5 series, which are the
+variables `--series-1` to `--series-5`. `Donut` puts the smallest parts together when there are more.
+`Sparkline` is a tiny line that fits in a table cell: it shows the shape, not the size.
+
+```rust
+use zingy::prelude::*;
+
+let areas = Donut::new("Orders by area").part("North", 42).part("Center", 31).part("South", 17);
+let states = StackedBars::new("Orders by area and state", ["Delivered", "Late"])
+    .row("North", [36, 6])
+    .row("Center", [31, 0]);
+let products = Table::new(["Product", "Last weeks"])
+    .row([html! { "Laptops" }, Sparkline::new("Laptops sold", [4, 6, 5, 9]).to_html()]);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

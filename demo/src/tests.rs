@@ -1227,6 +1227,18 @@ async fn summarizes_and_exports_requests(app: &App) {
     );
     let html = text(get("/summary", &editing).await).await;
     assert!(html.contains("<strong>1</strong>Assigned to me"));
+    // The load of each person says how much of it is already in progress.
+    assert!(html.contains("<title>Someone, In progress: 1</title>"));
+    let pending = crate::data::RequestFilter {
+        pending: true,
+        ..Default::default()
+    };
+    let pending = app.db.all_requests(&pending, 1000).await.unwrap();
+    let open = |r: &&crate::data::WorkRequest| {
+        r.assigned_to.is_none() && r.status == crate::data::Status::Open
+    };
+    let open = pending.iter().filter(open).count();
+    assert!(open > 0 && html.contains(&format!("<title>Nobody, Open: {open}</title>")));
     // All of them were made just now.
     let all = crate::data::RequestFilter::default();
     let all = app.db.all_requests(&all, 1000).await.unwrap().len();

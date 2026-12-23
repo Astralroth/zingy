@@ -298,6 +298,15 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(html! {
             p.text { (LinkedText::new("Written by someone: see https://htmx.org/docs/ (or https://maud.lambda.xyz).")) }
         }).title("Links in a text"))
+        (Card::new(Donut::new("Orders by area").part("North", 42).part("Center", 31).part("South", 17)
+            .part("Islands", 4).part("Abroad", 3).part("Unknown", 2).to_html()).title("Donut"))
+        (Card::new(Table::new(["Product", "Last 8 weeks", "This week"])
+            .row([html! { "Laptops" }, Sparkline::new("Laptops sold", [4, 6, 5, 9, 8, 12, 11, 15]).to_html(), html! { "15" }])
+            .row([html! { "Screens" }, Sparkline::new("Screens sold", [9, 9, 7, 8, 4, 5, 2, 3]).to_html(), html! { "3" }])
+            .to_html()).title("Sparklines in a table"))
+        (Card::new(StackedBars::new("Orders by area and state", ["Delivered", "On the way", "Late"])
+            .row("North", [24, 12, 6]).row("Center", [20, 11, 0]).row("South", [9, 5, 3]).to_html())
+            .title("Stacked bars"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
