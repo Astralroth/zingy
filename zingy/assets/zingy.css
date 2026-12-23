@@ -428,7 +428,7 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 /* Made here, the numbers are neither selected nor copied. */
 .code-block .line::before { content: counter(line) / ""; display: inline-block; min-width: 5ch; margin-right: 1.5ch; text-align: right; color: var(--muted); }
 .code-block mark { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
-.code-block mark::before { content: "▸ " counter(line) / ""; font-weight: 700; color: var(--text); }
+.code-block mark.line::before { content: "▸ " counter(line) / ""; font-weight: 700; color: var(--text); }
 @media print { .code-block code { width: auto; white-space: pre-wrap; } }
 .conversation { margin: 0; padding: 0; list-style: none; }
 .conversation li { display: flex; gap: .75rem; }
@@ -501,7 +501,7 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .choice-grid table { border-collapse: separate; border-spacing: 0; }
 .choice-grid :is(th, td) { padding: 0; }
 .choice-grid tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); border-right: 1px solid var(--border); }
-.choice-grid tbody th { max-width: 10rem; overflow-wrap: anywhere; }
+.choice-grid tbody th { max-width: 10rem; overflow-wrap: break-word; }
 .choice-grid tbody tr:last-child th { border-bottom: 0; }
 .choice-grid thead th { vertical-align: bottom; }
 .choice-grid label { display: flex; align-items: center; gap: .5rem; margin: 0; padding: .6rem .8rem; font-weight: inherit; cursor: pointer; }
@@ -560,7 +560,7 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .gantt ul { margin: 0; padding: 0; list-style: none; }
 .gantt li { border-top: 1px solid var(--border); }
 /* It stays in sight, above the bars that go under it. */
-.gantt .name { position: sticky; left: 0; z-index: 1; padding: .3rem .75rem .3rem 0; background: var(--surface); overflow-wrap: anywhere; }
+.gantt .name { position: sticky; left: 0; z-index: 1; padding: .3rem .75rem .3rem 0; background: var(--surface); overflow-wrap: break-word; box-shadow: -2px 0 var(--surface); }
 /* From the first mark to the last one, over every row. */
 .gantt > svg { position: absolute; inset: 0; grid-column: 2 / 3; width: 100%; height: 100%; font-size: .85rem; pointer-events: none; }
 .gantt .lines { stroke: var(--border); }

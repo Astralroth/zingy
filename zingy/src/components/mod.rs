@@ -6,8 +6,8 @@ mod basics;
 mod board;
 mod calendar;
 mod charts;
-mod content;
 mod choosing;
+mod content;
 mod diff;
 mod display;
 mod entries;
@@ -19,8 +19,8 @@ mod line_chart;
 mod lists;
 mod navigation;
 mod people;
-mod structure;
 mod planning;
+mod structure;
 mod text;
 mod wayfinding;
 
@@ -31,8 +31,8 @@ pub use basics::{
 pub use board::Board;
 pub use calendar::Calendar;
 pub use charts::{Donut, Sparkline, StackedBars};
-pub use content::{CodeBlock, Conversation, Gallery, Message};
 pub use choosing::{ChoiceGrid, SortableList, TransferList};
+pub use content::{CodeBlock, Conversation, Gallery, Message};
 pub use diff::Diff;
 pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
@@ -48,8 +48,8 @@ pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
-pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
+pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 
