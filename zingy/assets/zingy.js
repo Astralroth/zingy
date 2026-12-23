@@ -442,7 +442,7 @@
   if (index) {
     for (const title of document.querySelectorAll("main h2")) {
       // Titles inside of a part.
-      if (title.closest(".board, .calendar")) continue;
+      if (title.closest(".board, .calendar, dialog")) continue;
       if (!title.id) {
         const name = title.textContent.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-");
         let id = name;
@@ -469,6 +469,85 @@
     const text = e.target.value + e.target.dataset.unit;
     e.target.parentElement.querySelector("output").textContent = text;
     e.target.setAttribute("aria-valuetext", text);
+  });
+
+  // BackToTop. It appears once the title is a screen and a half above.
+  document.addEventListener("htmx:load", (e) => {
+    const title = document.querySelector("main h1");
+    if (!title) return;
+    for (const button of e.detail.elt.querySelectorAll(".back-to-top")) {
+      new IntersectionObserver((entries) => {
+        const { isIntersecting, boundingClientRect } = entries.at(-1);
+        // Further down than the screen, such as with a long menu open, isn't above either.
+        const hide = isIntersecting || boundingClientRect.top > 0;
+        if (hide && document.activeElement === button) title.closest("main").focus({ preventScroll: true });
+        button.hidden = hide;
+      }, { rootMargin: "150% 0px 0px" }).observe(title);
+    }
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".back-to-top")) return;
+    document.querySelector("main").focus({ preventScroll: true });
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    scrollTo({ top: 0, behavior: still ? "instant" : "smooth" });
+  });
+
+  // Shortcuts. Read each time, because another tab may have changed it.
+  let shortcutsOff; // Only if the browser can't remember it.
+  const areShortcutsOff = () => {
+    if (shortcutsOff !== undefined) return shortcutsOff;
+    try {
+      return localStorage.getItem("zingy-shortcuts") === "off";
+    } catch {
+      return false;
+    }
+  };
+  const showShortcuts = (shortcuts) => {
+    shortcuts.querySelector("[role=switch]").checked = !areShortcutsOff();
+    shortcuts.querySelector("dialog").showModal();
+  };
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".shortcuts > .help");
+    if (button) showShortcuts(button.parentElement);
+  });
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches(".shortcuts [role=switch]")) return;
+    const off = !e.target.checked;
+    try {
+      if (off) localStorage.setItem("zingy-shortcuts", "off");
+      else localStorage.removeItem("zingy-shortcuts");
+      shortcutsOff = undefined;
+    } catch {
+      shortcutsOff = off;
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    const shortcuts = document.querySelector(".shortcuts");
+    if (!shortcuts || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+    // In a checkbox nothing is typed.
+    if (e.target.isContentEditable ||
+      e.target.closest?.("input:not([type=checkbox], [type=radio]), textarea, select, [role=combobox]")) return;
+    // The toasts stay open, even without any.
+    if (document.querySelector("dialog[open], :popover-open:not(#toasts)") || areShortcutsOff()) return;
+    if (e.key === "?") {
+      e.preventDefault();
+      return showShortcuts(shortcuts);
+    }
+    // With Caps Lock too.
+    const key = e.key.toLowerCase();
+    const item = [...shortcuts.querySelectorAll("[data-key]")].find((li) => li.dataset.key.toLowerCase() === key);
+    if (!item) return;
+    const { action, to } = item.dataset;
+    const elt = action === "link" || document.querySelector(to);
+    if (!elt) return;
+    // Otherwise, the key would be typed in the field, or Firefox would search with "/".
+    e.preventDefault();
+    if (action === "link") location.assign(to);
+    else if (action === "click") elt.click();
+    else {
+      elt.focus();
+      elt.select?.();
+    }
   });
 
   // ActiveFilters: the form does the rest.
