@@ -796,6 +796,78 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .key-figures .sparkline { width: calc(100% - .6rem); height: 3rem; margin: 1rem .3rem .25rem; }
 /* At the bottom, so that the ones side by side line up. */
 .key-figures .progress { margin: auto 0 0; padding-top: 1rem; }
+.org-chart { container-type: inline-size; margin-bottom: 1rem; }
+.org-chart ul { margin: 0; padding: 0; list-style: none; }
+.org-chart ul ul { padding-left: 1rem; }
+.org-chart li { position: relative; padding-top: .5rem; }
+.org-chart :is(li, ul)::before, .org-chart li::after { position: absolute; border: 0 solid var(--field-border); }
+.org-chart ul ul > li::before { content: ""; top: 0; left: -.5rem; width: .5rem; height: 1.7rem; border-width: 0 0 1px 1px; }
+.org-chart ul ul > li:not(:last-child)::after { content: ""; top: 1.7rem; bottom: 0; left: -.5rem; border-left-width: 1px; }
+.org-box { display: flex; align-items: center; gap: .6rem; max-width: 20rem; padding: .5rem .6rem; line-height: 1.35; background: var(--background); border: 1px solid var(--field-border); border-radius: var(--radius); }
+.org-box > div { min-width: 0; overflow-wrap: break-word; }
+.org-box a { font-weight: 600; }
+.org-box .muted { font-size: .9rem; }
+/* From top to bottom, where its 6 columns fit. Those in a stack stay as in the list. */
+@container (min-width: 54rem) {
+  .org-tree .org-box { flex-direction: column; gap: .25rem; min-width: 7.3rem; text-align: center; }
+  .org-tree .org-box > div { max-width: 100%; overflow-wrap: anywhere; }
+  .org-tree .side { display: flex; justify-content: center; padding: 0; }
+  .org-tree .side > li { display: flex; flex: 1 1 auto; flex-direction: column; align-items: center; padding: 1.25rem .35rem 0; }
+  .org-tree > .side > li { padding-top: 0; }
+  .org-tree .side > li > :is(.org-box, .stack) { width: min(100%, 14rem); }
+  .org-tree .side > li > .org-box { min-width: 8.3rem; }
+  .org-tree .side .side { position: relative; align-self: stretch; padding-top: 1.25rem; }
+  .org-tree .side .side::before { content: ""; top: 0; left: calc(50% - 1px); height: 1.25rem; border-left-width: 1px; }
+  .org-tree .side .side > li::before { left: 0; width: 50%; height: 1.25rem; border-width: 1px 1px 0 0; }
+  .org-tree .side .side > li:first-child::before { border-top-width: 0; }
+  .org-tree .side .side > li:not(:last-child)::after { top: 0; bottom: auto; left: 50%; width: 50%; border-width: 1px 0 0; }
+}
+.treemap { container-type: inline-size; margin-bottom: 1rem; }
+/* The same proportions as in the code. */
+.treemap > svg { display: block; width: 100%; max-width: 40rem; aspect-ratio: 3 / 2; }
+/* The edge separates them. */
+.treemap rect { fill: color-mix(in srgb, var(--primary) 22%, var(--surface)); stroke: var(--surface); stroke-width: 2px; }
+.treemap .rest rect { fill: color-mix(in srgb, var(--muted) 22%, var(--surface)); }
+.treemap .nothing { fill: none; stroke: var(--border); }
+.treemap svg svg:hover rect { stroke: var(--text); }
+.treemap text { font-size: .85rem; fill: var(--text); pointer-events: none; }
+.treemap .name { font-weight: 600; }
+.treemap .if-wide { display: none; }
+@container (min-width: 36rem) { .treemap .if-wide { display: inline; } }
+.flow { container-type: inline-size; margin-bottom: 1rem; }
+.flow ol { margin: 0; padding: 0; list-style: none; }
+.flow li { position: relative; }
+.flow-step { padding: .6rem .75rem; overflow-wrap: break-word; background: var(--background); border: 1px solid var(--field-border); border-radius: var(--radius); }
+.flow-step p { margin: .15rem 0 0; font-size: .95rem; }
+.flow-step.current { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.flow-state { display: block; margin-top: .35rem; font-size: .85rem; color: var(--muted); }
+.flow .done .flow-state { color: var(--success); }
+.flow .current .flow-state { font-weight: 600; color: var(--primary); }
+.flow svg { flex: none; width: 1.5rem; height: 1.5rem; fill: none; stroke: var(--muted); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.flow-exit, .flow-next { display: flex; align-items: center; gap: .5rem; font-size: .9rem; }
+.flow-exit { margin-left: 1.5rem; }
+.flow-exit svg { align-self: flex-start; }
+.flow-exit span { min-width: 0; overflow-wrap: break-word; }
+.flow-end { margin-top: .4rem; padding: .15rem .6rem; color: var(--muted); border: 1px dashed var(--field-border); border-radius: var(--radius); }
+.flow-next { flex-direction: row-reverse; justify-content: flex-end; min-height: 2.25rem; }
+.flow-next svg { transform: rotate(90deg); }
+/* In rows, with the arrows to the right. The boxes of a row are equally tall. */
+@container (min-width: 40rem) {
+  .flow ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+  .flow li { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr) 5rem; padding-bottom: 1rem; }
+  .flow-exit { grid-area: 2 / 1 / auto / -1; align-self: start; }
+  .flow-next { grid-area: 1 / 2; flex-direction: column; justify-content: center; gap: 0; padding: 0 .25rem; text-align: center; }
+  .flow-next > span { max-width: 100%; overflow-wrap: break-word; }
+  .flow-next svg { transform: none; }
+}
+@media (forced-colors: active) {
+  .treemap rect { fill: Canvas; stroke: CanvasText; }
+  .treemap .nothing { stroke: GrayText; }
+  .treemap svg svg:hover rect { stroke: Highlight; }
+  .treemap text { fill: CanvasText; }
+  .flow svg { stroke: CanvasText; }
+  .flow-step.current { outline: 2px solid Highlight; }
+}
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

@@ -255,11 +255,11 @@ impl Funnel {
 
 /// Rounded, but it says 0% only for nothing, and 100% only if none is missing. A dash if
 /// there is nothing to compare with.
-pub(super) fn percentage(value: u64, whole: u64) -> Cow<'static, str> {
+pub(super) fn percentage(value: impl Into<u128>, whole: impl Into<u128>) -> Cow<'static, str> {
+    let (value, whole) = (value.into(), whole.into());
     if whole == 0 {
         return "–".into();
     }
-    let (value, whole) = (u128::from(value), u128::from(whole));
     match (value * 100 + whole / 2) / whole {
         0 if value > 0 => "<1%".into(),
         100 if value < whole => "99%".into(),

@@ -9,6 +9,7 @@ mod calendar;
 mod charts;
 mod choosing;
 mod content;
+mod diagrams;
 mod diff;
 mod display;
 mod entries;
@@ -40,6 +41,7 @@ pub use calendar::Calendar;
 pub use charts::{Donut, Sparkline, StackedBars};
 pub use choosing::{ChoiceGrid, SortableList, TransferList};
 pub use content::{CodeBlock, Conversation, Gallery, Message};
+pub use diagrams::{Flow, OrgChart, OrgNode, Treemap};
 pub use diff::Diff;
 pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
@@ -113,6 +115,9 @@ insertable!(
     StackedColumns,
     Funnel,
     ScatterChart,
+    OrgChart,
+    Treemap,
+    Flow,
     CodeField,
     DurationField,
     RepeatedFields,
