@@ -2586,8 +2586,9 @@ async fn sql_server() {
         moves_requests_on_the_board(app).await;
         reminds_once_per_deadline(app).await;
         summarizes_and_exports_requests(app).await;
-        crosses_requests_by_category_and_priority(app).await;
         follows_requests(app).await;
+        // After the one above, which looks for its request on the first page of the list.
+        crosses_requests_by_category_and_priority(app).await;
         survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

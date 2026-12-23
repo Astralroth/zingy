@@ -918,11 +918,20 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .print-sheet tfoot tr:first-child > * { border-top: 1px solid var(--field-border); }
 .print-sheet tfoot tr:last-child > * { padding-bottom: .6rem; font-size: 1.1rem; font-weight: 700; color: var(--text); }
 .print-sheet > .actions { margin-top: 1rem; }
+/* What it comes to must be in sight on a phone. */
+@media screen and (max-width: 30rem) {
+  .print-sheet table { font-size: .8rem; }
+  .print-sheet :is(th, td) { padding-inline: .25rem; font-size: inherit; }
+  .print-sheet :is(th, td):first-child:not([colspan]) { min-width: 5rem; }
+  .print-sheet tfoot tr:last-child > * { font-size: .95rem; }
+}
 @media print {
   .print-sheet { --text: #000; --muted: #000; --primary: #000; --surface: #fff; --border: #888; --field-border: #000; color: #000; background: #fff; }
   .print-sheet .table { border: 0; }
   /* On every page. Browsers only repeat it if it can't be cut. */
   .print-sheet thead { display: table-header-group; break-inside: avoid; }
+  /* Only at the end: as a foot, a browser may repeat the totals on every page. */
+  .print-sheet tfoot { display: table-row-group; }
   .print-sheet :is(tfoot, .sheet-head, .sheet-blocks section) { break-inside: avoid; }
   /* zingy.js adds the class while it prints from its button. */
   :root:has(.only-printed) body :not(.only-printed, .only-printed *, :has(.only-printed)) { display: none !important; }
