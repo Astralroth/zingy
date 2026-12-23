@@ -437,6 +437,21 @@ async fn serves_assets_and_components(app: &App) {
     }
 }
 
+async fn receives_a_form_in_steps(app: &App) {
+    let send = async |body: &str| {
+        let r = submit(app, "POST", "/components/party", &app.cookie, body).await;
+        (r.status(), header(&r, "hx-trigger"), text(r).await)
+    };
+    let (status, _, html) = send("name=Party&starts=&notes=%3Cb%3E").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    // Only the second step has an error, and what was typed in the others is still there.
+    assert_eq!(html.matches("aria-invalid").count(), 1);
+    assert!(html.contains("value=\"Party\"") && html.contains("&lt;b&gt;"));
+    let (status, toast, _) = send("name=Party&starts=2026-12-22T15%3A04Z&notes=").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(toast.contains("2026-12-22T15:04Z"), "{toast}");
+}
+
 async fn treats_special_characters_as_text(app: &App) {
     for text in [
         "%25",
@@ -1808,7 +1823,11 @@ async fn changes_own_password(app: &App) {
             .contains("not your current password")
     );
     assert_eq!(change("only+for+tests").await.status(), StatusCode::OK);
-    assert_eq!(visit(app, "/account", &here).await, StatusCode::OK);
+    let request = Request::get("/account").header("cookie", &here);
+    let html = text(call(&app.router, request.body(Body::empty()).unwrap()).await).await;
+    // How hard to guess the new one is, taking into account the email, which is there.
+    assert!(html.contains("data-field=\"password\" data-avoid=\"name email current\""));
+    assert!(html.contains(&format!("name=\"email\" value=\"{email}\"")));
     assert_eq!(
         visit(app, "/account", &elsewhere).await,
         StatusCode::SEE_OTHER
@@ -1921,6 +1940,7 @@ in_memory!(
     returns_form_errors,
     rejects_cross_site_requests,
     serves_assets_and_components,
+    receives_a_form_in_steps,
     treats_special_characters_as_text,
     requires_signing_in,
     signs_in_and_out,
@@ -2256,6 +2276,7 @@ async fn sql_server() {
         creates_the_first_account(&customers).await;
         let app = &app(customers).await;
         searches_and_paginates(app).await;
+        receives_a_form_in_steps(app).await;
         creates_edits_and_deletes(app).await;
         deletes_several_customers(app).await;
         imports_customers(app).await;

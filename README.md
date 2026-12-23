@@ -131,7 +131,7 @@ the tests.
 
 | For | Components |
 |---|---|
-| Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `DurationField`, `CodeField`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
+| Forms | `HxForm`, `Wizard` (a form in steps), `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `DateTimeField`, `DurationField`, `CodeField`, `PasswordStrength`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Calendar`, `Board`, `Timeline`, `Diff`, `LinkedText`, `PictureLink`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Actions::toast` |
@@ -163,7 +163,7 @@ impl maud::ToHtml for Greeting {
 Built-in texts default to English. To change them:
 
 - `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.
-- Forms: `Field::reveal_texts`, `NumberField::texts`, `Rating::texts`, `DateRange::texts`, `DurationField::texts`, `RepeatedFields::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
+- Forms: `Field::reveal_texts`, `NumberField::texts`, `Rating::texts`, `DateRange::texts`, `DurationField::texts`, `RepeatedFields::texts`, `Wizard::texts`, `PasswordStrength::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.
 - Lists: `Table::empty_text`, `ActiveFilters::texts`, `LoadMore::text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
 - Charts: `LineChart::texts`, `Heatmap::texts`, `Donut::other_text`, `Sparkline::texts` and `StackedBars::texts`.

@@ -286,6 +286,8 @@ impl NewPassword {
         html! {
             (Field::new("password", "New password (12 characters or more)").kind("password")
                 .autocomplete("new-password").required().error(errors[0]))
+            // Each form has some of these.
+            (PasswordStrength::new("password").avoid(["name", "email", "current"]))
             (Field::new("repeat", "Repeat the password").kind("password")
                 .autocomplete("new-password").required().error(errors[1]))
         }
@@ -478,11 +480,13 @@ struct ChangePassword {
     new: NewPassword,
 }
 
-fn change_form(current: Option<&str>, errors: [Option<&'static str>; 2]) -> Html {
+fn change_form(email: &str, current: Option<&str>, errors: [Option<&'static str>; 2]) -> Html {
     own_form(
         "/account",
         "Change password",
         html! {
+            // For password managers, and so that the new password doesn't have it.
+            input type="hidden" name="email" value=(email) autocomplete="username";
             (Field::new("current", "Current password").kind("password")
                 .autocomplete("current-password").required().error(current))
             (NewPassword::fields(errors))
@@ -544,7 +548,7 @@ async fn account_page(
                 }))
                 (Card::new(html! {
                     p { "Changing it closes your sessions on other devices." }
-                    (change_form(None, [None; 2]))
+                    (change_form(&user.email, None, [None; 2]))
                 }).title("Password"))
                 @if state.mailer.is_some() { (Card::new(emails_form(&user)).title("Emails")) }
                 (Card::new(others_view(others)).title("Other sessions"))
@@ -594,7 +598,7 @@ async fn change_password(
     Form(input): Form<ChangePassword>,
 ) -> Result<Response, WebError> {
     let failed = |status: StatusCode, current, errors| {
-        Ok((status, change_form(current, errors)).into_response())
+        Ok((status, change_form(&user.email, current, errors)).into_response())
     };
     let errors = input.new.errors();
     if errors != [None; 2] {
@@ -623,5 +627,5 @@ async fn change_password(
         .await?;
     state.record(&user, "Changed their password").await;
     let toast = Actions::new().toast(Tone::Success, "Your password was changed.");
-    Ok((toast, change_form(None, errors)).into_response())
+    Ok((toast, change_form(&user.email, None, errors)).into_response())
 }

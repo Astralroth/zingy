@@ -549,6 +549,8 @@
       row = cloneRow(list);
       list.querySelector(":scope > .repeated-rows").append(row);
       htmx.process(row);
+      // It arrived too: DateTimeField starts with this.
+      htmx.trigger(row, "htmx:load");
     } else {
       const removed = button.closest(".repeated-row");
       // The one that takes its place or, if it was the last one, the one before.
@@ -686,6 +688,144 @@
     else {
       elt.focus();
       elt.select?.();
+    }
+  });
+
+  // Wizard. Its buttons go next to the one that sends, which only appears in the last step.
+  const stepsOf = (wizard) => [...wizard.querySelectorAll(":scope > fieldset")];
+  const showStep = (wizard, current) => {
+    const form = wizard.closest("form");
+    const last = current === stepsOf(wizard).length - 1;
+    wizard.dataset.current = current;
+    stepsOf(wizard).forEach((step, i) => step.hidden = i !== current);
+    wizard.querySelectorAll(":scope > .wizard-steps li").forEach((item, i) => {
+      item.classList.toggle("done", i < current);
+      if (i === current) item.setAttribute("aria-current", "step");
+      else item.removeAttribute("aria-current");
+    });
+    form.querySelector(".wizard-back").hidden = current === 0;
+    form.querySelector(".wizard-next").hidden = last;
+    for (const button of form.querySelectorAll("[type=submit]")) button.hidden = !last;
+  };
+  let movedAt = -Infinity;
+  const moveStep = (wizard, by) => {
+    const next = Number(wizard.dataset.current) + by;
+    const fields = [...stepsOf(wizard)[next - by].querySelectorAll("input, select, textarea")];
+    // One that isn't in sight, such as in a closed Details, can't say what is wrong: the server will.
+    if (by > 0 && !fields.every((field) => !field.checkVisibility() || field.reportValidity())) return;
+    showStep(wizard, next);
+    movedAt = performance.now();
+    stepsOf(wizard)[next].querySelector("legend").focus();
+  };
+  const openWizards = (elt) => {
+    for (const wizard of elt.querySelectorAll(".wizard:not([data-current])")) {
+      const submit = wizard.closest("form")?.querySelector("[type=submit]");
+      if (!submit) continue;
+      submit.before(...wizard.querySelector(":scope > .wizard-buttons").children);
+      wizard.querySelector(":scope > .wizard-steps").hidden = false;
+      const wrong = stepsOf(wizard).findIndex((step) => step.querySelector("[aria-invalid=true], .error"));
+      const focused = document.activeElement;
+      showStep(wizard, Math.max(wrong, 0));
+      if (wizard.contains(focused) && focused.closest("fieldset[hidden]")) {
+        wizard.querySelector(":scope > fieldset:not([hidden]) > legend").focus();
+      }
+    }
+  };
+  // Now and right after each swap, before it is drawn.
+  openWizards(document.body);
+  document.addEventListener("htmx:afterSwap", (e) => openWizards(e.target));
+  document.addEventListener("htmx:load", (e) => openWizards(e.detail.elt));
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".wizard-back, .wizard-next");
+    if (button) moveStep(button.closest("form").querySelector(".wizard"), button.matches(".wizard-next") ? 1 : -1);
+  });
+  // Enter in a field sends the form, even with its button hidden. Before htmx finds out.
+  document.addEventListener("submit", (e) => {
+    const wizard = e.target.querySelector(".wizard[data-current]");
+    if (!wizard) return;
+    const last = e.target.querySelector(".wizard-next").hidden;
+    // The second click of a double one on "Next" falls on the button that has taken its place.
+    if (last && performance.now() - movedAt > 500) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!last) moveStep(wizard, 1);
+  }, true);
+
+  // DateTimeField. The field is in local time, and the hidden one after it, in UTC.
+  const toMinute = (date) => date.toISOString().replace(/:\d\d\.\d+Z$/, "");
+  const toLocal = (utc) => {
+    if (!utc) return "";
+    const date = new Date(`${utc}Z`);
+    return toMinute(new Date(date - date.getTimezoneOffset() * 60000));
+  };
+  const toUtc = (local) => {
+    const date = new Date(local);
+    // Nothing or, with a year of too many digits, something that the server will reject.
+    return isNaN(date) ? local : `${toMinute(date)}Z`;
+  };
+  document.addEventListener("htmx:load", (e) => {
+    for (const input of e.detail.elt.querySelectorAll(".date-time input[type=datetime-local][name]")) {
+      const utc = input.defaultValue;
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = input.name;
+      hidden.value = input.dataset.utc = utc && `${utc}Z`;
+      input.removeAttribute("name");
+      input.after(hidden);
+      for (const limit of ["min", "max"]) if (input[limit]) input[limit] = toLocal(input[limit]);
+      // Also what the server sent, so that it doesn't count as a change to save.
+      input.value = input.defaultValue = toLocal(utc);
+      const zone = new Intl.DateTimeFormat([], { timeZoneName: "longGeneric" }).formatToParts();
+      input.parentElement.querySelector(".hint").textContent = zone.find((part) => part.type === "timeZoneName").value;
+    }
+  });
+  // Before the form finds out, in case it is sent with each change.
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".date-time input")) return;
+    const { value, defaultValue, dataset, nextElementSibling: hidden } = e.target;
+    // When clocks go back, an hour happens twice: without changes, the same one is sent.
+    hidden.value = value === defaultValue ? dataset.utc : toUtc(value);
+  }, true);
+
+  // PasswordStrength, from 1 to 4. By how many characters are left without the ones that are
+  // easy to guess, because length matters more than symbols.
+  const rate = (password, others) => {
+    const rows = ["qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890", "abcdefghijklmnopqrstuvwxyz"];
+    // More than enough, and a longer one would take long to compare.
+    let text = [...password.toLowerCase()].slice(0, 128).join("");
+    const known = others.map((other) => other.toLowerCase())
+      .flatMap((other) => [other, ...other.split(/[^\p{L}\p{N}]+/u)]).filter((word) => word.length > 3);
+    for (const word of known.sort((a, b) => b.length - a.length)) text = text.replaceAll(word, " ");
+    const left = [...text.replace(/(.+?)\1+/gu, "$1")];
+    // From the third one on, such as the "c" in "abc" or the "7" in "987".
+    const follows = (i) => i > 1 && rows.some((row) => {
+      const three = left.slice(i - 2, i + 1);
+      return row.includes(three.join("")) || row.includes(three.reverse().join(""));
+    });
+    const count = Math.min(left.filter((_, i) => !follows(i)).length, new Set(left).size * 2);
+    return count < 8 ? 1 : count < 12 ? 2 : count < 16 ? 3 : 4;
+  };
+  let announcing;
+  document.addEventListener("input", (e) => {
+    const { form, name } = e.target;
+    if (!form || !name) return;
+    for (const part of form.querySelectorAll(".password-strength")) {
+      const { field, avoid } = part.dataset;
+      const names = avoid.split(" ").filter(Boolean);
+      if (![field, ...names].includes(name)) continue;
+      const [shown, status] = part.children;
+      const password = form.elements[field]?.value ?? "";
+      const level = password && rate(password, names.map((other) => form.elements[other]?.value ?? ""));
+      shown.hidden = !password;
+      shown.querySelector("meter").value = level;
+      const texts = [...shown.querySelectorAll("span")];
+      texts.forEach((text, i) => text.hidden = i !== level - 1);
+      const text = texts[level - 1]?.textContent ?? "";
+      // Without interrupting whoever is typing, and only if it is something else.
+      clearTimeout(announcing);
+      announcing = setTimeout(() => {
+        if (status.textContent !== text) status.textContent = text;
+      }, 1000);
     }
   });
 
