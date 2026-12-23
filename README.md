@@ -132,7 +132,7 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Wizard` (a form in steps), `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `DateTimeField`, `DurationField`, `CodeField`, `PasswordStrength`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `ChoiceGrid`, `TransferList`, `SortableList`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
+| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `FormattedText` (a small part of Markdown), `ReadMore`, `FileList`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `Actions::toast` |
 
@@ -169,7 +169,7 @@ Built-in texts default to English. To change them:
 - Charts: `LineChart::texts`, `Heatmap::texts`, `Donut::other_text`, `Sparkline::texts`, `StackedBars::texts` and `Gauge::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - `Schedule::empty_text`, and `Gantt`: `today_text`, `months` and `empty_text`.
-- The rest: `Modal::close_label`, `Alert::close_label`, `Banner::close_label`, `SplitView::texts`, `PictureLink::close_label`, `Gallery::texts`, `Gallery::close_label`, `CodeBlock::texts`, `Conversation::you_text`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
+- The rest: `Modal::close_label`, `Alert::close_label`, `Banner::close_label`, `SplitView::texts`, `PictureLink::close_label`, `Gallery::texts`, `Gallery::close_label`, `CodeBlock::texts`, `ReadMore::texts`, `Conversation::you_text`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
   `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts` and `Shortcuts::close_label`.
 
 ## Security

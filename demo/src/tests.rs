@@ -1022,6 +1022,34 @@ async fn shows_pictures(app: &App) {
     }
 }
 
+/// Each file with its size, who added it and what whoever looks can do with it.
+async fn lists_files(app: &App) {
+    let (_, mine) = new_user(app, "mine.l@example.com", Role::Viewer).await;
+    let (_, editor) = new_user(app, "editor.l@example.com", Role::Editor).await;
+    let body = "title=List&description=x&priority=low";
+    let r = submit(app, "POST", "/requests", &mine, body).await;
+    let url = header(&r, "hx-redirect");
+    let page = async |cookie: &str| {
+        let request = Request::get(&url).header("cookie", cookie);
+        text(call(&app.router, request.body(Body::empty()).unwrap()).await).await
+    };
+    assert!(!page(&mine).await.contains("file-list"));
+    for (name, content) in [("a.png", vec![0; 1_258_291]), ("b.txt", vec![0; 2048])] {
+        let r = attach(app, &url, &mine, name, &content).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let id: i32 = url.rsplit('/').next().unwrap().parse().unwrap();
+    let files = app.db.list_attachments(id).await.unwrap();
+    let (html, theirs) = (page(&mine).await, page(&editor).await);
+    assert!(html.contains("1.2 MB · ") && html.contains("2 KB · "));
+    for file in files {
+        let link = format!("<a href=\"{url}/files/{}\">{}</a>", file.id, file.name);
+        assert!(html.contains(&link) && theirs.contains(&link));
+        let delete = format!("aria-label=\"Delete {}\"", file.name);
+        assert!(html.contains(&delete) && !theirs.contains(&delete));
+    }
+}
+
 async fn attaches_files(app: &App) {
     let (_, mine) = new_user(app, "mine.f@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.f@example.com", Role::Viewer).await;
@@ -1988,6 +2016,7 @@ in_memory!(
     corrects_and_deletes_requests,
     attaches_files,
     shows_pictures,
+    lists_files,
     returns_after_signing_in,
     notices_simultaneous_user_edits,
     keeps_field_ids_unique,
@@ -2335,6 +2364,7 @@ async fn sql_server() {
         corrects_and_deletes_requests(app).await;
         attaches_files(app).await;
         shows_pictures(app).await;
+        lists_files(app).await;
         returns_after_signing_in(app).await;
         notices_simultaneous_user_edits(app).await;
         keeps_field_ids_unique(app).await;

@@ -44,35 +44,28 @@ pub fn form_view(id: i32, error: Option<&str>) -> Html {
 }
 
 pub fn list_view(request: i32, user: &User, files: &[Attachment]) -> Html {
-    html! {
-        ul.files {
-            @for f in files {
-                @let url = format!("/requests/{request}/files/{}", f.id);
-                li.row {
-                    a href=(url) { (f.name) }
-                    @if looks_like_picture(&f.name) {
-                        (PictureLink::new(format!("{url}/picture"), &f.name, html! { "View" }))
-                    }
-                    span.muted { (size(f.size)) " · " (f.author) " · " (LocalTime::new(&f.created_at).relative()) }
-                    @if can_delete(user, f) {
-                        (Button::new("Delete").label(format!("Delete {}", f.name)).tone(Tone::Danger)
-                            .hx(Hx::delete(url).swap("none").confirm(format!("Delete {}?", f.name))))
-                    }
-                }
+    let view = |f: &Attachment| {
+        let url = format!("/requests/{request}/files/{}", f.id);
+        let actions = html! {
+            @if looks_like_picture(&f.name) {
+                (PictureLink::new(format!("{url}/picture"), &f.name, html! { "View" }))
             }
-        }
-    }
+            @if can_delete(user, f) {
+                (Button::new("Delete").label(format!("Delete {}", f.name)).tone(Tone::Danger)
+                    .hx(Hx::delete(&url).swap("none").confirm(format!("Delete {}?", f.name))))
+            }
+        };
+        FileItem::new(&f.name, &url, f.size as u64)
+            .author(&f.author)
+            .added(&f.created_at)
+            .actions(actions)
+    };
+    let list = |list: FileList, f| list.file(view(f));
+    files.iter().fold(FileList::new(), list).to_html()
 }
 
 fn can_delete(user: &User, file: &Attachment) -> bool {
     user.role >= Role::Admin || file.user_id == user.id
-}
-
-fn size(bytes: i32) -> String {
-    match bytes as f64 / 1024.0 {
-        kb if kb >= 1024.0 => format!("{:.1} MB", kb / 1024.0),
-        kb => format!("{} KB", kb.ceil()),
-    }
 }
 
 /// Reads the file sent, or explains what is wrong with it.

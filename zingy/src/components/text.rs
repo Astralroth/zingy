@@ -14,11 +14,16 @@ impl LinkedText {
         html! {
             @for (text, is_link) in split(&self.0) {
                 @if is_link {
-                    a href=(text) target="_blank" rel="noopener noreferrer nofollow" { (text) }
+                    (outside_link(text, html! { (text) }))
                 } @else { (text) }
             }
         }
     }
+}
+
+/// A link to an address that someone wrote.
+pub(super) fn outside_link(url: &str, content: Html) -> Html {
+    html! { a href=(url) target="_blank" rel="noopener noreferrer nofollow" { (content) } }
 }
 
 /// The parts of the text, and whether each one is an address.
@@ -28,27 +33,10 @@ fn split(text: &str) -> Vec<(&str, bool)> {
     let (mut start, mut from) = (0, 0);
     while let Some(found) = text[from..].find("http") {
         let at = from + found;
-        from = at + "http".len();
-        let rest = &text[at..];
-        let Some(scheme) = ["https://", "http://"]
-            .into_iter()
-            .find(|s| rest.starts_with(s))
-        else {
+        let Some(url) = address(text, at, false) else {
+            from = at + "http".len();
             continue;
         };
-        if text[..at]
-            .chars()
-            .next_back()
-            .is_some_and(char::is_alphanumeric)
-        {
-            continue;
-        }
-        let end =
-            rest.find(|c: char| c.is_whitespace() || c.is_control() || "<>\"“”«»".contains(c));
-        let url = without_punctuation(&rest[..end.unwrap_or(rest.len())]);
-        if !url[scheme.len().min(url.len())..].starts_with(char::is_alphanumeric) {
-            continue;
-        }
         parts.extend([(&text[start..at], false), (url, true)]);
         start = at + url.len();
         from = start;
@@ -58,17 +46,40 @@ fn split(text: &str) -> Vec<(&str, bool)> {
     parts
 }
 
+/// The address that starts there, if there is one. In the text of a link with the form
+/// `[text](address)`, it doesn't go past that text.
+pub(super) fn address(text: &str, at: usize, in_label: bool) -> Option<&str> {
+    let rest = &text[at..];
+    let after = ["https://", "http://"]
+        .into_iter()
+        .find_map(|scheme| rest.strip_prefix(scheme))?;
+    // Before looking for its end, which could be far.
+    if !after.starts_with(char::is_alphanumeric) || text[..at].ends_with(char::is_alphanumeric) {
+        return None;
+    }
+    let ends = |(i, c): &(usize, char)| {
+        c.is_whitespace()
+            || c.is_control()
+            || "<>\"“”«»".contains(*c)
+            || (in_label && rest[*i..].starts_with("]("))
+    };
+    let end = rest.char_indices().find(ends).map(|(i, _)| i);
+    Some(without_punctuation(&rest[..end.unwrap_or(rest.len())]))
+}
+
 /// What closes a sentence is not of the address, except for a parenthesis opened in it.
 fn without_punctuation(mut url: &str) -> &str {
+    let extra = |open, close| {
+        let count = |c: char| url.matches(c).count();
+        count(close).saturating_sub(count(open))
+    };
+    let (mut round, mut square) = (extra('(', ')'), extra('[', ']'));
     while let Some(last) = url.chars().next_back() {
-        let count = |c| url.matches(c).count();
-        let extra = match last {
-            ')' => count(')') > count('('),
-            ']' => count(']') > count('['),
-            _ => ".,;:!?'*_…".contains(last),
-        };
-        if !extra {
-            break;
+        match last {
+            ')' if round > 0 => round -= 1,
+            ']' if square > 0 => square -= 1,
+            _ if ".,;:!?'*_…".contains(last) => {}
+            _ => break,
         }
         url = &url[..url.len() - last.len_utf8()];
     }
@@ -122,5 +133,14 @@ mod tests {
             "{html}"
         );
         assert!(html.ends_with("&quot;x"));
+    }
+
+    /// It would take minutes if the time grew with the square of the length.
+    #[test]
+    fn long_texts_take_little() {
+        let start = std::time::Instant::now();
+        split(&format!("https://a{}", ")".repeat(300_000)));
+        split(&"http://.".repeat(40_000));
+        assert!(start.elapsed().as_secs() < 30);
     }
 }

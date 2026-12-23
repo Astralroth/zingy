@@ -435,6 +435,22 @@ let plan = Gantt::new("Move to the new office")
 let disk = Gauge::new("Disk", 78.5).unit("%").warning_from(70).danger_from(90);
 ```
 
+`FormattedText` draws a small part of Markdown from what someone wrote: bold, italics, code, lists,
+quotes and links. Everything else, HTML included, is shown as it was written. `FileList` has files to
+download, with their size and what can be done with them. `ReadMore` cuts long content, only if it
+doesn't fit:
+
+```rust
+use zingy::prelude::*;
+
+let answer = FormattedText::new("It is **ready**. See [the manual](https://example.com):\n\n- One\n- Two");
+let files = FileList::new()
+    .file(FileItem::new("Contract.pdf", "/files/7", 348_160).author("Ana Rojas").added("2026-12-22T15:04:05Z"))
+    .file(FileItem::new("Photos.zip", "/files/8", 1_258_291)
+        .actions(Button::new("Delete").label("Delete Photos.zip").hx(Hx::delete("/files/8")).to_html()));
+let description = ReadMore::new(answer.to_html()).lines(8);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
