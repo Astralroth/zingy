@@ -163,6 +163,17 @@ let company = Tree::new().branch(html! { "Systems" }, systems, true).leaf(html! 
 let changes = Diff::new("Order two laptops.", "Order three laptops.");
 ```
 
+`LinkedText` is for what someone else wrote: it escapes the text and turns its web addresses into
+links. `PictureLink` opens a picture over the page. If people upload them, don't trust the name:
+see `picture_type` in the demo.
+
+```rust
+use zingy::prelude::*;
+
+let comment = html! { p.text { (LinkedText::new("See https://example.com.")) } };
+let photo = PictureLink::new("/items/7/photo", "The lamp, turned on", html! { "See the photo" });
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

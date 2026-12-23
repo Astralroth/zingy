@@ -12,9 +12,12 @@ mod inputs;
 mod line_chart;
 mod lists;
 mod navigation;
+mod text;
 
 pub use autocomplete::{Autocomplete, Options};
-pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, ThemeButton, Tone};
+pub use basics::{
+    Alert, Badge, Button, Card, CopyText, LocalTime, Modal, PictureLink, Tabs, ThemeButton, Tone,
+};
 pub use board::Board;
 pub use calendar::Calendar;
 pub use diff::Diff;
@@ -28,6 +31,7 @@ pub use inputs::{DateRange, InlineEdit, NumberField};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, Tree};
+pub use text::LinkedText;
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -41,6 +45,8 @@ macro_rules! insertable {
 }
 
 insertable!(
+    LinkedText,
+    PictureLink,
     Tree,
     ActiveFilters,
     LoadMore,

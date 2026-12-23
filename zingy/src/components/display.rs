@@ -1,5 +1,6 @@
 //! Components that show data.
 
+use super::Tone;
 use maud::{Html, html};
 
 /// Circle with the initials of a name. Show the name next to it: screen readers skip it.
@@ -195,33 +196,59 @@ impl Progress {
 
 /// Numbers at a glance. Each one can lead to its details.
 #[derive(Clone, Debug, Default)]
-pub struct Stats(Vec<(String, String, Option<String>)>);
+pub struct Stats(Vec<Stat>);
+
+#[derive(Clone, Debug)]
+struct Stat {
+    label: String,
+    value: String,
+    url: Option<String>,
+    note: Option<(String, Tone)>,
+}
 
 impl Stats {
     pub fn new() -> Self {
         Self::default()
     }
-    pub fn stat(mut self, label: impl Into<String>, value: impl ToString) -> Self {
-        self.0.push((label.into(), value.to_string(), None));
-        self
+    pub fn stat(self, label: impl Into<String>, value: impl ToString) -> Self {
+        self.add(label.into(), value.to_string(), None)
     }
     pub fn link(
-        mut self,
+        self,
         label: impl Into<String>,
         value: impl ToString,
         url: impl Into<String>,
     ) -> Self {
-        let url = Some(url.into());
-        self.0.push((label.into(), value.to_string(), url));
+        self.add(label.into(), value.to_string(), Some(url.into()))
+    }
+    /// Something about the last one added, such as "↑ 12 more than last month". Say it with
+    /// words too: not everyone tells the colors apart.
+    pub fn note(mut self, text: impl Into<String>, tone: Tone) -> Self {
+        if let Some(last) = self.0.last_mut() {
+            last.note = Some((text.into(), tone));
+        }
+        self
+    }
+
+    fn add(mut self, label: String, value: String, url: Option<String>) -> Self {
+        self.0.push(Stat {
+            label,
+            value,
+            url,
+            note: None,
+        });
         self
     }
 
     pub(super) fn html(&self) -> Html {
         html! {
             div.stats {
-                @for (label, value, url) in &self.0 {
-                    @let content = html! { strong { (value) } (label) };
-                    @if let Some(url) = url { a href=(url) { (content) } } @else { div { (content) } }
+                @for stat in &self.0 {
+                    @let content = html! {
+                        strong { (stat.value) } (stat.label)
+                        @if let Some((text, tone)) = &stat.note { span class={ "note " (tone.class()) } { (text) } }
+                    };
+                    @if let Some(url) = &stat.url { a href=(url) { (content) } } @else { div { (content) } }
                 }
             }
         }

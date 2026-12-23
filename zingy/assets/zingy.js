@@ -411,6 +411,32 @@
     to.min = from.value;
   });
 
+  // PictureLink. With Ctrl or another button, it is a link like any other.
+  document.addEventListener("click", (e) => {
+    const link = e.target.closest("[data-picture]");
+    if (!link || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const [dialog, img, close] = ["dialog", "img", "button"].map((tag) => document.createElement(tag));
+    dialog.className = "picture";
+    dialog.setAttribute("aria-label", link.dataset.picture);
+    img.alt = link.dataset.picture;
+    close.type = "button";
+    close.className = "button neutral";
+    close.textContent = "×";
+    close.setAttribute("aria-label", link.dataset.closeLabel);
+    dialog.append(img, close);
+    // Anywhere closes it, also outside.
+    dialog.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("close", () => dialog.remove());
+    img.addEventListener("error", () => {
+      dialog.close();
+      showToast("danger", document.getElementById("toasts").dataset.failed);
+    });
+    img.src = link.href;
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

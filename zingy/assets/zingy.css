@@ -90,6 +90,9 @@ td .row { flex-wrap: nowrap; justify-content: flex-end; gap: .5rem; }
 .pagination { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1rem; }
 
 dialog { width: min(32rem, calc(100vw - 2rem)); padding: 1.25rem; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+dialog.picture { width: auto; max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); padding: 0; overflow: hidden; }
+.picture img { display: block; min-width: 6rem; min-height: 4rem; max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); object-fit: contain; }
+.picture .button { position: absolute; top: .5rem; right: .5rem; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
 dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 dialog > header h2 { margin: 0; }
@@ -131,6 +134,7 @@ time { white-space: nowrap; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
 .stats > * { padding: 1rem; color: var(--muted); text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
 .stats a:hover { border-color: var(--primary); }
+.stats .note { display: block; margin-top: .35rem; font-size: .9rem; color: var(--tone); }
 .stats strong { display: block; font-size: 1.75rem; color: var(--text); }
 
 .description { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: .75rem 1.5rem; margin: 1rem 0; }

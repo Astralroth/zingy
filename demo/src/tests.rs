@@ -917,6 +917,46 @@ async fn attach(app: &App, url: &str, cookie: &str, name: &str, content: &[u8]) 
     call(&app.router, request).await
 }
 
+/// Only what really is a picture can be seen in the page, whatever its name says.
+async fn shows_pictures(app: &App) {
+    let (_, mine) = new_user(app, "mine.p@example.com", Role::Viewer).await;
+    let (_, other) = new_user(app, "other.p@example.com", Role::Viewer).await;
+    let body = "title=Pictures&description=See+https://a.cl/%3Cb%3E.&priority=low";
+    let r = submit(app, "POST", "/requests", &mine, body).await;
+    let url = header(&r, "hx-redirect");
+    let id: i32 = url.rsplit('/').next().unwrap().parse().unwrap();
+    let script = b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>";
+    for (name, content) in [
+        ("a.PNG", &b"\x89PNG\r\n\x1a\n..."[..]),
+        ("b.txt", b"GIF89a"),
+        ("c.png", script),
+    ] {
+        let r = attach(app, &url, &mine, name, content).await;
+        assert_eq!(r.status(), StatusCode::OK);
+    }
+    let get = async |url: &str, cookie: &str| {
+        let request = Request::get(url).header("cookie", cookie);
+        call(&app.router, request.body(Body::empty()).unwrap()).await
+    };
+    let html = text(get(&url, &mine).await).await;
+    assert!(html.contains("<a href=\"https://a.cl/\" target"));
+    for file in app.db.list_attachments(id).await.unwrap() {
+        let picture = format!("{url}/files/{}/picture", file.id);
+        assert_eq!(html.contains(&picture), file.name != "b.txt");
+        let r = get(&picture, &mine).await;
+        let (status, kind) = match file.name.as_str() {
+            "a.PNG" => (StatusCode::OK, "image/png"),
+            "b.txt" => (StatusCode::OK, "image/gif"),
+            _ => (StatusCode::NOT_FOUND, ""),
+        };
+        assert_eq!(r.status(), status, "{}", file.name);
+        if status == StatusCode::OK {
+            assert_eq!(header(&r, "content-type"), kind);
+        }
+        assert_eq!(get(&picture, &other).await.status(), StatusCode::NOT_FOUND);
+    }
+}
+
 async fn attaches_files(app: &App) {
     let (_, mine) = new_user(app, "mine.f@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.f@example.com", Role::Viewer).await;
@@ -1836,6 +1876,7 @@ in_memory!(
     organizes_requests,
     corrects_and_deletes_requests,
     attaches_files,
+    shows_pictures,
     returns_after_signing_in,
     notices_simultaneous_user_edits,
     keeps_field_ids_unique,
@@ -2179,6 +2220,7 @@ async fn sql_server() {
         organizes_requests(app).await;
         corrects_and_deletes_requests(app).await;
         attaches_files(app).await;
+        shows_pictures(app).await;
         returns_after_signing_in(app).await;
         notices_simultaneous_user_edits(app).await;
         keeps_field_ids_unique(app).await;

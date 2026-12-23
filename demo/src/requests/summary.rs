@@ -100,7 +100,10 @@ pub async fn summary(
                 found,
             )
         });
-    let weeks = weeks(&state).await?;
+    let (weeks, this, last) = weeks(&state).await?;
+    let stats = stats
+        .stat("Requested this week", this)
+        .note(format!("{last} in all of last week"), Tone::Neutral);
     let view = html! {
         div id="summary" hx-get="/summary" hx-trigger={ (LIST_CHANGED) " from:body" }
             hx-target="this" hx-swap="outerHTML"
@@ -127,7 +130,9 @@ pub async fn summary(
 }
 
 /// How many were requested in each of the last weeks, which start on Monday.
-async fn weeks(state: &AppState) -> Result<Columns, WebError> {
+///
+/// Also returns the ones of this week and of the last one.
+async fn weeks(state: &AppState) -> Result<(Columns, u64, u64), WebError> {
     const WEEKS: usize = 8;
     let monday = today() - Days::new(today().weekday().num_days_from_monday().into());
     let first = monday - Days::new(7 * (WEEKS as u64 - 1));
@@ -144,7 +149,8 @@ async fn weeks(state: &AppState) -> Result<Columns, WebError> {
         }
     }
     let all = Columns::new("Requests made in each of the last 8 weeks");
-    Ok(counts.into_iter().enumerate().fold(all, |all, (i, count)| {
+    let (this, last) = (counts[WEEKS - 1], counts[WEEKS - 2]);
+    let columns = counts.into_iter().enumerate().fold(all, |all, (i, count)| {
         let name = match WEEKS - 1 - i {
             0 => "This week".into(),
             _ => (first + Days::new(7 * i as u64))
@@ -152,7 +158,8 @@ async fn weeks(state: &AppState) -> Result<Columns, WebError> {
                 .to_string(),
         };
         all.column(name, count)
-    }))
+    });
+    Ok((columns, this, last))
 }
 
 /// Requests by name and number, in alphabetical order. The ones without go first.

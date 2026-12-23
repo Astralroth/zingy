@@ -719,7 +719,7 @@ async fn details_view(
                 }
                 @if let Some(step) = step { (Steps::new([Status::Open, Status::InProgress, Status::Done].map(Status::label), step)) }
                 (facts)
-                p.text { (r.description) }
+                p.text { (LinkedText::new(&r.description)) }
                 @if can_edit(user, &r) || can_delete(user, &r) {
                     div.actions {
                         @if can_delete(user, &r) {
@@ -744,7 +744,11 @@ fn history_view(entries: &[Entry]) -> Html {
     let entry = |all: Timeline, e: &Entry| {
         let class = if e.comment { "text" } else { "muted" };
         let when = LocalTime::new(&e.created_at).relative().to_html();
-        all.entry(&e.author, when, html! { div class=(class) { (e.text) } })
+        all.entry(
+            &e.author,
+            when,
+            html! { div class=(class) { (LinkedText::new(&e.text)) } },
+        )
     };
     entries.iter().fold(Timeline::new(), entry).to_html()
 }

@@ -267,7 +267,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .panel("Summary", html! { p { "Summary content." } })
             .panel("History", html! { p { "History content." } })
             .to_html()).title("Tabs"))
-        (Stats::new().stat("Visits", 1280).stat("Sales", "$ 4.2 M").link("Customers", 36, "/customers"))
+        (Stats::new().stat("Visits", 1280).note("↑ 12% more than last month", Tone::Success).stat("Sales", "$ 4.2 M").note("↓ 3% less than last month", Tone::Danger).link("Customers", 36, "/customers"))
         (Card::new(html! {
             (Steps::new(["Order", "Payment", "Delivery"], 1))
             (Progress::new("Files used", 7, 20))
@@ -289,6 +289,9 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .to_html()).title("Tree"))
         (Card::new(Diff::new("Order two laptops for the new office.", "Order three laptops for the office in Iquique.").to_html())
             .title("What changed"))
+        (Card::new(html! {
+            p.text { (LinkedText::new("Written by someone: see https://htmx.org/docs/ (or https://maud.lambda.xyz).")) }
+        }).title("Links in a text"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

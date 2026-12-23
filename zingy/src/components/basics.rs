@@ -168,6 +168,39 @@ impl Alert {
     }
 }
 
+/// Link to a picture that opens it over the page, without leaving it. It isn't requested
+/// until then, unless `content` is a small copy of it.
+#[derive(Clone, Debug)]
+pub struct PictureLink {
+    url: String,
+    description: String,
+    content: Html,
+    close: String,
+}
+
+impl PictureLink {
+    /// `description` is for whoever can't see it.
+    pub fn new(url: impl Into<String>, description: impl Into<String>, content: Html) -> Self {
+        Self {
+            url: url.into(),
+            description: description.into(),
+            content,
+            close: "Close".into(),
+        }
+    }
+    /// The button that closes it, for screen readers.
+    pub fn close_label(mut self, text: impl Into<String>) -> Self {
+        self.close = text.into();
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            a href=(self.url) data-picture=(self.description) data-close-label=(self.close) aria-haspopup="dialog" { (self.content) }
+        }
+    }
+}
+
 /// Box with an optional title.
 #[derive(Clone, Debug)]
 pub struct Card {

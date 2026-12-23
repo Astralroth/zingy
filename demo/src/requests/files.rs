@@ -25,6 +25,7 @@ pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/requests/{id}/files", post(add).layer(limit))
         .route("/requests/{id}/files/{file}", get(download).delete(delete))
+        .route("/requests/{id}/files/{file}/picture", get(picture))
 }
 
 pub fn form_view(id: i32, error: Option<&str>) -> Html {
@@ -49,6 +50,9 @@ pub fn list_view(request: i32, user: &User, files: &[Attachment]) -> Html {
                 @let url = format!("/requests/{request}/files/{}", f.id);
                 li.row {
                     a href=(url) { (f.name) }
+                    @if looks_like_picture(&f.name) {
+                        (PictureLink::new(format!("{url}/picture"), &f.name, html! { "View" }))
+                    }
                     span.muted { (size(f.size)) " · " (f.author) " · " (LocalTime::new(&f.created_at).relative()) }
                     @if can_delete(user, f) {
                         (Button::new("Delete").label(format!("Delete {}", f.name)).tone(Tone::Danger)
@@ -144,6 +148,53 @@ async fn download(
             format!("attachment; filename*=UTF-8''{}", encode(&name)),
         ),
         (header::CACHE_CONTROL, "private, no-store".to_owned()),
+    ];
+    Ok((headers, content).into_response())
+}
+
+/// Whether to offer to see it here. What it really is, [`picture`] checks.
+fn looks_like_picture(name: &str) -> bool {
+    let extension = name.rsplit_once('.').map(|(_, end)| end.to_lowercase());
+    extension.is_some_and(|e| ["png", "jpg", "jpeg", "gif", "webp"].contains(&e.as_str()))
+}
+
+/// The type of a picture, from its first bytes. Not SVG, which can have scripts.
+fn picture_type(content: &[u8]) -> Option<&'static str> {
+    match content {
+        [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, ..] => Some("image/png"),
+        [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),
+        [b'G', b'I', b'F', b'8', ..] => Some("image/gif"),
+        [
+            b'R',
+            b'I',
+            b'F',
+            b'F',
+            _,
+            _,
+            _,
+            _,
+            b'W',
+            b'E',
+            b'B',
+            b'P',
+            ..,
+        ] => Some("image/webp"),
+        _ => None,
+    }
+}
+
+/// To see it in the page. Anything that isn't a picture is only for downloading.
+async fn picture(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    Path((id, file)): Path<(i32, i32)>,
+) -> Result<Response, WebError> {
+    find(&state, &user, id).await?;
+    let (_, content) = state.db.get_attachment(id, file).await?;
+    let kind = picture_type(&content).ok_or(WebError::NotFound)?;
+    let headers = [
+        (header::CONTENT_TYPE, kind),
+        (header::CACHE_CONTROL, "private, no-store"),
     ];
     Ok((headers, content).into_response())
 }
