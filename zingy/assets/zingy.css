@@ -713,6 +713,46 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 /* zingy.js adds the class and the variable, only if it doesn't fit. */
 .read-more.cut > div { max-height: calc(var(--lines) * 1lh); overflow: hidden; mask-image: linear-gradient(#000 calc(100% - min(2lh, 50%)), transparent); }
 @media print { .read-more.cut > div { max-height: none; overflow: visible; mask-image: none; } }
+/* What is inside doesn't pass over the rest of the page. */
+.sticky-first { isolation: isolate; scroll-padding-left: 9rem; }
+/* Collapsed borders wouldn't follow the first column. */
+.sticky-first table { border-collapse: separate; border-spacing: 0; }
+.sticky-first tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; min-width: 6.5rem; background: var(--surface); border-right: 1px solid var(--border); overflow-wrap: break-word; }
+.sticky-first tbody th { color: var(--text); }
+.sticky-first tbody:last-child tr:last-child th { border-bottom: 0; }
+@media (max-width: 40rem) { .sticky-first tr > :first-child:not([colspan]) { max-width: 8rem; padding-inline: .6rem; } }
+.editable { margin-bottom: 1rem; }
+.editable tbody td { position: relative; padding: .45rem .5rem; vertical-align: top; }
+.editable tbody th { padding-block: .95rem; vertical-align: top; }
+.editable thead th:not(:first-child) { padding-inline: .5rem; }
+.editable input { min-width: 9rem; }
+.editable select { min-width: 8rem; }
+.editable .numeric input { min-width: 6rem; text-align: right; }
+.editable .numeric .error { text-align: left; }
+.editable [data-changed] :is(input, select) { font-weight: 600; border-color: var(--primary); }
+.editable [data-changed] [aria-invalid=true] { border-color: var(--danger); }
+/* On the corner of the field, where it doesn't cover its text. */
+.editable [data-changed]::after { content: "✎" / ""; position: absolute; top: 0; right: .1rem; width: 1.1rem; font-size: .8rem; line-height: 1.1rem; text-align: center; color: var(--primary); background: var(--surface); border: 1px solid; border-radius: 50%; pointer-events: none; }
+.comparison :is(th, td):not(:first-child) { min-width: 7.5rem; text-align: center; overflow-wrap: break-word; }
+/* Where what is only for screen readers stays. */
+.comparison td:not(:first-child) { position: relative; }
+.comparison thead th { font-size: 1.1rem; color: var(--text); vertical-align: bottom; }
+.comparison .badge { display: block; width: fit-content; margin: .25rem auto 0; }
+.comparison .yes { font-weight: 700; color: var(--success); }
+.comparison .highlighted { background: color-mix(in srgb, var(--primary) 8%, var(--surface)); border-inline: 2px solid var(--primary); }
+.comparison thead .highlighted { border-top: 2px solid var(--primary); }
+/* The title of a group, in sight too. */
+.comparison [scope=rowgroup] span { position: sticky; left: 1rem; }
+.facets fieldset + fieldset { margin-top: 1rem; }
+.facets legend { padding: .25rem .6rem; margin: 0; font-size: .9rem; color: var(--muted); }
+.facets label { display: flex; align-items: center; gap: .6rem; padding: .4rem .6rem; cursor: pointer; border-radius: 6px; }
+.facets label:hover { background: color-mix(in srgb, var(--primary) 7%, var(--surface)); }
+.facets input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
+.facets label > span:not(.count) { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.facets details details { background: none; border: 0; }
+.facets details details > div { padding: 0; }
+.facets details details > summary { position: relative; padding: .4rem .6rem; font-size: .95rem; font-weight: 400; color: var(--primary); }
+.facets details[open] > summary .more, .facets details:not([open]) > summary .less { display: none; }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

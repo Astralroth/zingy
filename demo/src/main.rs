@@ -91,6 +91,8 @@ fn routes(state: AppState) -> Router {
         .route("/components/regions", get(regions))
         .route("/components/notices", get(notices).post(add_notice))
         .route("/components/orders", get(orders))
+        .route("/components/prices", post(prices))
+        .route("/components/facets", get(facets))
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
@@ -526,6 +528,21 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             p { "Screens and chairs are moved by the company, and nobody has to carry them. Laptops go with each person. The network will be off from six in the evening until the next morning, and the phones will only ring in the new office." }
             p { "Any doubt, ask in reception or look at " a href="/customers" { "the list of contacts" } "." }
         }).lines(3).to_html()).title("Long text"))
+        (Card::new(prices_form(&[])).title("Table to edit"))
+        (Card::new(Comparison::new("Plans", ["Free", "Team", "Company"])
+            .highlight(1, "Recommended")
+            .row("Price", ["$ 0", "$ 12 a month", "$ 40 a month"])
+            .row("People", ["1", "Up to 20", "Without a limit"])
+            .group("Help")
+            .row("By email", [true, true, true])
+            .row("By phone", [false, true, true])
+            .row("Visits to your office", [ComparedValue::from(false), ComparedValue::from(false), ComparedValue::from("Once a year")])
+            .actions(["Free", "Team", "Company"].map(|plan| {
+                let tone = if plan == "Team" { Tone::Primary } else { Tone::Neutral };
+                Button::new("Choose").label(format!("Choose {plan}")).tone(tone).to_html()
+            }))
+            .to_html()).title("Side by side"))
+        (Card::new(products_view(&[])).title("Filters at the side"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -624,6 +641,164 @@ async fn orders(
     }
     let page = Card::new(view.to_html()).to_html();
     Ok(state.site(&user).page("Orders", "/components", page))
+}
+
+/// Number, name, how many there are and price.
+const ARTICLES: [(u32, &str, u32, u32); 4] = [
+    (11, "Office chair", 11, 45),
+    (12, "Standing desk", 4, 320),
+    (13, "Desk lamp", 108, 9),
+    (14, "Bookcase", 0, 85),
+];
+
+fn price_error(row: &EditedRow) -> Option<&'static str> {
+    let price = row.get("price").trim().parse::<u32>();
+    price.is_err().then_some("Enter a whole number.")
+}
+
+/// `sent` has what couldn't be saved.
+fn prices_form(sent: &[EditedRow]) -> Html {
+    let table = EditableTable::new("prices", "Prices", "Product")
+        .number("price", "Price")
+        .select(
+            "state",
+            "State",
+            [("sale", "On sale"), ("hidden", "Hidden")],
+        )
+        .text("note", "Note")
+        .read_only("stock", "Stock");
+    let table = ARTICLES
+        .iter()
+        .fold(table, |table, (id, name, stock, price)| {
+            let row = EditableRow::new(id, *name)
+                .version(1)
+                .value("price", price)
+                .value("state", "sale")
+                .value("stock", stock);
+            let sent = sent.iter().find(|sent| sent.id == id.to_string());
+            table.row(match sent {
+                Some(sent) => row.typed(sent).error("price", price_error(sent)),
+                None => row,
+            })
+        });
+    account::own_form("/components/prices", "Save", table.to_html())
+}
+
+/// Example of what receives an [`EditableTable`]. It doesn't save anything.
+async fn prices(Form(fields): Form<Vec<(String, String)>>) -> Response {
+    let rows = EditableTable::read(&fields);
+    if rows.iter().any(|row| price_error(row).is_some()) {
+        return (StatusCode::UNPROCESSABLE_ENTITY, prices_form(&rows)).into_response();
+    }
+    let text = format!("Rows that the server received: {}.", rows.len());
+    let toast = Actions::new().toast(Tone::Success, text);
+    (toast, prices_form(&[])).into_response()
+}
+
+/// Name, kind and price.
+const PRODUCTS: [(&str, &str, u32); 9] = [
+    ("Office chair", "Chairs", 45),
+    ("Folding chair", "Chairs", 20),
+    ("Standing desk", "Desks", 320),
+    ("Desk lamp", "Lamps", 9),
+    ("Floor lamp", "Lamps", 60),
+    ("Bookcase", "Shelves", 85),
+    ("Whiteboard", "Boards", 70),
+    ("Laptop stand", "Stands", 25),
+    ("Filing cabinet", "Cabinets", 130),
+];
+const KINDS: [&str; 7] = [
+    "Chairs", "Desks", "Lamps", "Shelves", "Boards", "Stands", "Cabinets",
+];
+/// Value, text, and from which price to which one.
+const PRICES: [(&str, &str, u32, u32); 3] = [
+    ("", "Any", 0, u32::MAX),
+    ("low", "Up to $ 50", 0, 50),
+    ("high", "More than $ 50", 51, u32::MAX),
+];
+
+/// List with its filters. `fields` has what they send.
+fn products(fields: &[(String, String)]) -> Html {
+    let all = |name: &str| -> Vec<&str> {
+        let sent = fields.iter().filter(|(field, _)| field == name);
+        sent.map(|(_, value)| value.trim())
+            .filter(|value| !value.is_empty())
+            .collect()
+    };
+    let q = all("q").first().copied().unwrap_or_default();
+    let kinds = all("kind");
+    let price = all("price").first().copied().unwrap_or_default();
+    let price = PRICES.iter().find(|p| p.0 == price).unwrap_or(&PRICES[0]);
+    let find = |kinds: &[&str], (_, _, from, to): &(&str, &str, u32, u32)| {
+        let found = PRODUCTS.iter().filter(|(name, kind, cost)| {
+            name.to_lowercase().contains(&q.to_lowercase())
+                && (kinds.is_empty() || kinds.contains(kind))
+                && (from..=to).contains(&cost)
+        });
+        found.collect::<Vec<_>>()
+    };
+    let url = |price: &str| {
+        let mut query = vec![("q", q), ("price", price)];
+        query.extend(kinds.iter().map(|kind| ("kind", *kind)));
+        let query = serde_urlencoded::to_string(query).expect("text always encodes");
+        format!("/components/facets?{query}")
+    };
+    // How many there would be of each one, with the other filters.
+    let by_kind = KINDS
+        .iter()
+        .fold(Facet::new("kind", "Kind"), |facet, kind| {
+            facet.option(kind, *kind, find(&[*kind], price).len() as u64)
+        });
+    let by_price = PRICES
+        .iter()
+        .fold(Facet::new("price", "Price"), |facet, p| {
+            facet.link(p.0, p.1, find(&kinds, p).len() as u64, url(p.0))
+        });
+    let active = ActiveFilters::new("#product-filters").filter("q", q);
+    let active = kinds.iter().fold(active, |active, kind| {
+        active.filter_value("kind", kind, *kind)
+    });
+    let active = active.filter("price", if price.0.is_empty() { "" } else { price.1 });
+    let table = find(&kinds, price).into_iter().fold(
+        Table::new(["Product", "Price"]).numeric([1]),
+        |table, (name, _, cost)| table.row([html! { (name) }, html! { "$ " (cost) }]),
+    );
+    html! {
+        div id="products" {
+            (Facets::new("#product-filters", "#products")
+                .facet(by_kind.chosen(&kinds))
+                .facet(by_price.chosen([price.0]))
+                .content(html! { (active) (table) }))
+        }
+    }
+}
+
+fn products_view(fields: &[(String, String)]) -> Html {
+    let q = fields.iter().find(|(name, _)| name == "q");
+    html! {
+        form."row toolbar" id="product-filters" action="/components/facets" hx-get="/components/facets"
+            hx-target="#products" hx-swap="outerHTML" hx-trigger="input delay:300ms, submit"
+            hx-sync="this:replace" hx-push-url="true"
+        {
+            input.search type="search" name="q" value=(q.map_or("", |(_, q)| q)) autocomplete="off"
+                placeholder="Search products" aria-label="Search products";
+        }
+        (products(fields))
+    }
+}
+
+/// Example of a list with [`Facets`].
+async fn facets(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    HtmxRequest(fragment): HtmxRequest,
+    Query(fields): Query<Vec<(String, String)>>,
+) -> Html {
+    if fragment {
+        return products(&fields);
+    }
+    let page = Card::new(products_view(&fields)).to_html();
+    state.site(&user).page("Products", "/components", page)
 }
 
 #[derive(Default, serde::Deserialize)]

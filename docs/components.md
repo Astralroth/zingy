@@ -532,6 +532,73 @@ let files = FileList::new()
 let description = ReadMore::new(answer.to_html()).lines(8);
 ```
 
+`EditableTable` changes many rows at once. It only sends the rows with some change, and
+`EditableTable::read` finds them in what arrives:
+
+```rust
+use zingy::prelude::*;
+
+/// Each product has its number, its name, its version and its price. With errors, `sent` has
+/// what was typed.
+fn prices(products: &[(u32, &str, i32, u32)], sent: &[EditedRow]) -> Html {
+    let table = EditableTable::new("prices", "Prices", "Product").number("price", "Price");
+    let table = products.iter().fold(table, |table, (id, name, version, price)| {
+        let row = EditableRow::new(id, *name).version(version).value("price", price);
+        table.row(match sent.iter().find(|sent| sent.id == id.to_string()) {
+            Some(sent) => row.typed(sent).error("price", price_error(sent)),
+            None => row,
+        })
+    });
+    HxForm::new(Hx::post("/prices").target("this").swap("outerHTML"), table.to_html())
+        .without_cancel()
+        .to_html()
+}
+
+fn price_error(row: &EditedRow) -> Option<&'static str> {
+    row.get("price").parse::<u32>().is_err().then_some("Enter a whole number.")
+}
+
+// What `Form<Vec<(String, String)>>` receives.
+let sent = [("version[12]".into(), "3".into()), ("price[12]".into(), "150".into())];
+let rows = EditableTable::read(&sent);
+assert_eq!((rows[0].id.as_str(), rows[0].version.as_deref()), ("12", Some("3")));
+assert_eq!(rows[0].get("price"), "150");
+```
+
+`Comparison` puts things side by side, and `Facets` filters a list from its side. Its
+checkboxes are sent with the form of the list, wherever it is, so that form needs an `id` and
+`submit` in its `hx-trigger`:
+
+```rust
+use zingy::prelude::*;
+
+let plans = Comparison::new("Plans", ["Free", "Team"])
+    .highlight(1, "Recommended")
+    .row("Space", ["1 GB", "100 GB"])
+    .group("Help")
+    .row("By phone", [false, true])
+    .row("Visits", [ComparedValue::from(false), ComparedValue::from("Once a year")])
+    .actions([
+        Button::new("Choose").label("Choose Free").to_html(),
+        Button::new("Choose").label("Choose Team").tone(Tone::Primary).to_html(),
+    ]);
+
+// Inside what the form replaces, so that the numbers are up to date.
+let filters = Facets::new("#filters", "#list")
+    .facet(Facet::new("area", "Area")
+        .option("it", "Systems", 12)
+        .option("hr", "People", 4)
+        .chosen(["it"]))
+    .facet(Facet::new("price", "Price")
+        .link("", "Any", 16, "/products?area=it")
+        .link("low", "Up to $ 50", 7, "/products?area=it&price=low")
+        .chosen([""]))
+    .content(html! {
+        (ActiveFilters::new("#filters").filter_value("area", "it", "Systems"))
+        p { "The list" }
+    });
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
