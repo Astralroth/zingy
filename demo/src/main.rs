@@ -349,6 +349,18 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             br;
             (PersonCard::new("Luis Soto").detail("On holiday"))
         }).title("People"))
+        (Card::new(SplitButton::new("example-split", Button::new("Save").tone(Tone::Primary))
+            .button(Button::new("Save as a draft"))
+            .link("See customers", "/customers")
+            .to_html()).title("Button with alternatives"))
+        (Card::new(html! {
+            p { "After going down a screen and a half, a button in the corner comes back up." }
+        }).title("Back to top"))
+        (Card::new(Shortcuts::new()
+            .link("r", "Requests", "/requests")
+            .click("t", "Light or dark", ".theme")
+            .focus("c", "City", "[name=city]")
+            .to_html()).title("Keyboard shortcuts"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -393,6 +405,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(EmptyState::new("There are no orders yet").text("They will appear here.")
             .action(Button::new("New order").tone(Tone::Primary).to_html()).to_html()).title("Empty state"))
         (Card::new(Lazy::new("/components/slow").when_visible().lines(2).to_html()).title("Loaded afterwards"))
+        (BackToTop::new())
     })
 }
 

@@ -133,8 +133,8 @@ the tests.
 |---|---|
 | Forms | `HxForm`, `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `Slider`, `Rating`, `DateRange`, `DurationField`, `CodeField`, `RepeatedFields`, `InlineEdit`, `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `CheckboxGroup`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
 | Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `LoadMore`, `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `Heatmap`, `Calendar`, `Board`, `Timeline`, `Diff`, `LinkedText`, `PictureLink`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
-| Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `Lazy`, `Site::quick_search` (Ctrl+K) |
-| Actions and messages | `Button`, `Menu`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Actions::toast` |
+| Structure | `Card`, `Tabs`, `Details`, `Tree`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
+| Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
 example of each kind. `Lazy` requests a slow part of a page once the rest
@@ -170,6 +170,8 @@ Built-in texts default to English. To change them:
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
 - The rest: `Modal::close_label`, `Alert::close_label`, `PictureLink::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over` and
   `ThemeButton::label`.
+`CopyText::texts`,
+  `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts` and `Shortcuts::close_label`.
 
 ## Security
 

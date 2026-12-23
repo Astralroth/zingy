@@ -155,7 +155,12 @@ async fn list(
             (filter_view(&filter, &categories))
             a.button.neutral href="/requests/board" { "Board" }
             a.button.neutral href="/requests/calendar" { "Calendar" }
-            (Button::new("New request").tone(Tone::Primary).hx(Hx::get("/requests/new").target("#modal")))
+            (Button::new("New request").id("new-request").tone(Tone::Primary).hx(Hx::get("/requests/new").target("#modal")))
+            (Shortcuts::new()
+                .click("n", "New request", "#new-request")
+                .focus("/", "Search requests", "#filters [name=q]")
+                .link("b", "Board", "/requests/board")
+                .link("c", "Calendar", "/requests/calendar"))
         }
         (list)
     }))

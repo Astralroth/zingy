@@ -277,6 +277,22 @@ fn auction() -> Html {
 }
 ```
 
+`SplitButton` joins the usual action to a menu with its alternatives, `BackToTop` goes at the end of
+long pages, and `Shortcuts` gives a page keys of its own. The "?" key, or its button, shows them all
+and lets people turn them off:
+
+```rust
+use zingy::prelude::*;
+
+let save = SplitButton::new("save-more", Button::new("Save").tone(Tone::Primary).submit())
+    .link("Print", "/orders/7/print");
+let top = BackToTop::new();
+let shortcuts = Shortcuts::new()
+    .link("n", "New order", "/orders/new")
+    .click("e", "Edit", "#edit")
+    .focus("/", "Search", "[name=q]");
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

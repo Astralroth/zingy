@@ -183,6 +183,29 @@ async fn changes_tabs_without_the_page(app: &App) {
     assert!(html.contains("aria-current=\"true\">Assigned to me</a>"));
 }
 
+async fn offers_shortcuts_in_the_list(app: &App) {
+    let (_, html) = view(app, "/requests").await;
+    for (key, action, to) in [
+        ("n", "click", "#new-request"),
+        ("/", "focus", "#filters [name=q]"),
+        ("b", "link", "/requests/board"),
+        ("c", "link", "/requests/calendar"),
+    ] {
+        let item = format!("data-key=\"{key}\" data-action=\"{action}\" data-to=\"{to}\"");
+        assert!(html.contains(&item), "{key}");
+    }
+    // What they look for.
+    assert_eq!(html.matches("id=\"new-request\"").count(), 1);
+    let filters = html.split("id=\"filters\"").nth(1).unwrap();
+    assert!(
+        filters
+            .split("</form>")
+            .next()
+            .unwrap()
+            .contains("name=\"q\"")
+    );
+}
+
 async fn sorts_requests_and_users(app: &App) {
     let (_, editor) = new_user(app, "sorts@example.com", Role::Editor).await;
     for (title, more) in [
@@ -1889,6 +1912,7 @@ in_memory!(
     sorts_customers,
     sorts_requests_and_users,
     changes_tabs_without_the_page,
+    offers_shortcuts_in_the_list,
     searches_and_paginates,
     creates_edits_and_deletes,
     deletes_several_customers,
@@ -2241,6 +2265,7 @@ async fn sql_server() {
         sorts_customers(app).await;
         sorts_requests_and_users(app).await;
         changes_tabs_without_the_page(app).await;
+        offers_shortcuts_in_the_list(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;

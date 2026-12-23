@@ -17,6 +17,7 @@ mod lists;
 mod navigation;
 mod people;
 mod text;
+mod wayfinding;
 
 pub use autocomplete::{Autocomplete, Options};
 pub use basics::{
@@ -40,6 +41,7 @@ pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
 pub use text::LinkedText;
+pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -63,6 +65,9 @@ insertable!(
     Countdown,
     PersonCard,
     StatusDot,
+    BackToTop,
+    Shortcuts,
+    SplitButton,
     Heatmap,
     Rating,
     Slider,

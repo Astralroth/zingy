@@ -387,6 +387,25 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--field-border); border-b
 .person { display: flex; align-items: center; gap: .75rem; }
 .person > div { min-width: 0; line-height: 1.35; overflow-wrap: break-word; }
 .person .muted { font-size: .9rem; }
+.split { display: inline-flex; max-width: 100%; }
+.split > .button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
+.split > .menu-button { padding: .45rem .7rem; margin-left: -1px; border-radius: 0 var(--radius) var(--radius) 0; }
+.split > .menu-button::after { margin: 0; }
+.split:has(> .primary) > .menu-button { color: var(--on-primary); background: var(--primary); border-color: var(--primary); border-left-color: var(--on-primary); }
+/* The whole outline, above the other one. */
+.split > .button:focus-visible { z-index: 1; }
+/* On the left, since the toasts are on the right. */
+.back-to-top { position: fixed; bottom: 1rem; left: 1rem; width: 2.75rem; height: 2.75rem; padding: 0; font-size: 1.2rem; line-height: 1; box-shadow: 0 6px 20px rgb(0 0 0 / .2); }
+/* That bar takes its place. */
+body:has(.selection:not([hidden])) .back-to-top { display: none; }
+.shortcuts ul { margin: 0 0 1.25rem; padding: 0; list-style: none; }
+.shortcuts li { display: flex; align-items: baseline; gap: .75rem; }
+.shortcuts li + li { margin-top: .5rem; }
+.shortcuts li span { min-width: 0; overflow-wrap: anywhere; }
+.shortcuts kbd { flex: none; min-width: 2rem; padding: .1rem .5rem; font-size: .95rem; text-align: center; background: var(--background); border: 1px solid var(--field-border); border-radius: 6px; }
+.shortcuts .checkbox { margin: 0; }
+@media print { .shortcuts { display: none; } }
+
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }
