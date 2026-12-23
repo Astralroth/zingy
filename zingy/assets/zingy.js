@@ -1287,6 +1287,59 @@
     if (e.target.closest(".checklist > .close-alert")) document.querySelector("main").focus({ preventScroll: true });
   });
 
+  // ReadMore. What is cut is still in the page: only its height changes.
+  const showAll = (part, all) => {
+    if (part.classList.contains("open") === all) return;
+    const [box, button] = part.children;
+    // The browser moves what is inside to show something that it found or that has the focus.
+    const top = box.scrollTop;
+    part.classList.toggle("open", all);
+    part.classList.toggle("cut", !all);
+    [button.textContent, button.dataset.other] = [button.dataset.other, button.textContent];
+    if (top) (part.closest("dialog") ?? window).scrollBy(0, top);
+  };
+  const cutLong = (part) => {
+    const [box, button] = part.children;
+    const { lines } = part.dataset;
+    const fits = box.firstElementChild.offsetHeight <= lines * parseFloat(getComputedStyle(box).lineHeight) + 1;
+    box.style.setProperty("--lines", lines);
+    button.hidden = fits;
+    // What someone is using, or came to see, isn't hidden from them.
+    if (!fits && !part.classList.contains("cut") && box.querySelector(":focus, :target")) showAll(part, true);
+    part.classList.toggle("cut", !fits && !part.classList.contains("open"));
+  };
+  // Also when the window changes, a picture loads or the tab where it is opens.
+  const heights = new ResizeObserver((entries) => entries.forEach(({ target }) => cutLong(target.closest(".read-more"))));
+  const cutAll = (elt) => allIn(elt, ".read-more").forEach((part) => {
+    cutLong(part);
+    heights.observe(part.firstElementChild.firstElementChild);
+  });
+  // Now and right after each swap, before it is drawn.
+  cutAll(document.body);
+  document.addEventListener("htmx:afterSwap", (e) => cutAll(e.target));
+  document.addEventListener("htmx:load", (e) => cutAll(e.detail.elt));
+  document.addEventListener("click", (e) => {
+    const button = e.target.closest(".read-more > .button");
+    if (!button) return;
+    const all = button.parentElement.classList.contains("cut");
+    showAll(button.parentElement, all);
+    // It has gone up with the end of the text.
+    if (!all) button.scrollIntoView({ block: "nearest" });
+  });
+  document.addEventListener("focusin", (e) => {
+    const box = e.target.closest(".read-more.cut > div");
+    if (!box) return;
+    // The last line can hardly be seen.
+    const end = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).lineHeight);
+    if (!box.scrollTop && e.target.getBoundingClientRect().bottom <= end) return;
+    showAll(box.parentElement, true);
+    e.target.scrollIntoView({ block: "nearest" });
+  });
+  // The browser found a text there, or followed a link to it.
+  document.addEventListener("scroll", (e) => {
+    if (e.target.scrollTop && e.target.parentElement?.matches(".read-more.cut")) showAll(e.target.parentElement, true);
+  }, true);
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

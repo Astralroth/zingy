@@ -512,6 +512,20 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             let chart = match i { 0 => chart.group("Car"), 14 => chart.group("Motorcycle"), 27 => chart.group("Bike"), _ => chart };
             chart.named_point(format!("Order {}", 100 + i), distance, late)
         }).to_html()).title("Scatter"))
+        (Card::new(FormattedText::new("Thanks! It works in **both** offices, *almost* always:\n\n- The `F5` key\n- [The manual](https://htmx.org/docs/)\n\n> Does it work without a network?\n\nNo. To see it:\n\n```\nping office\n```").to_html())
+            .title("Text with format"))
+        (Card::new(FileList::new()
+            .file(FileItem::new("Plan of the office.png", "#", 1_258_291).author("Ana Rojas").added("2026-12-22T15:04:05Z").actions(Button::new("Delete").label("Delete Plan of the office.png").tone(Tone::Danger).to_html()))
+            .file(FileItem::new("Contract.pdf", "#", 348_160).author("Luis Soto"))
+            .file(FileItem::new("Prices.xlsx", "#", 20_480))
+            .file(FileItem::new("Photos.zip", "#", 3 << 30))
+            .file(FileItem::new("backup", "#", 512))
+            .to_html()).title("Files"))
+        (Card::new(ReadMore::new(html! {
+            p { "The new office opens in January. Everybody moves on the same day, so please leave your things in boxes with your name on them the evening before. The boxes will be next to the elevators, and there are more in reception." }
+            p { "Screens and chairs are moved by the company, and nobody has to carry them. Laptops go with each person. The network will be off from six in the evening until the next morning, and the phones will only ring in the new office." }
+            p { "Any doubt, ask in reception or look at " a href="/customers" { "the list of contacts" } "." }
+        }).lines(3).to_html()).title("Long text"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

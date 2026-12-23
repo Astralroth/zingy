@@ -26,6 +26,7 @@ mod planning;
 mod structure;
 mod text;
 mod wayfinding;
+mod writing;
 
 pub use amounts::{ColorChoice, MoneyField, TimeRange};
 pub use autocomplete::{Autocomplete, Options};
@@ -58,6 +59,7 @@ pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
+pub use writing::{FileItem, FileList, FormattedText, ReadMore};
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -77,6 +79,9 @@ insertable!(
     Checklist,
     NotificationBell,
     Tour,
+    FileList,
+    FormattedText,
+    ReadMore,
     CodeBlock,
     Conversation,
     Gallery,
