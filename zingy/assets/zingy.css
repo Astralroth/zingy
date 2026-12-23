@@ -355,6 +355,16 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
   .donut text { fill: CanvasText; }
   .stacked rect { fill: var(--series, GrayText); }
 }
+.numeric { text-align: right; font-variant-numeric: tabular-nums; }
+[scope=rowgroup] { color: var(--text); background: color-mix(in srgb, var(--border) 35%, var(--surface)); border-top: 1px solid var(--border); }
+tfoot td { font-weight: 600; border-top: 1px solid var(--field-border); border-bottom: 0; }
+.column-button { display: flex; justify-content: flex-end; margin-bottom: .5rem; }
+.column-menu { max-height: 45vh; overflow-y: auto; }
+.column-menu label { display: flex; align-items: center; gap: .5rem; padding: .4rem .6rem; overflow-wrap: anywhere; cursor: pointer; border-radius: 6px; }
+.column-menu label:hover { background: color-mix(in srgb, var(--primary) 10%, var(--surface)); }
+.column-menu input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
+/* On paper, the totals only go at the end and not on every page. */
+@media print { tfoot { display: table-row-group; } }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

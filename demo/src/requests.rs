@@ -240,6 +240,7 @@ fn list_view(
         "Assigned to",
     ])
     .empty_text("There are no requests here.")
+    .column_choice("requests", "Columns")
     .sortable(
         [
             "number",

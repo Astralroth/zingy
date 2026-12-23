@@ -193,6 +193,23 @@ let products = Table::new(["Product", "Last weeks"])
     .row([html! { "Laptops" }, Sparkline::new("Laptops sold", [4, 6, 5, 9]).to_html()]);
 ```
 
+A `Table` can also have groups of rows, totals and numbers aligned to the right. With
+`column_choice`, each person hides the columns they don't need, and their browser remembers it by
+the key:
+
+```rust
+use zingy::prelude::*;
+
+let table = Table::new(["Name", "Area", "Stock"])
+    .column_choice("items", "Columns")
+    .numeric([2])
+    .group("Lamps")
+    .row([html! { "Red lamp" }, html! { "IT" }, html! { "12" }])
+    .group("Desks")
+    .row([html! { "Oak desk" }, html! { "Legal" }, html! { "3" }])
+    .footer([html! { "Total" }, html! {}, html! { "15" }]);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

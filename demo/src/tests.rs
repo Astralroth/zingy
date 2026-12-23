@@ -170,6 +170,10 @@ async fn changes_tabs_without_the_page(app: &App) {
     // What the search sends too, so that it stays in the same tab.
     assert!(html.contains("name=\"view\" value=\"pending\""));
     assert!(html.contains("aria-current=\"true\">Pending</a>"));
+    // Every column can be hidden, except the first one.
+    assert!(html.contains("popovertarget=\"columns-requests\""));
+    assert!(html.contains("value=\"Assigned to\" checked") && !html.contains("value=\"Request\""));
+    assert_eq!(html.matches("data-column=").count(), 5);
     // The other tabs keep the search and the order.
     let done = html.split("<a ").find(|a| a.contains(">Done</a>")).unwrap();
     assert!(done.contains("hx-get=\"/requests?q=abc&amp;view=done") && done.contains("sort=due"));
@@ -1239,6 +1243,18 @@ async fn summarizes_and_exports_requests(app: &App) {
     };
     let open = pending.iter().filter(open).count();
     assert!(open > 0 && html.contains(&format!("<title>Nobody, Open: {open}</title>")));
+    // Each table adds up to the same.
+    let pending = crate::data::RequestFilter {
+        pending: true,
+        ..Default::default()
+    };
+    let pending = app.db.all_requests(&pending, 1000).await.unwrap();
+    let overdue = pending.iter().filter(|r| r.is_overdue(today)).count();
+    let totals = format!(
+        "<tfoot><tr><td>Total</td><td class=\"numeric\">{}</td><td class=\"numeric\">{overdue}</td></tr></tfoot>",
+        pending.len()
+    );
+    assert_eq!(html.matches(&totals).count(), 3);
     // All of them were made just now.
     let all = crate::data::RequestFilter::default();
     let all = app.db.all_requests(&all, 1000).await.unwrap().len();

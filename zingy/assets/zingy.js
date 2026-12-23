@@ -471,6 +471,44 @@
     e.target.setAttribute("aria-valuetext", text);
   });
 
+  // Table::column_choice. By name, because their order can change in another version.
+  const hideColumns = (part, hidden) => {
+    const { tHead, rows } = part.querySelector(".table > table");
+    const boxes = [...part.querySelectorAll(".column-menu [data-column]")];
+    // Also what the server sent, so that it doesn't count as a change to save.
+    for (const box of boxes) box.checked = box.defaultChecked = !hidden.includes(box.value);
+    const shown = tHead.rows[0].cells.length - boxes.filter((box) => !box.checked).length;
+    for (const { cells } of rows) {
+      // The title of a group, or the text when there are no rows.
+      if (cells[0]?.hasAttribute("colspan")) cells[0].colSpan = shown;
+      else for (const box of boxes) if (cells[box.dataset.column]) cells[box.dataset.column].hidden = !box.checked;
+    }
+  };
+  const recallColumns = (elt) => {
+    for (const part of [elt.closest(".with-columns"), ...elt.querySelectorAll(".with-columns")]) {
+      if (!part) continue;
+      let hidden;
+      try {
+        hidden = JSON.parse(localStorage.getItem(`zingy-columns-${part.dataset.key}`));
+      } catch {}
+      hideColumns(part, hidden ?? []);
+    }
+  };
+  // Now and right after each swap, before it is drawn: htmx:load comes a bit later.
+  recallColumns(document.body);
+  document.addEventListener("htmx:afterSwap", (e) => recallColumns(e.target));
+  document.addEventListener("htmx:load", (e) => recallColumns(e.target));
+  document.addEventListener("change", (e) => {
+    if (!e.target.matches(".column-menu [data-column]")) return;
+    const part = e.target.closest(".with-columns");
+    const boxes = [...part.querySelectorAll(".column-menu [data-column]")];
+    const hidden = boxes.filter((box) => !box.checked).map((box) => box.value);
+    hideColumns(part, hidden);
+    try {
+      localStorage.setItem(`zingy-columns-${part.dataset.key}`, JSON.stringify(hidden));
+    } catch {}
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
