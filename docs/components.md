@@ -435,6 +435,31 @@ let plan = Gantt::new("Move to the new office")
 let disk = Gauge::new("Disk", 78.5).unit("%").warning_from(70).danger_from(90);
 ```
 
+`StackedColumns` shows how an amount and its parts change over time, `Funnel` how many go on from
+each step of a process, and `ScatterChart` whether two numbers have to do with each other:
+
+```rust
+use zingy::prelude::*;
+
+// With more than 5 series, the smallest ones go together.
+let months = StackedColumns::new("Orders by month", ["Delivered", "Late"])
+    .column("Nov", [36, 6])
+    .column("Dec", [31, 0]);
+
+let sales = Funnel::new("From visit to order")
+    .step("Visits", 1200)
+    .step("Cart", 300)
+    .step("Orders", 240);
+
+// Up to 3 groups. With thousands of points, those in the same place are drawn as one.
+let trips = [(2.5, 18.0), (7.0, 41.5)];
+let deliveries = trips.into_iter().fold(
+    ScatterChart::new("Deliveries", "Distance (km)", "Minutes").group("By car"),
+    |chart, (distance, minutes)| chart.point(distance, minutes),
+);
+let deliveries = deliveries.group("By bike").named_point("Order 118", 1.2, 9.0);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

@@ -457,6 +457,18 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
                 (Gauge::new("Temperature", 21).range(-10, 40).unit(" °C"))
             }
         }).title("Gauges"))
+        (Card::new((1..=24).fold(StackedColumns::new("Orders by day", ["Delivered", "On the way", "Late"]), |chart, day: u64| {
+            chart.column(format!("Dec {day}"), [20 + day * 7 % 13, 4 + day * 5 % 9, day * 3 % 5])
+        }).to_html()).title("Stacked columns"))
+        (Card::new(Funnel::new("From visit to order")
+            .step("Visits", 1840).step("Product seen", 1210).step("Cart", 415).step("Payment", 198).step("Order", 183)
+            .to_html()).title("Funnel"))
+        (Card::new((0..40).fold(ScatterChart::new("Deliveries", "Distance (km)", "Minutes against the plan"), |chart, i: u32| {
+            let distance = 1.0 + f64::from(i * 37 % 40) / 4.0;
+            let late = distance * 2.0 - 12.0 + f64::from(i * 13 % 17);
+            let chart = match i { 0 => chart.group("Car"), 14 => chart.group("Motorcycle"), 27 => chart.group("Bike"), _ => chart };
+            chart.named_point(format!("Order {}", 100 + i), distance, late)
+        }).to_html()).title("Scatter"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
