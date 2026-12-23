@@ -599,6 +599,31 @@ let filters = Facets::new("#filters", "#list")
     });
 ```
 
+`TodoList` saves each task as it is ticked. Its URL receives `text` for a new one and answers with
+its `TodoItem`, or with status 422 and what is wrong. The URL of each task receives a PUT, with
+`done=true` or without it, and a DELETE. `VoteButtons` sends the `vote` as it must be, so keep one for each
+person, and answers with itself. `FaqList` finds questions by their words, and `#change-password`
+at the end of the address opens that one:
+
+```rust
+use zingy::prelude::*;
+
+let tasks = TodoList::new("tasks", "Before Friday", "/tasks")
+    .item(TodoItem::new("Order the laptops", "/tasks/1").done(true))
+    .item(TodoItem::new("Call the supplier", "/tasks/2"));
+
+/// `sent` is the `vote` that arrives. Saving it goes in between.
+fn vote(sent: &str) -> Html {
+    let own = Vote::read(sent);
+    VoteButtons::new("useful", "Was this useful?", "/votes", 12, 3).chosen(own).to_html()
+}
+let like = VoteButtons::like("like-7", "Like", "/posts/7/like", 41);
+
+let questions = FaqList::new()
+    .question("change-password", "How do I change my password?", html! { p { "In your account." } })
+    .question("phones", "Does it work on phones?", html! { p { "Yes." } });
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

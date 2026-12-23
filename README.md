@@ -132,9 +132,9 @@ the tests.
 | For | Components |
 |---|---|
 | Forms | `HxForm`, `Wizard` (a form in steps), `Field` (with hint and suggestions), `TextArea` (with a counter), `NumberField`, `MoneyField`, `Slider`, `Rating`, `DateRange`, `TimeRange`, `DateTimeField`, `DurationField`, `CodeField`, `PasswordStrength`, `RepeatedFields`, `InlineEdit`, `EditableTable` (many rows at once), `Select`, `Autocomplete` (of one or several), `RadioGroup` (also as buttons), `ColorChoice`, `CheckboxGroup`, `ChoiceGrid`, `TransferList`, `SortableList`, `Checkbox` (also as a switch), `FileField`, `SearchBox` |
-| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `Facets` (filters with how many there are of each), `LoadMore`, `Comparison` (plans or products side by side), `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `StackedColumns`, `Funnel`, `ScatterChart`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `FormattedText` (a small part of Markdown), `ReadMore`, `FileList`, `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
+| Data | `Table` (sortable, with groups, totals and columns to choose), `Pagination`, `ActiveFilters`, `Facets` (filters with how many there are of each), `LoadMore`, `Comparison` (plans or products side by side), `DescriptionList`, `Stats`, `Bars`, `Columns`, `LineChart`, `Sparkline`, `Donut`, `StackedBars`, `StackedColumns`, `Funnel`, `ScatterChart`, `Heatmap`, `Gauge`, `Calendar`, `Schedule`, `Gantt`, `Board`, `Timeline`, `Diff`, `LinkedText`, `FormattedText` (a small part of Markdown), `ReadMore`, `FileList`, `FaqList` (questions with a search), `Conversation`, `CodeBlock`, `PictureLink`, `Gallery`, `Steps`, `Progress`, `Badge`, `StatusDot`, `Avatar`, `AvatarGroup`, `PersonCard`, `LocalTime` (also as "3 hours ago"), `Countdown`, `EmptyState` |
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
-| Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `Actions::toast` |
+| Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `TodoList` (tasks to tick), `VoteButtons` (yes or no, or a like), `Actions::toast` |
 
 The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
 example of each kind. `Lazy` requests a slow part of a page once the rest
@@ -171,7 +171,8 @@ Built-in texts default to English. To change them:
 - `Schedule::empty_text`, and `Gantt`: `today_text`, `months` and `empty_text`.
 - The rest: `Modal::close_label`, `Alert::close_label`, `Banner::close_label`, `SplitView::texts`, `PictureLink::close_label`, `Gallery::texts`, `Gallery::close_label`, `CodeBlock::texts`, `ReadMore::texts`, `Conversation::you_text`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
   `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts`, `Shortcuts::close_label`,
-  `NotificationBell::texts`, `NotificationBell::loading_texts`, `Notice::unread_text`, `Tour::label`, `Tour::texts`, `Tour::close_label`, `Checklist::texts` and `Checklist::close_label`.
+  `NotificationBell::texts`, `NotificationBell::loading_texts`, `Notice::unread_text`, `Tour::label`, `Tour::texts`, `Tour::close_label`, `Checklist::texts`, `Checklist::close_label`,
+  `TodoList::texts`, `TodoList::add_texts`, `TodoItem::delete_text`, `FaqList::texts` and `VoteButtons::texts`.
 
 ## Security
 

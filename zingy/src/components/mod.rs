@@ -27,6 +27,7 @@ mod planning;
 mod structure;
 mod text;
 mod wayfinding;
+mod working;
 mod writing;
 
 pub use amounts::{ColorChoice, MoneyField, TimeRange};
@@ -63,6 +64,7 @@ pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use structure::{Accordion, Banner, SideNav, SplitView};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
+pub use working::{FaqList, TodoItem, TodoList, Vote, VoteButtons};
 pub use writing::{FileItem, FileList, FormattedText, ReadMore};
 
 /// Lets each component be inserted in `html!` with `(component)`.
@@ -77,6 +79,10 @@ macro_rules! insertable {
 }
 
 insertable!(
+    FaqList,
+    TodoItem,
+    TodoList,
+    VoteButtons,
     ColorChoice,
     MoneyField,
     TimeRange,
