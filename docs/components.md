@@ -312,6 +312,52 @@ let comments = Conversation::new()
         .extra(html! { a href="/files/7" { "manual.pdf" } }));
 ```
 
+`Accordion` opens one thing at a time, and `SideNav` is the menu of a section, next to its content:
+
+```rust
+use zingy::prelude::*;
+
+let questions = Accordion::new("faq")
+    .open_item("When does it arrive?", html! { "Within two days." })
+    .item("Can it be returned?", html! { "During the first month." });
+let settings = SideNav::new("Settings")
+    .link("Summary", "/settings")
+    .group("People")
+    .counted_link("Users", "/settings/users", 12)
+    .current("/settings/users")
+    .content(html! { p { "…" } });
+```
+
+`SplitView` has a list and the detail of the one chosen. Each address answers the whole page, or
+only the detail to htmx:
+
+```rust
+use zingy::prelude::*;
+
+fn order(HtmxRequest(fragment): HtmxRequest, site: Site) -> Html {
+    let view = SplitView::new("orders", "Orders", "/orders")
+        .item("/orders/7", html! { "Order 7" })
+        .item("/orders/8", html! { "Order 8" })
+        .chosen("/orders/7", "Order 7", html! { p { "Two laptops." } });
+    if fragment {
+        return view.detail();
+    }
+    site.page("Orders", "/orders", view.to_html())
+}
+```
+
+`Banner` is a notice above the title of every page. When closed, each browser remembers its key:
+
+```rust
+use zingy::prelude::*;
+
+let notice = Banner::new("Maintenance starts in", Tone::Warning)
+    .countdown(Countdown::new("2026-12-22T15:04:05Z").over("a moment"))
+    .link("Know more", "/status")
+    .closable("maintenance-december");
+let site = Site::new("Orders").banner(notice);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

@@ -1,5 +1,5 @@
 use crate::assets::{STARTED, VERSION};
-use crate::components::Autocomplete;
+use crate::components::{Autocomplete, Banner};
 use maud::{DOCTYPE, Html, html};
 
 // No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
@@ -39,6 +39,7 @@ pub struct Site {
     lang: String,
     links: Vec<(String, String)>,
     account: Option<Html>,
+    banner: Option<Banner>,
     cancel: String,
     discard: [String; 2],
     menu: String,
@@ -56,6 +57,7 @@ impl Site {
             lang: "en".into(),
             links: Vec::new(),
             account: None,
+            banner: None,
             cancel: "Cancel".into(),
             discard: [
                 "What you typed will be lost.".into(),
@@ -84,6 +86,12 @@ impl Site {
     /// Content at the end of the top bar, such as the user's name and a sign-out button.
     pub fn account(mut self, content: Html) -> Self {
         self.account = Some(content);
+        self
+    }
+
+    /// Notice above the title of every page.
+    pub fn banner(mut self, banner: Banner) -> Self {
+        self.banner = Some(banner);
         self
     }
 
@@ -181,6 +189,7 @@ impl Site {
                             @if let Some(account) = &self.account { div.account { (account) } }
                         }
                     }
+                    @if let Some(banner) = &self.banner { (banner) }
                     main id="content" tabindex="-1" { h1 { (title) } (content) }
                     div id="modal" {}
                     @if let Some(url) = &self.search {
@@ -209,6 +218,7 @@ impl Site {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::components::Tone;
 
     #[test]
     fn small_screens_always_reach_the_account() {
@@ -216,6 +226,14 @@ mod tests {
         assert!(!page(Site::new("A")).contains("open-menu"));
         assert!(page(Site::new("A").link("B", "/b")).contains("open-menu"));
         assert!(page(Site::new("A").account(html! { "Ana" })).contains("open-menu"));
+    }
+
+    #[test]
+    fn the_banner_goes_above_the_title() {
+        let banner = Banner::new("Closed tomorrow", Tone::Warning);
+        let page = Site::new("A").banner(banner).page("T", "/", html! {});
+        let page = page.into_string();
+        assert!(page.find("Closed tomorrow").unwrap() < page.find("<main").unwrap());
     }
 
     #[test]

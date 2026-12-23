@@ -81,6 +81,7 @@ fn routes(state: AppState) -> Router {
         .route("/components/more", get(more_component))
         .route("/components/side", get(side_component))
         .route("/components/regions", get(regions))
+        .route("/components/orders", get(orders))
         .merge(account::routes())
         .merge(account::only(
             Role::Admin,
@@ -232,7 +233,12 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         ("Warning", Tone::Warning),
         ("Danger", Tone::Danger),
     ];
-    state.site(&user).page("Components", "/components", html! {
+    let banner = Banner::new(
+        "This is a banner. It goes above the title of the page.",
+        Tone::Primary,
+    )
+    .closable("example-banner");
+    state.site(&user).banner(banner).page("Components", "/components", html! {
         (PageIndex::new("On this page"))
         (Card::new(html! {
             div.row {
@@ -376,6 +382,26 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .message(Message::new(&user.name, after(-600), "Did you charge it?").mine(true))
             .message(Message::new("Luis Soto", after(-60), "It was that."))
             .to_html()).title("Conversation"))
+        (Card::new(Accordion::new("example-accordion")
+            .open_item("When does it arrive?", html! { "Within two days." })
+            .item("Can it be returned?", html! { "During the first month." })
+            .item("Who pays for sending it back?", html! { "We do." })
+            .to_html()).title("Accordion"))
+        (Card::new(SideNav::new("Settings")
+            .link("Summary", "/components")
+            .group("People")
+            .counted_link("Customers", "/customers", 36)
+            .link("My account", "/account")
+            .group("Work")
+            .counted_link("Requests", "/requests", 8)
+            .current("/components")
+            .content(html! { p { "The content of the page goes here. On a narrow screen, the menu goes above it." } })
+            .to_html()).title("Menu at the side"))
+        (Card::new(orders_view().to_html()).title("List and detail"))
+        (Card::new(Banner::new("Maintenance starts in", Tone::Warning)
+            .countdown(Countdown::new(after(45 * 60)).over("a moment"))
+            .link("What will change?", "/components")
+            .to_html()).title("Banner"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -432,6 +458,48 @@ struct From {
 /// Example of a list that brings what follows, for [`LoadMore`].
 async fn more_component(Query(From { from }): Query<From>) -> Html {
     numbers(from.min(12))
+}
+
+const ORDERS: [(&str, &str); 3] = [
+    ("Two laptops", "They arrive on Friday."),
+    ("Office chair", "Waiting for the supplier."),
+    ("Desk lamp", "Delivered to Ana Rojas."),
+];
+
+fn order_url(number: usize) -> String {
+    format!("/components/orders?number={number}")
+}
+
+fn orders_view() -> SplitView {
+    let view = SplitView::new("example-orders", "Orders", "/components/orders");
+    (1..).zip(ORDERS).fold(view, |view, (number, (title, _))| {
+        view.item(order_url(number), html! { (title) })
+    })
+}
+
+#[derive(serde::Deserialize)]
+struct ChosenOrder {
+    number: Option<usize>,
+}
+
+/// Example of a list with the detail of each one, for [`SplitView`].
+async fn orders(
+    State(state): State<AppState>,
+    Extension(user): Extension<User>,
+    HtmxRequest(fragment): HtmxRequest,
+    Query(ChosenOrder { number }): Query<ChosenOrder>,
+) -> Result<Html, WebError> {
+    let mut view = orders_view();
+    if let Some(number) = number {
+        let order = number.checked_sub(1).and_then(|i| ORDERS.get(i));
+        let (title, text) = order.ok_or(WebError::NotFound)?;
+        view = view.chosen(order_url(number), *title, html! { p { (text) } });
+    }
+    if fragment {
+        return Ok(view.detail());
+    }
+    let page = Card::new(view.to_html()).to_html();
+    Ok(state.site(&user).page("Orders", "/components", page))
 }
 
 /// In how many seconds from now, for the examples.
