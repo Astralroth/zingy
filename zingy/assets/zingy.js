@@ -332,6 +332,25 @@
     if (counter) counter.textContent = `${e.target.value.length} / ${e.target.maxLength}`;
   });
 
+  // Alert::closable. Without storage, it appears again on the next page.
+  document.addEventListener("htmx:load", (e) => {
+    for (const alert of e.detail.elt.querySelectorAll(".alert[data-key]")) {
+      let closed = false;
+      try {
+        closed = localStorage.getItem(`zingy-closed-${alert.dataset.key}`) !== null;
+      } catch {}
+      alert.hidden = closed;
+    }
+  });
+  document.addEventListener("click", (e) => {
+    const alert = e.target.closest(".close-alert")?.parentElement;
+    if (!alert) return;
+    alert.hidden = true;
+    try {
+      localStorage.setItem(`zingy-closed-${alert.dataset.key}`, "");
+    } catch {}
+  });
+
   // The button has the text of what it will do next.
   const reveal = (button, show) => {
     const input = button.previousElementSibling;

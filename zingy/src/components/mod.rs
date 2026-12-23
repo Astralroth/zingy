@@ -5,6 +5,7 @@ mod autocomplete;
 mod basics;
 mod board;
 mod calendar;
+mod diff;
 mod display;
 mod forms;
 mod inputs;
@@ -16,6 +17,7 @@ pub use autocomplete::{Autocomplete, Options};
 pub use basics::{Alert, Badge, Button, Card, CopyText, LocalTime, Modal, Tabs, ThemeButton, Tone};
 pub use board::Board;
 pub use calendar::Calendar;
+pub use diff::Diff;
 pub use display::{
     Avatar, Bars, Columns, DescriptionList, EmptyState, Progress, Stats, Steps, Timeline,
 };
@@ -25,7 +27,7 @@ pub use forms::{
 pub use inputs::{DateRange, InlineEdit, NumberField};
 pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
-pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu};
+pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, Tree};
 
 /// Lets each component be inserted in `html!` with `(component)`.
 macro_rules! insertable {
@@ -39,6 +41,7 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Tree,
     ActiveFilters,
     LoadMore,
     Bars,
@@ -60,6 +63,7 @@ insertable!(
     DateRange,
     DescriptionList,
     Details,
+    Diff,
     EmptyState,
     Field,
     FileField,

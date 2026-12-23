@@ -872,6 +872,11 @@ async fn corrects_and_deletes_requests(app: &App) {
     assert_eq!(entries[0].text, "Title: “Chair” → “Desk”. Details edited");
     let (status, html) = edit(&editor, "Table", 1).await;
     assert!(status == invalid && html.contains("“Desk”") && html.contains("value=\"Table\""));
+    // The details are compared too, if they are not the same.
+    assert!(!html.contains("class=\"diff\""));
+    let body = "title=Table&description=Red%0D%0Alamp&priority=low&version=1";
+    let r = submit(app, "PUT", &format!("{url}/edit"), &editor, body).await;
+    assert!(text(r).await.contains("Red<ins>\nlamp</ins>"));
     assert_eq!(edit(&editor, "Table", 2).await.0, ok);
 
     // Once someone handles it, whoever asked for it can only comment.

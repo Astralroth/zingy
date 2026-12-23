@@ -153,6 +153,16 @@ let active = ActiveFilters::new("#filters").filter("q", "lamp").filter("area", "
 let more = LoadMore::new("/items/more?from=20");
 ```
 
+`Tree` is for things inside other things, and `Diff` for what changes from one text to another:
+
+```rust
+use zingy::prelude::*;
+
+let systems = Tree::new().leaf(html! { "Support" }).leaf(html! { "Development" });
+let company = Tree::new().branch(html! { "Systems" }, systems, true).leaf(html! { "Legal" });
+let changes = Diff::new("Order two laptops.", "Order three laptops.");
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust
@@ -183,6 +193,7 @@ let board = Board::new()
 | Explain something | `Help::new("id", "About sizes", html! { p { "…" } })`, a button with a question mark |
 | Open a window | Answer a `Modal` to a request with `target("#modal")`. With `.side()`, at the side |
 | Say what happened | `Actions::new().toast(Tone::Success, "Saved.")`, next to the content |
+| Announce something | `Alert::new("…", Tone::Primary).closable("key")`, which each browser can close for good |
 | Make a list reload | `Actions::new().event("items-changed")`, and `hx-trigger="items-changed from:body"` in it |
 
 With `Live`, `event` reaches the pages that other people have open too. For something that this

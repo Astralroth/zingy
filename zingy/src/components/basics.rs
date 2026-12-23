@@ -122,20 +122,49 @@ impl Badge {
 
 /// Message that stays on the page. For temporary ones, use `Actions::toast`.
 #[derive(Clone, Debug)]
-pub struct Alert(String, Tone);
+pub struct Alert {
+    text: String,
+    tone: Tone,
+    closable: Option<String>,
+    close: String,
+}
 
 impl Alert {
     pub fn new(text: impl Into<String>, tone: Tone) -> Self {
-        Self(text.into(), tone)
+        Self {
+            text: text.into(),
+            tone,
+            closable: None,
+            close: "Close".into(),
+        }
+    }
+    /// Adds a button to close it. This browser remembers the `key` and doesn't show it
+    /// again: use another one for each new message.
+    pub fn closable(mut self, key: impl Into<String>) -> Self {
+        self.closable = Some(key.into());
+        self
+    }
+    /// The button of [`Self::closable`], for screen readers.
+    pub fn close_label(mut self, text: impl Into<String>) -> Self {
+        self.close = text.into();
+        self
     }
 
     pub(super) fn html(&self) -> Html {
-        let role = if self.1 == Tone::Danger {
+        let role = if self.tone == Tone::Danger {
             "alert"
         } else {
             "note"
         };
-        html! { div class={ "alert " (self.1.class()) } role=(role) { (self.0) } }
+        html! {
+            // zingy.js shows it, unless someone closed it before.
+            div class={ "alert " (self.tone.class()) } role=(role) data-key=[&self.closable] hidden[self.closable.is_some()] {
+                (self.text)
+                @if self.closable.is_some() {
+                    button.close-alert type="button" aria-label=(self.close) { "×" }
+                }
+            }
+        }
     }
 }
 

@@ -316,8 +316,8 @@ struct Input {
 
 #[derive(Default, PartialEq)]
 struct Errors {
-    /// About the whole form.
-    warning: Option<String>,
+    /// The title and the details that someone else saved meanwhile.
+    theirs: Option<Box<(String, String)>>,
     title: Option<&'static str>,
     description: Option<&'static str>,
     priority: Option<&'static str>,
@@ -419,7 +419,14 @@ fn form_view(
     let current = existing.and_then(WorkRequest::categorized);
     let category = chosen(&input.category, current, offered.to_vec()).flatten();
     let fields = html! {
-        @if let Some(warning) = &errors.warning { (Alert::new(warning, Tone::Warning)) }
+        @if let Some((title, details)) = errors.theirs.as_deref() {
+            (Alert::new(format!("Someone else changed this request. It is now called “{title}”.\nSave again to replace it with yours."), Tone::Warning))
+            @let mine = lines(&input.description);
+            @if *details != mine {
+                p.muted { "From their details to yours:" }
+                (Diff::new(details, mine))
+            }
+        }
         input type="hidden" name="version" value=(input.version);
         (Field::new("title", "What do you need?").value(&input.title).required().max_length(120).error(errors.title))
         (TextArea::new("description", "Details").value(&input.description).max_length(MAX_TEXT).error(errors.description))
@@ -450,7 +457,7 @@ impl Input {
             due => Ok(due),
         });
         let errors = Errors {
-            warning: None,
+            theirs: None,
             title: length_error(title, 120, "Write something, up to 120 characters."),
             description: length_error(
                 &description,
@@ -594,15 +601,12 @@ async fn update(
     if !changes.is_empty() && !state.db.save_request(&after, user.id, &changes).await? {
         let current = find(&state, &user, id).await?;
         input.version = current.version;
-        let warning = format!(
-            "Someone else changed this request. It is now called “{}” and says: {}\nSave again to replace it with yours.",
-            current.title, current.description
-        );
+        let theirs = Box::new((current.title.clone(), current.description.clone()));
         return failed(
             &current,
             &input,
             Errors {
-                warning: Some(warning),
+                theirs: Some(theirs),
                 ..Errors::default()
             },
         );

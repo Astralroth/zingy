@@ -109,6 +109,40 @@ impl Details {
     }
 }
 
+/// Things inside other things, such as folders or departments. Works without JavaScript.
+#[derive(Clone, Debug, Default)]
+pub struct Tree(Vec<(Html, Option<(Tree, bool)>)>);
+
+impl Tree {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    /// Adds something with nothing inside.
+    pub fn leaf(mut self, content: Html) -> Self {
+        self.0.push((content, None));
+        self
+    }
+    /// Adds something with others inside, which may start in sight.
+    pub fn branch(mut self, content: Html, inside: Tree, open: bool) -> Self {
+        self.0.push((content, Some((inside, open))));
+        self
+    }
+
+    pub(super) fn html(&self) -> Html {
+        html! {
+            ul.tree {
+                @for (content, inside) in &self.0 {
+                    li {
+                        @if let Some((inside, open)) = inside {
+                            details open[*open] { summary { (content) } (inside.html()) }
+                        } @else { (content) }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Part of the page that is requested once the rest is on screen, for whatever takes
 /// long. The response to `url` replaces it.
 #[derive(Clone, Debug)]

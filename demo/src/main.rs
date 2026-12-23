@@ -245,6 +245,7 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(html! {
             (Alert::new("Your changes were saved.", Tone::Success))
             (Alert::new("Your session expires in 5 minutes.", Tone::Warning))
+            (Alert::new("This one can be closed, and it doesn't come back.", Tone::Primary).closable("example"))
         }).title("Alerts"))
         (Card::new(html! {
             (Field::new("example", "Field with an error").value("abc").error(Some("Enter a number.")))
@@ -278,6 +279,16 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new((1..=30).fold(LineChart::new("Visits in November"), |chart, day: u64| {
             chart.point(format!("Nov {day}"), 40 + day * 3 + (day * day * 7) % 45)
         }).to_html()).title("Line"))
+        (Card::new(Tree::new()
+            .branch(html! { "Company" }, Tree::new()
+                .branch(html! { "Systems" }, Tree::new()
+                    .leaf(html! { a href="/customers" { "Support" } })
+                    .leaf(html! { "Development" }), true)
+                .branch(html! { "People" }, Tree::new().leaf(html! { "Hiring" }), false)
+                .leaf(html! { "Legal" }), true)
+            .to_html()).title("Tree"))
+        (Card::new(Diff::new("Order two laptops for the new office.", "Order three laptops for the office in Iquique.").to_html())
+            .title("What changed"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
