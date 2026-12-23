@@ -19,8 +19,8 @@ Zingy will be public, and its applications will be able to use SQL Server, MySQL
 
 What is already written, tested where it will be used.
 
-- [ ] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
-      the SQL Server tests. Written in `.github/workflows/check.yml`; it has yet to run there.
+- [x] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
+      the SQL Server tests.
 - [ ] A license, before making the repository public. Without one, nobody else has permission to
       use the code.
 - [ ] How to report a security problem, and how to contribute.
