@@ -355,12 +355,13 @@ impl Store {
     }
 
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {
-        let sql = "SELECT u.name AS author, e.comment, e.text,
+        let sql = "SELECT e.user_id, u.name AS author, e.comment, e.text,
                           CONVERT(NVARCHAR(19), e.created_at, 126) + 'Z' AS created_at
                    FROM request_entries e JOIN users u ON u.id = e.user_id
                    WHERE e.request_id = @P1 ORDER BY e.id";
         let entry = |row| {
             Ok(Entry {
+                user_id: column(row, "user_id")?,
                 author: column(row, "author")?,
                 comment: column(row, "comment")?,
                 text: column(row, "text")?,

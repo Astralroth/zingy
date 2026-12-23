@@ -741,22 +741,22 @@ async fn details_view(
             }))
             @if !files.is_empty() { (Card::new(files::list_view(r.id, user, &files)).title("Files")) }
             @if let Some(form) = handling { (Card::new(form).title("Handle")) }
-            @if !entries.is_empty() { (Card::new(history_view(&entries)).title("History")) }
+            @if !entries.is_empty() { (Card::new(history_view(user, &entries)).title("History")) }
         }
     })
 }
 
-fn history_view(entries: &[Entry]) -> Html {
-    let entry = |all: Timeline, e: &Entry| {
-        let class = if e.comment { "text" } else { "muted" };
-        let when = LocalTime::new(&e.created_at).relative().to_html();
-        all.entry(
-            &e.author,
-            when,
-            html! { div class=(class) { (LinkedText::new(&e.text)) } },
-        )
+fn history_view(user: &User, entries: &[Entry]) -> Html {
+    let entry = |all: Conversation, e: &Entry| {
+        let text = if e.comment { &e.text } else { "" };
+        let mut message = Message::new(&e.author, &e.created_at, text).mine(e.user_id == user.id);
+        // Nobody said it: it is what they changed.
+        if !e.comment {
+            message = message.extra(html! { div.muted { (LinkedText::new(&e.text)) } });
+        }
+        all.message(message)
     };
-    entries.iter().fold(Timeline::new(), entry).to_html()
+    entries.iter().fold(Conversation::new(), entry).to_html()
 }
 
 async fn handle_view(state: &AppState, r: &WorkRequest) -> Result<Html, WebError> {

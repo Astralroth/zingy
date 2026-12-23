@@ -406,6 +406,39 @@ body:has(.selection:not([hidden])) .back-to-top { display: none; }
 .shortcuts kbd { flex: none; min-width: 2rem; padding: .1rem .5rem; font-size: .95rem; text-align: center; background: var(--background); border: 1px solid var(--field-border); border-radius: 6px; }
 .shortcuts .checkbox { margin: 0; }
 @media print { .shortcuts { display: none; } }
+.gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr)); gap: .5rem; margin: 0; padding: 0; list-style: none; }
+.gallery li { min-width: 0; }
+.gallery a { display: block; border-radius: var(--radius); }
+/* If it fails, its name takes its place. */
+.gallery img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; font-size: .85rem; overflow-wrap: anywhere; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); }
+.gallery a:hover img { border-color: var(--primary); }
+/* Always the same size, so that the buttons don't move from one picture to the next. */
+dialog.picture:has(.turn) { width: min(60rem, calc(100vw - 2rem)); height: calc(100dvh - 2rem); }
+dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
+.picture:has(.turn) img { flex: 1; width: 100%; min-height: 0; object-fit: scale-down; }
+.picture .turn { display: flex; align-items: center; gap: .75rem; padding: .75rem; border-top: 1px solid var(--border); }
+.picture .turn .button { position: static; }
+.picture .turn p { flex: 1; min-width: 0; max-height: 4.5rem; margin: 0; overflow-y: auto; text-align: center; overflow-wrap: anywhere; }
+.code-block { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: .5rem .75rem; margin: 1rem 0; }
+.code-block figcaption { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.code-block .button { grid-column: 2; }
+.code-block pre { grid-column: 1 / -1; min-width: 0; margin: 0; padding: .75rem 0; overflow-x: auto; tab-size: 4; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); }
+.code-block code { display: block; width: max-content; min-width: 100%; padding: 0; font-family: ui-monospace, monospace; font-size: .9rem; background: none; counter-reset: line; }
+.code-block .line { display: inline-block; min-width: 100%; padding-right: .75rem; color: inherit; counter-increment: line; }
+/* Made here, the numbers are neither selected nor copied. */
+.code-block .line::before { content: counter(line) / ""; display: inline-block; min-width: 5ch; margin-right: 1.5ch; text-align: right; color: var(--muted); }
+.code-block mark { background: color-mix(in srgb, var(--primary) 16%, var(--surface)); }
+.code-block mark::before { content: "▸ " counter(line) / ""; font-weight: 700; color: var(--text); }
+@media print { .code-block code { width: auto; white-space: pre-wrap; } }
+.conversation { margin: 0; padding: 0; list-style: none; }
+.conversation li { display: flex; gap: .75rem; }
+.conversation li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.conversation li + li { margin-top: 1.25rem; }
+.conversation .message + .message { margin-top: .6rem; }
+.conversation .said { width: fit-content; max-width: 100%; margin: .25rem 0; padding: .5rem .75rem; background: var(--background); border: 1px solid var(--border); border-radius: var(--radius); }
+.conversation .mine .said { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); border-color: var(--primary); }
+.conversation strong { color: var(--text); }
+@media print { .conversation .message { break-inside: avoid; } }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

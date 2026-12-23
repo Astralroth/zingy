@@ -426,14 +426,20 @@
     close.setAttribute("aria-label", link.dataset.closeLabel);
     dialog.append(img, close);
     // Anywhere closes it, also outside.
-    dialog.addEventListener("click", () => dialog.close());
+    dialog.addEventListener("click", (event) => {
+      if (!event.target.closest(".turn")) dialog.close();
+    });
     dialog.addEventListener("close", () => dialog.remove());
+    const gallery = link.closest(".gallery");
     img.addEventListener("error", () => {
+      // There, its name stays, and the others can still be seen.
+      if (gallery) return;
       dialog.close();
       showToast("danger", document.getElementById("toasts").dataset.failed);
     });
     img.src = link.href;
     document.body.append(dialog);
+    if (gallery) addTurning(gallery, link, dialog);
     dialog.showModal();
   });
 
@@ -688,6 +694,46 @@
       elt.select?.();
     }
   });
+
+  // Gallery: from one picture to the others. After the last one comes the first.
+  const addTurning = (gallery, link, dialog) => {
+    const links = [...gallery.querySelectorAll("[data-picture]")];
+    if (links.length < 2) return;
+    const [bar, previous, text, next] = ["div", "button", "p", "button"].map((tag) => document.createElement(tag));
+    let at = links.indexOf(link);
+    const describe = () => {
+      const position = gallery.dataset.position.replace("{number}", at + 1).replace("{total}", links.length);
+      text.textContent = `${position} · ${links[at].dataset.picture}`;
+    };
+    const turn = (step) => {
+      at = (at + step + links.length) % links.length;
+      const { href, dataset } = links[at];
+      // A new one: the same one would show the last picture until this one arrives.
+      dialog.querySelector("img").replaceWith(Object.assign(new Image(), { alt: dataset.picture, src: href }));
+      dialog.setAttribute("aria-label", dataset.picture);
+      describe();
+    };
+    for (const [button, name, step] of [[previous, "previous", -1], [next, "next", 1]]) {
+      button.type = "button";
+      button.className = "button neutral";
+      button.textContent = gallery.dataset[name];
+      button.addEventListener("click", () => turn(step));
+    }
+    // On the document: pressing the text leaves nothing with the focus.
+    const onKey = (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      turn(step);
+    };
+    document.addEventListener("keydown", onKey);
+    dialog.addEventListener("close", () => document.removeEventListener("keydown", onKey));
+    bar.className = "turn";
+    text.setAttribute("aria-live", "polite");
+    describe();
+    bar.append(previous, text, next);
+    dialog.append(bar);
+  };
 
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {

@@ -361,6 +361,21 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .click("t", "Light or dark", ".theme")
             .focus("c", "City", "[name=city]")
             .to_html()).title("Keyboard shortcuts"))
+        (Card::new(Gallery::new()
+            .picture(drawing("teal"), "A teal circle", drawing("teal"))
+            .picture(drawing("orange"), "An orange circle", drawing("orange"))
+            .picture(drawing("purple"), "A purple circle", drawing("purple"))
+            .picture("/components/missing.png", "One that fails", "/components/missing.png")
+            .to_html()).title("Gallery"))
+        (Card::new(CodeBlock::new("[server]\nport = 3000\naddress = \"0.0.0.0\"\n\n[mail]\nfrom = \"Zingy, the application that writes to everybody <zingy@example.com>\"")
+            .title("settings.toml").highlight(2..=3).to_html()).title("Code"))
+        (Card::new(Conversation::new()
+            .message(Message::new("Ana Rojas", after(-7200), "The new laptop doesn't turn on."))
+            .message(Message::new("Ana Rojas", after(-7100), "The manual is at https://example.com/manual.")
+                .extra(html! { a href="/customers" { "invoice.pdf" } }))
+            .message(Message::new(&user.name, after(-600), "Did you charge it?").mine(true))
+            .message(Message::new("Luis Soto", after(-60), "It was that."))
+            .to_html()).title("Conversation"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -423,6 +438,14 @@ async fn more_component(Query(From { from }): Query<From>) -> Html {
 fn after(seconds: i64) -> String {
     let moment = chrono::Utc::now() + chrono::Duration::seconds(seconds);
     moment.format("%FT%TZ").to_string()
+}
+
+/// A picture that needs no file.
+fn drawing(color: &str) -> String {
+    format!(
+        "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='800' height='600'%3E\
+         %3Ccircle cx='400' cy='300' r='250' fill='{color}'/%3E%3C/svg%3E"
+    )
 }
 
 fn numbers(from: u32) -> Html {

@@ -221,6 +221,7 @@ impl RequestOrder {
 /// A comment or a change in the history of a request.
 #[derive(Clone, Debug)]
 pub struct Entry {
+    pub user_id: i32,
     pub author: String,
     pub comment: bool,
     pub text: String,

@@ -304,6 +304,7 @@ impl Data {
 
     fn add_entry(&mut self, request: i32, user: i32, comment: bool, text: &str) {
         let entry = Entry {
+            user_id: user,
             author: String::new(),
             comment,
             text: text.into(),

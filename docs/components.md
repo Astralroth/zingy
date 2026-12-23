@@ -293,6 +293,25 @@ let shortcuts = Shortcuts::new()
     .focus("/", "Search", "[name=q]");
 ```
 
+`Gallery` receives for each picture its address, its name and the address of a small copy, and lets
+people go from one to the next. `CodeBlock` numbers the lines, and copies them without the numbers.
+`Conversation` puts together the messages in a row with the same author, and says which ones are of
+whoever is looking:
+
+```rust
+use zingy::prelude::*;
+
+let photos = Gallery::new()
+    .picture("/photos/1", "The lamp", "/photos/1/small")
+    .picture("/photos/2", "The desk", "/photos/2/small");
+let code = CodeBlock::new("[server]\nport = 3000").title("settings.toml").highlight(2..=2);
+let comments = Conversation::new()
+    .message(Message::new("Ana Rojas", "2026-12-22T15:04:05Z", "It doesn't turn on."))
+    .message(Message::new("Luis Soto", "2026-12-22T15:10:00Z", "Here is the manual.")
+        .mine(true)
+        .extra(html! { a href="/files/7" { "manual.pdf" } }));
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

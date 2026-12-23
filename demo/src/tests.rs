@@ -1557,7 +1557,14 @@ async fn follows_requests(app: &App) {
     )
     .await;
     assert_eq!(header(&r, "hx-trigger"), r#"{"request-changed":true}"#);
-    assert!(page(&url, &ana_cookie).await.contains("Any &lt;i&gt;news"));
+    let html = page(&url, &ana_cookie).await;
+    let (others, hers) = html.split_once("class=\"mine\"").expect("one is hers");
+    assert!(others.contains("Status: Open → In progress"));
+    assert!(hers.contains("(you)") && hers.contains("Any &lt;i&gt;news"));
+    // Of the two who tried to handle it, only one did.
+    let seen = page(&url, &editor_cookie).await + &page(&url, &app.cookie).await;
+    assert_eq!(seen.matches("(you)").count(), 1);
+    assert_eq!(seen.matches("Any &lt;i&gt;news").count(), 2);
     let entries = app.db.request_entries(id).await.unwrap();
     let texts: Vec<_> = entries
         .iter()
