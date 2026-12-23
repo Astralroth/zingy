@@ -460,6 +460,27 @@ async fn chooses_from_a_list(app: &App) {
     }
 }
 
+async fn answers_the_notices(app: &App) {
+    // Other tests may be adding some at the same time.
+    let count = async || {
+        let (status, html) = view(app, "/components/notices").await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(html.contains("Welcome to Zingy") && html.contains("hx-swap-oob=\"true\""));
+        let (before, _) = html.split_once(" new</span>").unwrap();
+        let (_, count) = before.rsplit_once(": ").unwrap();
+        count.parse::<u64>().unwrap()
+    };
+    let before = count().await;
+    let r = submit(app, "POST", "/components/notices", &app.cookie, "").await;
+    assert_eq!(r.status(), StatusCode::OK);
+    assert!(header(&r, "hx-trigger").contains("example-notices"));
+    // So that the pages that are open know it too.
+    assert!(header(&r, "zingy-announced").starts_with("example-notices="));
+    assert!(count().await > before);
+    let (_, page) = view(app, "/components").await;
+    assert!(page.contains("hx-trigger=\"example-notices from:body\""));
+}
+
 async fn receives_a_form_in_steps(app: &App) {
     let send = async |body: &str| {
         let r = submit(app, "POST", "/components/party", &app.cookie, body).await;
@@ -1971,6 +1992,7 @@ in_memory!(
     rejects_cross_site_requests,
     serves_assets_and_components,
     chooses_from_a_list,
+    answers_the_notices,
     receives_a_form_in_steps,
     treats_special_characters_as_text,
     requires_signing_in,
@@ -2319,6 +2341,7 @@ async fn sql_server() {
         changes_tabs_without_the_page(app).await;
         offers_shortcuts_in_the_list(app).await;
         chooses_from_a_list(app).await;
+        answers_the_notices(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;

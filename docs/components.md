@@ -461,6 +461,36 @@ assert_eq!(TimeRange::minutes("22:00", "06:00", false), None);
 If an amount is rejected, `MoneyField::typed` shows it again as it was sent. The server must check
 the limits, and that the color is one of those offered.
 
+`NotificationBell` says how many notices are new and asks for them when it opens, `Tour` shows
+the parts of a page one by one, and `Checklist` guides the first steps:
+
+```rust
+use zingy::prelude::*;
+
+// The same one for the page and for the answer. `Site::account` is a good place for it.
+fn bell(new: u64) -> NotificationBell {
+    NotificationBell::new("notices", "/notices", new).refresh_on("notices-changed")
+}
+
+// What "/notices" answers, also when it only needs the number.
+fn notices() -> Html {
+    bell(1).answer([
+        Notice::new("Ana assigned you a request", "2026-12-22T15:04:05Z").link("/requests/7").unread(true),
+        Notice::new("Your password was changed", "2026-12-20T09:30:00Z"),
+    ])
+}
+
+// It starts by itself the first time. Steps that can't be seen are skipped.
+let tour = Tour::new("customers-2026")
+    .step("#list", "Your customers", "Press a title to sort them.")
+    .step("[type=search]", "Search", "By name or email.");
+
+let first_steps = Checklist::new("First steps")
+    .item("Create your account", true)
+    .item("Create your first customer", false).text("Only the name is needed.").link("/customers")
+    .closable("first-steps");
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

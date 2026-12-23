@@ -13,6 +13,7 @@ mod diff;
 mod display;
 mod entries;
 mod forms;
+mod guidance;
 mod guided;
 mod heatmap;
 mod inputs;
@@ -43,6 +44,7 @@ pub use entries::{CodeField, DurationField, RepeatedFields};
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
+pub use guidance::{Checklist, Notice, NotificationBell, Tour};
 pub use guided::{DateTimeField, PasswordStrength, Wizard};
 pub use heatmap::Heatmap;
 pub use inputs::{DateRange, InlineEdit, NumberField, Rating, Slider};
@@ -70,6 +72,9 @@ insertable!(
     ColorChoice,
     MoneyField,
     TimeRange,
+    Checklist,
+    NotificationBell,
+    Tour,
     CodeBlock,
     Conversation,
     Gallery,

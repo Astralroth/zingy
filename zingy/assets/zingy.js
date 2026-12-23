@@ -269,14 +269,15 @@
   });
 
   // Next to its button, or above if it doesn't fit below.
-  document.addEventListener("toggle", (e) => {
-    const menu = e.target;
-    if (!menu.matches(".menu") || e.newState !== "open") return;
+  const placeMenu = (menu) => {
     const button = document.querySelector(`[popovertarget="${CSS.escape(menu.id)}"]`).getBoundingClientRect();
     const { offsetWidth: width, offsetHeight: height } = menu;
     const above = button.bottom + height + 12 > innerHeight && button.top > height + 12;
     menu.style.left = `${Math.max(8, Math.min(button.left, document.documentElement.clientWidth - width - 8))}px`;
     menu.style.top = `${above ? button.top - height - 4 : button.bottom + 4}px`;
+  };
+  document.addEventListener("toggle", (e) => {
+    if (e.target.matches(".menu") && e.newState === "open") placeMenu(e.target);
   }, true);
   const closeMenus = (e) => {
     for (const menu of document.querySelectorAll(".menu:popover-open")) {
@@ -332,9 +333,9 @@
     if (counter) counter.textContent = `${e.target.value.length} / ${e.target.maxLength}`;
   });
 
-  // Alert::closable. Without storage, it appears again on the next page.
+  // Alert::closable, and Checklist. Without storage, it appears again on the next page.
   document.addEventListener("htmx:load", (e) => {
-    for (const alert of e.detail.elt.querySelectorAll(".alert[data-key]")) {
+    for (const alert of allIn(e.detail.elt, ":is(.alert, .checklist)[data-key]")) {
       let closed = false;
       try {
         closed = localStorage.getItem(`zingy-closed-${alert.dataset.key}`) !== null;
@@ -1177,6 +1178,115 @@
     if (range) showLength(range);
   });
 
+  // NotificationBell. It asks for the notices each time it opens. What arrives changes its size.
+  const bellSizes = new ResizeObserver((entries) => {
+    for (const { target } of entries) if (target.matches(":popover-open")) placeMenu(target);
+  });
+  document.addEventListener("toggle", (e) => {
+    const panel = e.target;
+    if (!panel.matches(".bell-panel")) return;
+    if (e.newState !== "open") return bellSizes.unobserve(panel);
+    bellSizes.observe(panel);
+    const content = panel.querySelector(".bell-content");
+    content.replaceChildren(panel.querySelector("template").content.cloneNode(true));
+    htmx.process(content);
+  }, true);
+
+  // Tour. Each time, it looks for what a step shows: it may have been replaced or hidden.
+  const shownBy = (step) => [...document.querySelectorAll(step.dataset.selector)].find((elt) => {
+    const { width, height } = elt.getBoundingClientRect();
+    return width && height && elt.checkVisibility({ visibilityProperty: true });
+  });
+  const currentStep = (dialog) => dialog.querySelector(".tour-step:not([hidden])");
+  // The box goes below, above or, if it doesn't fit, over the end of what it shows.
+  const placeTour = (dialog) => {
+    const [mark, box] = dialog.children;
+    const target = shownBy(currentStep(dialog));
+    mark.hidden = !target;
+    const { offsetWidth: width, offsetHeight: height } = box;
+    const page = document.documentElement.clientWidth;
+    let [left, top] = [(page - width) / 2, (innerHeight - height) / 2];
+    if (target) {
+      const shown = target.getBoundingClientRect();
+      mark.style.left = `${shown.left - 4}px`;
+      mark.style.top = `${shown.top - 4}px`;
+      mark.style.width = `${shown.width + 8}px`;
+      mark.style.height = `${shown.height + 8}px`;
+      left = shown.left;
+      top = shown.bottom + 12;
+      if (top + height + 8 > innerHeight) top = shown.top - height - 12;
+      if (top < 8 && shown.bottom > 0) top = innerHeight - height - 8;
+    }
+    box.style.left = `${Math.max(8, Math.min(left, page - width - 8))}px`;
+    box.style.top = `${Math.max(8, Math.min(top, innerHeight - height - 8))}px`;
+  };
+  const stepsOfTour = (dialog) => {
+    const current = currentStep(dialog);
+    return [...dialog.querySelectorAll(".tour-step")].filter((step) => step === current || shownBy(step));
+  };
+  const showTourStep = (dialog, chosen) => {
+    for (const step of dialog.querySelectorAll(".tour-step")) step.hidden = step !== chosen;
+    const steps = stepsOfTour(dialog);
+    const at = steps.indexOf(chosen);
+    const [position, back, next] = dialog.querySelector(".row").children;
+    position.textContent = fill(position.dataset.text, { number: at + 1, total: steps.length });
+    next.textContent = at === steps.length - 1 ? next.dataset.done : next.dataset.next;
+    back.hidden = at === 0;
+    if (back.hidden || document.activeElement !== back) next.focus({ preventScroll: true });
+    const target = shownBy(chosen);
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // From its start if it is too tall to leave room for the box.
+    const tall = target?.getBoundingClientRect().height > innerHeight / 3;
+    target?.scrollIntoView({ block: tall ? "start" : "center", inline: "nearest", behavior: still ? "instant" : "smooth" });
+    placeTour(dialog);
+  };
+  const startTour = (tour) => {
+    const dialog = tour.querySelector("dialog");
+    for (const step of dialog.querySelectorAll(".tour-step")) step.hidden = true;
+    const [first] = stepsOfTour(dialog);
+    if (!first || document.querySelector("dialog[open]")) return;
+    dialog.showModal();
+    showTourStep(dialog, first);
+  };
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".tour-start")) return startTour(e.target.closest(".tour"));
+    const button = e.target.closest(".tour-back, .tour-next");
+    if (!button) return;
+    const dialog = button.closest("dialog");
+    const steps = stepsOfTour(dialog);
+    const step = steps[steps.indexOf(currentStep(dialog)) + (button.matches(".tour-back") ? -1 : 1)];
+    if (step) showTourStep(dialog, step);
+    else if (button.matches(".tour-next")) dialog.close();
+  });
+  document.addEventListener("htmx:load", (e) => {
+    const [tour] = allIn(e.detail.elt, ".tour");
+    if (!tour) return;
+    try {
+      if (localStorage.getItem(`zingy-tour-${tour.dataset.key}`) === null) startTour(tour);
+    } catch {
+      // Without storage, it would start on every visit.
+    }
+  });
+  // Any way of closing it.
+  document.addEventListener("close", (e) => {
+    if (!e.target.matches(".tour > dialog")) return;
+    try {
+      localStorage.setItem(`zingy-tour-${e.target.parentElement.dataset.key}`, "");
+    } catch {}
+  }, true);
+  const followTour = () => {
+    const dialog = document.querySelector(".tour > dialog[open]");
+    if (dialog) placeTour(dialog);
+  };
+  document.addEventListener("scroll", followTour, true);
+  document.addEventListener("htmx:afterSettle", followTour);
+  addEventListener("resize", followTour);
+
+  // Checklist: Alert::closable does the rest.
+  document.addEventListener("click", (e) => {
+    if (e.target.closest(".checklist > .close-alert")) document.querySelector("main").focus({ preventScroll: true });
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
@@ -1201,7 +1311,7 @@
     if (revealing) reveal(revealing, revealing.previousElementSibling.type === "password");
     const closing = e.target.closest("[data-close-modal]")?.closest("dialog");
     if (closing) closeModal(closing);
-    e.target.closest(".menu .button")?.closest(".menu").hidePopover();
+    e.target.closest(".menu:not(.bell-panel) .button")?.closest(".menu").hidePopover();
     const openMenu = e.target.closest(".open-menu");
     if (openMenu) openMenu.setAttribute("aria-expanded", openMenu.getAttribute("aria-expanded") !== "true");
     if (e.target.closest(".theme")) {
@@ -1251,7 +1361,7 @@
     const pending = new Map();
     // Reloading now would lose what is being typed, chosen, asked or sent.
     const isBusy = () => isChanged(document.querySelector("main")) ||
-      document.querySelector(".selection:not([hidden]), .menu:popover-open, .inline-edit > div:not([hidden]), dialog[open], .sortable .dragging, .htmx-request");
+      document.querySelector(".selection:not([hidden]), .menu:popover-open:not(.bell-panel), .inline-edit > div:not([hidden]), dialog[open], .sortable .dragging, .htmx-request");
     const reload = () => {
       timer = undefined;
       if (!pending.size) return;

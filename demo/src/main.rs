@@ -19,7 +19,14 @@ use axum::{
     routing::{get, post},
 };
 use data::{Database, Role, Settings, User};
-use std::{path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
@@ -82,6 +89,7 @@ fn routes(state: AppState) -> Router {
         .route("/components/side", get(side_component))
         .route("/components/party", post(party))
         .route("/components/regions", get(regions))
+        .route("/components/notices", get(notices).post(add_notice))
         .route("/components/orders", get(orders))
         .merge(account::routes())
         .merge(account::only(
@@ -469,6 +477,29 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
             .color("#1a5fb4", "Blue").color("#17693a", "Green").color("#f0bf6a", "Sand")
             .color("#b3261e", "Red").color("#1b2028", "Black").color("#ffffff", "White")
             .to_html()).title("Colors"))
+        (Card::new(html! {
+            div.row {
+                (notices_bell(NOTICES.load(Ordering::Relaxed)))
+                (Button::new("Add a notice").hx(Hx::post("/components/notices").swap("none")))
+                span.muted { "One that fails:" }
+                (NotificationBell::new("failing-bell", "/components/missing", 12))
+            }
+        }).title("Notifications"))
+        (Card::new(Tour::new("example-tour")
+            .step(".open-search", "Search", "It opens any page. Ctrl+K does it too.")
+            .step("#nothing", "Not here", "This step is skipped.")
+            .step(".theme", "Light or dark", "At first, it is the one of your system.")
+            .step(".page-index", "On this page", "Goes straight to a component.")
+            .to_html()).title("Guided visit"))
+        (Card::new(html! {
+            (Checklist::new("First steps")
+                .item("Create your account", true)
+                .item("Create your first customer", false).text("Only the name and the email are needed.").link("/customers")
+                .item("Ask for something", false).link("/requests")
+                .item("Choose light or dark", true)
+                .closable("example-checklist"))
+            (Checklist::new("Before leaving").item("Save", true).item("Turn off the lights", true))
+        }).title("First steps"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -617,6 +648,30 @@ async fn party(Form(party): Form<Party>) -> Response {
     };
     let toast = Actions::new().toast(Tone::Success, format!("The server received {starts}."));
     (toast, party_form(&Party::default(), [None; 2])).into_response()
+}
+
+/// How many new ones the example of [`NotificationBell`] has. For everybody, until it restarts.
+static NOTICES: AtomicU64 = AtomicU64::new(2);
+
+fn notices_bell(new: u64) -> NotificationBell {
+    NotificationBell::new("example-bell", "/components/notices", new).refresh_on("example-notices")
+}
+
+/// Example of what a [`NotificationBell`] asks for: the last ones, and one already seen.
+async fn notices() -> Html {
+    let new = NOTICES.load(Ordering::Relaxed);
+    let last = (1..=new).rev().take(12).zip(1..).map(|(number, ago)| {
+        Notice::new(format!("Order {number} has arrived"), after(-ago * 60))
+            .link("/requests")
+            .unread(true)
+    });
+    let seen = Notice::new("Welcome to Zingy", after(-3 * 86400));
+    notices_bell(new).answer(last.chain([seen]))
+}
+
+async fn add_notice() -> (Actions, ()) {
+    NOTICES.fetch_add(1, Ordering::Relaxed);
+    (Actions::new().event("example-notices"), ())
 }
 
 /// In how many seconds from now, for the examples.
