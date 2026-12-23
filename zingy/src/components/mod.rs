@@ -16,6 +16,7 @@ mod line_chart;
 mod lists;
 mod navigation;
 mod people;
+mod planning;
 mod text;
 mod wayfinding;
 
@@ -40,6 +41,7 @@ pub use line_chart::LineChart;
 pub use lists::{ActiveFilters, LoadMore, Pagination, Selection, Table};
 pub use navigation::{Breadcrumbs, Details, Help, Lazy, Menu, PageIndex, Tree};
 pub use people::{AvatarGroup, Countdown, PersonCard, StatusDot};
+pub use planning::{Gantt, Gauge, Schedule, ScheduleEvent};
 pub use text::LinkedText;
 pub use wayfinding::{BackToTop, Shortcuts, SplitButton};
 
@@ -55,6 +57,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    Schedule,
+    Gantt,
+    Gauge,
     Donut,
     Sparkline,
     StackedBars,
