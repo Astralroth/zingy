@@ -85,13 +85,15 @@ pub async fn summary(
             };
             (name, found)
         });
-    let load =
-        group(&requests, |r| r.assigned())
-            .into_iter()
-            .fold(Bars::new(), |all, (key, found)| {
-                let name = key.map_or("Nobody".into(), |(name, _)| name);
-                all.bar(name, found.len() as u64)
-            });
+    let states = [Status::InProgress, Status::Open];
+    let load = StackedBars::new("Pending requests by person", states.map(Status::label));
+    let load = group(&requests, |r| r.assigned())
+        .into_iter()
+        .fold(load, |all, (key, found)| {
+            let name = key.map_or("Nobody".into(), |(name, _)| name);
+            let count = |state| found.iter().filter(|r| r.status == state).count() as u64;
+            all.row(name, states.map(count))
+        });
     let by_person = group(&requests, |r| r.assigned())
         .into_iter()
         .map(|(key, found)| {
