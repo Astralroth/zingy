@@ -689,6 +689,32 @@
     }
   });
 
+  // SplitView. What arrived is marked in the list, and the keyboard goes on from it or, after
+  // going back, from its link.
+  document.addEventListener("htmx:load", (e) => {
+    const detail = e.detail.elt;
+    const view = detail.matches(".split-detail") && detail.closest(".split-view");
+    if (!view) return;
+    const links = [...view.querySelectorAll(":scope > nav a")];
+    const before = links.find((link) => link.hasAttribute("aria-current"));
+    const chosen = links.find((link) => link.getAttribute("href") === detail.dataset.url);
+    // It only reloaded.
+    if (chosen === before) return;
+    before?.removeAttribute("aria-current");
+    chosen?.setAttribute("aria-current", "true");
+    (detail.dataset.url ? detail : before).focus();
+  });
+  // Otherwise, htmx would open it here instead of in another tab.
+  document.addEventListener("click", (e) => {
+    if ((e.ctrlKey || e.metaKey || e.shiftKey) && e.target.closest?.(".split-view a[hx-push-url]")) e.stopPropagation();
+  }, true);
+
+  // Banner. Once closed, the keyboard goes on from the page below it.
+  document.addEventListener("click", (e) => {
+    const banner = e.target.closest(".banner > .close-alert")?.parentElement;
+    if (banner && !banner.closest("main")) document.querySelector("main").focus({ preventScroll: true });
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");

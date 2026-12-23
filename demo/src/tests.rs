@@ -437,6 +437,29 @@ async fn serves_assets_and_components(app: &App) {
     }
 }
 
+async fn chooses_from_a_list(app: &App) {
+    let (status, list) = view(app, "/components/orders").await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(list.contains("Choose one") && !list.contains("aria-current=\"true\""));
+    // Reloading, or without JavaScript: the list too, with it marked.
+    let url = "/components/orders?number=2";
+    let (_, page) = view(app, url).await;
+    assert!(page.starts_with("<!DOCTYPE html>") && page.contains("Two laptops"));
+    assert!(page.contains("aria-current=\"true\">Office chair</a>"));
+    assert!(page.contains("Waiting for the supplier."));
+    let htmx = || Request::get(url).header("hx-request", "true");
+    let (_, _, detail) = send(app, htmx().body(Body::empty()).unwrap()).await;
+    assert!(detail.starts_with("<section") && detail.contains("Waiting for the supplier."));
+    assert!(!detail.contains("Two laptops"));
+    let back = htmx().header("hx-history-restore-request", "true");
+    let (_, _, page) = send(app, back.body(Body::empty()).unwrap()).await;
+    assert!(page.starts_with("<!DOCTYPE html>"));
+    for number in [0, 4] {
+        let url = format!("/components/orders?number={number}");
+        assert_eq!(view(app, &url).await.0, StatusCode::NOT_FOUND);
+    }
+}
+
 async fn treats_special_characters_as_text(app: &App) {
     for text in [
         "%25",
@@ -1921,6 +1944,7 @@ in_memory!(
     returns_form_errors,
     rejects_cross_site_requests,
     serves_assets_and_components,
+    chooses_from_a_list,
     treats_special_characters_as_text,
     requires_signing_in,
     signs_in_and_out,
@@ -2266,6 +2290,7 @@ async fn sql_server() {
         sorts_requests_and_users(app).await;
         changes_tabs_without_the_page(app).await;
         offers_shortcuts_in_the_list(app).await;
+        chooses_from_a_list(app).await;
         treats_special_characters_as_text(app).await;
         requires_signing_in(app).await;
         signs_in_and_out(app).await;
