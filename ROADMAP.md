@@ -44,8 +44,8 @@ So that a second application doesn't begin by copying the demo.
 - [ ] A command that creates a project, with or without sign-in, and with the database you
       choose.
 - [x] PostgreSQL in the demo, besides SQL Server, with the same tests.
-- [ ] MySQL too. Each one needs its own migrations and its own version of many queries, so this
-      goes before moving anything that touches the data.
+- [x] The same small application in SQL Server, PostgreSQL and MySQL, in `examples/`.
+- [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
 - [ ] Move from the demo to the library what every application repeats: accounts and sessions,
       migrations, emails and Excel files, each one optional.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each

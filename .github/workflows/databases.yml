@@ -1,0 +1,84 @@
+name: Databases
+
+# The same list of tasks, in each database. See `examples/`.
+on:
+  push:
+    # `test/` is for trying something here before it goes to `main`.
+    branches: [main, "test/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: databases-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.100.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          # These passwords only exist while this runs.
+          MSSQL_SA_PASSWORD: Only-for-tests-1
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Only-for-tests-1 -Q 'SELECT 1'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-start-period 20s
+          --health-retries 20
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: Only-for-tests-1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: Only-for-tests-1
+          MYSQL_DATABASE: tasks
+        ports:
+          - 3306:3306
+        # By the network: while it prepares itself, it only answers inside.
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pOnly-for-tests-1"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-start-period 20s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: cargo build --locked -p examples --tests
+      - name: SQL Server
+        run: cargo test --locked -p examples --bin sqlserver -- --ignored
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: tempdb
+          DB_USER: sa
+          DB_PASSWORD: Only-for-tests-1
+          DB_TRUST_CERT: "true"
+      - name: PostgreSQL
+        run: cargo test --locked -p examples --bin postgres -- --ignored
+        env:
+          DATABASE_URL: postgres://postgres:Only-for-tests-1@127.0.0.1/postgres
+      - name: MySQL
+        run: cargo test --locked -p examples --bin mysql -- --ignored
+        env:
+          DATABASE_URL: mysql://root:Only-for-tests-1@127.0.0.1/tasks

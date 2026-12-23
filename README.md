@@ -1,11 +1,26 @@
 # Zingy
 
-Server-rendered web components with Axum, Maud and htmx. No WebAssembly.
+[![Check](https://github.com/Astralroth/zingy/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Astralroth/zingy/actions/workflows/check.yml)
+[![Databases](https://github.com/Astralroth/zingy/actions/workflows/databases.yml/badge.svg?branch=main)](https://github.com/Astralroth/zingy/actions/workflows/databases.yml)
+
+Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and with
+[the database you want](#works-with-your-database).
+
+![The list of requests of the demo](docs/images/requests.png)
+
+<details>
+<summary>More pictures: a board in dark mode, and some components</summary>
+
+![The board of the demo, in dark mode](docs/images/board.png)
+![Key figures and an organization chart](docs/images/components.png)
+
+</details>
 
 - `zingy/`: the library.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: an application to handle requests and customers, with its data in memory, in
   SQL Server or in PostgreSQL.
+- `examples/`: the same small application in SQL Server, PostgreSQL and MySQL.
 
 ```sh
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
@@ -34,7 +49,29 @@ html! {
 }
 ```
 
-## Database
+## Works with your database
+
+Zingy doesn't connect to any database, so it doesn't choose one for you: use the Rust library you
+prefer. These examples are the same list of tasks. The page, the form and the answers are in
+[one file](examples/src/lib.rs) that they share; only the queries change:
+
+| Database | Library | Example | Tested with |
+|---|---|---|---|
+| SQL Server | `mssql-rs` | [sqlserver.rs](examples/src/bin/sqlserver.rs) | 2022 |
+| PostgreSQL | `sqlx` | [postgres.rs](examples/src/bin/postgres.rs) | 18 |
+| MySQL | `sqlx` | [mysql.rs](examples/src/bin/mysql.rs) | 8.4 |
+
+To try one, with an empty database:
+
+```sh
+DATABASE_URL=postgres://user:password@127.0.0.1/tasks cargo run -p examples --bin postgres
+DATABASE_URL=mysql://user:password@127.0.0.1/tasks cargo run -p examples --bin mysql
+```
+
+In PowerShell, set the variable first: `$env:DATABASE_URL = 'postgres://…'`. SQL Server has its own
+variables, which its file explains. After each push to `main`, GitHub runs the three.
+
+## Database of the demo
 
 The demo works with SQL Server, through Microsoft's `mssql-rs` driver, and with PostgreSQL, through
 `sqlx`, checked with version 18. Copy `.env.example` to `.env`, adjust it and
