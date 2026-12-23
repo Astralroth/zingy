@@ -168,9 +168,7 @@ Built-in texts default to English. To change them:
 - Lists: `Table::empty_text`, `ActiveFilters::texts`, `LoadMore::text`, `Selection::texts`, `Pagination::texts` and `Pagination::label`.
 - Charts: `LineChart::texts`, `Heatmap::texts`, `Donut::other_text`, `Sparkline::texts` and `StackedBars::texts`.
 - `Calendar`: `title`, `weekdays`, `texts` and `empty_text`.
-- The rest: `Modal::close_label`, `Alert::close_label`, `PictureLink::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over` and
-  `ThemeButton::label`.
-`CopyText::texts`,
+- The rest: `Modal::close_label`, `Alert::close_label`, `PictureLink::close_label`, `Breadcrumbs::label`, `Lazy::texts`, `CopyText::texts`, `Countdown::over`,
   `ThemeButton::label`, `SplitButton::label`, `BackToTop::label`, `Shortcuts::texts` and `Shortcuts::close_label`.
 
 ## Security
