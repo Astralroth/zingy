@@ -1,6 +1,7 @@
 //! Interface components. Create them with `new`, adjust them by chaining
 //! methods and insert them in `html!` with `(component)`.
 
+mod amounts;
 mod autocomplete;
 mod basics;
 mod board;
@@ -24,6 +25,7 @@ mod structure;
 mod text;
 mod wayfinding;
 
+pub use amounts::{ColorChoice, MoneyField, TimeRange};
 pub use autocomplete::{Autocomplete, Options};
 pub use basics::{
     Alert, Badge, Button, Card, CopyText, LocalTime, Modal, PictureLink, Tabs, ThemeButton, Tone,
@@ -65,6 +67,9 @@ macro_rules! insertable {
 }
 
 insertable!(
+    ColorChoice,
+    MoneyField,
+    TimeRange,
     CodeBlock,
     Conversation,
     Gallery,

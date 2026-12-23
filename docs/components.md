@@ -435,6 +435,32 @@ let plan = Gantt::new("Move to the new office")
 let disk = Gauge::new("Disk", 78.5).unit("%").warning_from(70).danger_from(90);
 ```
 
+`MoneyField` is typed with the separators of whoever is looking and sent as a plain number,
+`TimeRange` says how long it is from one hour to another, and `ColorChoice` offers a few colors:
+
+```rust
+use zingy::prelude::*;
+
+fn shift_fields() -> Html {
+    html! {
+        // In the smallest unit: cents for USD, and pesos for CLP, which has no decimals.
+        (MoneyField::new("pay", "Pay", "USD", 2).value(123450).min(0))
+        (TimeRange::new("starts", "ends", "Hours").values("22:00", "06:00").overnight())
+        (ColorChoice::new("color", "Color").color("#1a5fb4", "Blue").color("#17693a", "Green"))
+    }
+}
+
+// What the form sends, without going through decimal numbers, which would round it.
+assert_eq!(MoneyField::units("1234.50", 2), Some(123450));
+assert_eq!(MoneyField::units("1,234.50", 2), None);
+// Minutes from midnight. The next day goes on from 1440.
+assert_eq!(TimeRange::minutes("22:00", "06:00", true), Some((1320, 1800)));
+assert_eq!(TimeRange::minutes("22:00", "06:00", false), None);
+```
+
+If an amount is rejected, `MoneyField::typed` shows it again as it was sent. The server must check
+the limits, and that the color is one of those offered.
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

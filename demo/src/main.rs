@@ -457,6 +457,18 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
                 (Gauge::new("Temperature", 21).range(-10, 40).unit(" °C"))
             }
         }).title("Gauges"))
+        (Card::new(html! {
+            (MoneyField::new("price", "Price", "USD", 2).value(123450).min(0).max(100_000_000))
+            (MoneyField::new("salary", "Salary", "CLP", 0))
+        }).title("Amounts of money"))
+        (Card::new(html! {
+            (TimeRange::new("opens", "closes", "Opening hours").values("09:00", "18:30"))
+            (TimeRange::new("shift-start", "shift-end", "Night shift").values("22:00", "06:00").overnight())
+        }).title("Hours"))
+        (Card::new(ColorChoice::new("label-color", "Color of the label").value("#1a5fb4")
+            .color("#1a5fb4", "Blue").color("#17693a", "Green").color("#f0bf6a", "Sand")
+            .color("#b3261e", "Red").color("#1b2028", "Black").color("#ffffff", "White")
+            .to_html()).title("Colors"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])

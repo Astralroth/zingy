@@ -597,6 +597,26 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
   .gauge > svg .limit { stroke: Canvas; }
   .gauge > svg text { fill: CanvasText; }
 }
+.money input { width: 11rem; max-width: 100%; text-align: right; font-variant-numeric: tabular-nums; }
+.money .hint, .time-range .hint { margin: 0; }
+/* The names go below, all in the same place: only one is in sight. */
+.color-choice { position: relative; display: flex; flex-wrap: wrap; gap: .4rem; padding-bottom: 1.75rem; }
+.field .color-choice label { margin: 0; font-weight: 400; cursor: pointer; }
+/* The ring and the name say which one is chosen, not only the color. */
+.swatch { position: relative; display: block; width: 2.75rem; height: 2.75rem; padding: 3px; border: 3px solid transparent; border-radius: 50%; }
+.swatch:has(:checked) { border-color: var(--text); }
+.swatch:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 1px; }
+.swatch svg { display: block; width: 100%; height: 100%; forced-color-adjust: none; print-color-adjust: exact; }
+/* One like the background must be seen too. */
+.swatch circle { stroke: var(--field-border); }
+.swatch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.color-name { position: absolute; inset: auto 0 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; visibility: hidden; }
+.color-choice label:is(:has(:checked), :has(:focus-visible), :hover) .color-name { visibility: visible; }
+.color-choice:has(label:hover) label:not(:hover) .color-name { visibility: hidden; }
+@media (forced-colors: active) {
+  .swatch { border-color: Canvas; }
+  .swatch:has(:checked) { border-color: Highlight; }
+}
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

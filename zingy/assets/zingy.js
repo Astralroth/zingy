@@ -1072,6 +1072,111 @@
     }
   });
 
+  // MoneyField. The field is as people write it, and the hidden one after it, a plain number.
+  // Digits go as text or BigInt, since a number would round the longest ones.
+  const moneyFormat = new Intl.NumberFormat([], { useGrouping: "always", numberingSystem: "latn" });
+  const [moneyGroup, moneyPoint] = ["group", "decimal"].map((type) =>
+    moneyFormat.formatToParts(1234567.5).find((part) => part.type === type).value);
+  // Any space or apostrophe between digits counts as the same separator.
+  const spaced = (text) => text.replace(/[\s'’]/g, " ");
+  // Such as "1234.50", nothing if it is empty, or null if it can't be understood.
+  const readMoney = (text, { currency, decimals }) => {
+    const clean = spaced(text.replace(currency, "").replace(/\p{Sc}/gu, "")).trim().replace(/^[-−] */, "-");
+    if (!clean) return "";
+    const [, sign, number] = /^(-?)([\d., ]*\d[., ]*)$/.exec(clean) ?? [];
+    if (!number) return null;
+    const read = (group, point) => {
+      const [whole, fraction = "", more] = number.split(point);
+      const grouped = new RegExp(`^[1-9]\\d{0,2}([${group}]\\d{2,3})*[${group}]\\d{3}$`);
+      if (more !== undefined || !/^\d*$/.test(fraction) || fraction.length > Number(decimals)) return null;
+      if (!/^\d*$/.test(whole) && !grouped.test(whole)) return null;
+      const digits = BigInt(whole.replaceAll(group, ""));
+      return sign + digits + (Number(decimals) ? `.${fraction.padEnd(Number(decimals), "0")}` : "");
+    };
+    const own = read(spaced(moneyGroup), moneyPoint);
+    // Pasted from somewhere else. "1.234" could be a thousand or a bit more than one.
+    if (own !== null || /^[1-9]\d{0,2}[.,]\d{3}$/.test(number)) return own;
+    const others = [[",", "."], [".", ","], [" ", "."], [" ", ","]];
+    return others.map((separators) => read(...separators)).find((plain) => plain !== null) ?? null;
+  };
+  const showMoney = (input, grouped) => {
+    const { value: plain } = input.nextElementSibling;
+    const [, sign, whole, fraction = ""] = /^(-?)(\d+)(?:\.(\d+))?$/.exec(plain) ?? [];
+    // What isn't an amount stays as it was typed.
+    if (whole && fraction.length === Number(input.dataset.decimals)) {
+      const text = sign + (grouped ? moneyFormat.format(BigInt(whole)) : whole) + (fraction && moneyPoint + fraction);
+      if (input.value !== text) input.value = text;
+    }
+    // Written in another way, the same amount isn't a change to save.
+    input.defaultValue = plain === input.dataset.sent ? input.value : input.dataset.sent;
+  };
+  const checkMoney = (input) => {
+    const plain = readMoney(input.value, input.dataset);
+    // The browser has the texts for the limits, in its language.
+    const number = Object.assign(document.createElement("input"), { type: "number", step: "any", min: input.min, max: input.max, value: plain ?? "" });
+    input.setCustomValidity(plain === null ? input.dataset.invalid : number.validationMessage);
+    return plain;
+  };
+  document.addEventListener("htmx:load", (e) => {
+    for (const input of e.detail.elt.querySelectorAll(".money input[type=number][name]")) {
+      const hidden = document.createElement("input");
+      hidden.type = "hidden";
+      hidden.name = input.name;
+      hidden.value = input.dataset.sent = input.defaultValue;
+      input.removeAttribute("name");
+      input.after(hidden);
+      input.type = "text";
+      // On phones, the keyboard for numbers may not have the minus sign.
+      if (Number(input.min || -1) >= 0) input.inputMode = Number(input.dataset.decimals) ? "decimal" : "numeric";
+      // What isn't a number was left out until now.
+      input.value = input.defaultValue;
+      showMoney(input, input !== document.activeElement);
+      checkMoney(input);
+    }
+  });
+  // Before the form finds out, in case it is sent with each change.
+  document.addEventListener("input", (e) => {
+    if (!e.target.matches(".money input")) return;
+    const { value, dataset, nextElementSibling: hidden } = e.target;
+    // The server must not understand what wasn't clear here, such as "1.234".
+    hidden.value = checkMoney(e.target) ?? value.trim().replace(/^[-.\d]+$/, "$&?");
+    e.target.defaultValue = hidden.value === dataset.sent ? value : dataset.sent;
+  }, true);
+  // Without separators while it is typed: they would be left in the wrong place.
+  document.addEventListener("focusin", (e) => {
+    if (!e.target.matches(".money input[type=text]")) return;
+    const { value, selectionStart, selectionEnd } = e.target;
+    showMoney(e.target, false);
+    // Tab selects it all.
+    if (value && selectionStart === 0 && selectionEnd === value.length) e.target.select();
+  });
+  document.addEventListener("focusout", (e) => {
+    if (e.target.matches(".money input[type=text]")) showMoney(e.target, true);
+  });
+
+  // TimeRange: how long it is, such as "2 hr 30 min".
+  const showLength = (range) => {
+    const [from, to] = range.querySelectorAll("input");
+    const { overnight, nextDay, wrong } = range.dataset;
+    const minute = ({ value }) => Number(value.slice(0, 2)) * 60 + Number(value.slice(3, 5));
+    let length = minute(to) - minute(from);
+    const isNextDay = length < 0 && overnight !== undefined;
+    if (isNextDay) length += 24 * 60;
+    const complete = from.value && to.value;
+    const isWrong = complete && length <= 0;
+    const parts = [["hour", Math.floor(length / 60)], ["minute", length % 60]].filter(([, amount]) => amount)
+      .map(([unit, amount]) => new Intl.NumberFormat([], { style: "unit", unit }).format(amount)).join(" ");
+    const text = !complete ? "" : isWrong ? wrong : isNextDay ? `${parts}, ${nextDay}` : parts;
+    const status = range.querySelector("[role=status]");
+    if (status.textContent !== text) status.textContent = text;
+    to.setCustomValidity(isWrong ? wrong : "");
+  };
+  document.addEventListener("htmx:load", (e) => e.detail.elt.querySelectorAll(".time-range").forEach(showLength));
+  document.addEventListener("input", (e) => {
+    const range = e.target.closest(".time-range");
+    if (range) showLength(range);
+  });
+
   // ActiveFilters: the form does the rest.
   document.addEventListener("click", (e) => {
     const button = e.target.closest("[data-clear]");
