@@ -12,6 +12,7 @@ mod diff;
 mod display;
 mod entries;
 mod forms;
+mod guided;
 mod heatmap;
 mod inputs;
 mod line_chart;
@@ -39,6 +40,7 @@ pub use entries::{CodeField, DurationField, RepeatedFields};
 pub use forms::{
     Checkbox, CheckboxGroup, Field, FileField, HxForm, RadioGroup, SearchBox, Select, TextArea,
 };
+pub use guided::{DateTimeField, PasswordStrength, Wizard};
 pub use heatmap::Heatmap;
 pub use inputs::{DateRange, InlineEdit, NumberField, Rating, Slider};
 pub use line_chart::LineChart;
@@ -77,6 +79,9 @@ insertable!(
     CodeField,
     DurationField,
     RepeatedFields,
+    DateTimeField,
+    PasswordStrength,
+    Wizard,
     AvatarGroup,
     Countdown,
     PersonCard,

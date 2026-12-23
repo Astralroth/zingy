@@ -519,6 +519,16 @@ dialog.picture[open]:has(.turn) { display: flex; flex-direction: column; }
 .transfer li input { flex: none; width: 1.15rem; height: 1.15rem; margin: 0; }
 /* What only works with JavaScript. */
 @media (scripting: none) { .sortable :is(.handle, .button), .choice-grid th input, .transfer :is(.button, [type=search]) { display: none; } }
+.wizard > fieldset + fieldset { margin-top: 1.5rem; }
+.wizard > fieldset > legend { margin-bottom: .75rem; font-size: 1.15rem; }
+/* With the two buttons of the steps there may not be room for all in a line. */
+.actions:has(.wizard-next) { flex-wrap: wrap; }
+.date-time input { width: auto; max-width: 100%; }
+.date-time .hint { margin: 0; }
+.password-strength { position: relative; margin-bottom: 1rem; }
+.field:has(+ .password-strength) { margin-bottom: .35rem; }
+.password-strength meter { display: block; width: 100%; height: 1rem; }
+.password-strength .hint { margin: 0; }
 .number { display: flex; align-items: center; gap: .5rem; }
 .number input { width: 6rem; text-align: center; appearance: textfield; }
 .number input::-webkit-inner-spin-button { appearance: none; }

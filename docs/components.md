@@ -387,6 +387,33 @@ fn allowed(form: &[(String, String)]) -> Vec<(&str, &str)> {
 
 Browsers don't send the disabled cells, so the server must leave them as they were.
 
+`Wizard` splits a long form in steps, and goes in an `HxForm`: it is sent once, at the end. If the
+server answers with errors, it opens on the first step that has one. `DateTimeField` is shown in the
+time zone of whoever is looking and sent in UTC. `PasswordStrength` goes below the field of a new
+password, and is only advice:
+
+```rust
+use zingy::prelude::*;
+
+fn sign_up() -> Html {
+    let steps = Wizard::new()
+        .step("Your account", html! {
+            (Field::new("email", "Email").kind("email").required())
+            (Field::new("password", "Password").kind("password").required())
+            (PasswordStrength::new("password").avoid(["email"]))
+        })
+        .step("Your first day", DateTimeField::new("starts", "It starts")
+            .min("2026-12-22T15:04Z")
+            .to_html());
+    HxForm::new(Hx::post("/sign-up").target("this").swap("outerHTML"), steps.to_html())
+        .without_cancel()
+        .to_html()
+}
+
+assert_eq!(DateTimeField::utc("2026-12-22T15:04:05Z").as_deref(), Some("2026-12-22T15:04Z"));
+assert_eq!(DateTimeField::utc("tomorrow"), None);
+```
+
 `Calendar` puts things on the days of a month, with links to the previous and the next one:
 
 ```rust

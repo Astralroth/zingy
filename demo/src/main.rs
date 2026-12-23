@@ -11,12 +11,12 @@ mod tests;
 mod users;
 
 use axum::{
-    Extension, Router,
+    Extension, Form, Router,
     extract::{Query, State},
     http::StatusCode,
     middleware,
-    response::Redirect,
-    routing::get,
+    response::{IntoResponse, Redirect, Response},
+    routing::{get, post},
 };
 use data::{Database, Role, Settings, User};
 use std::{path::PathBuf, sync::Arc, time::Duration};
@@ -80,6 +80,7 @@ fn routes(state: AppState) -> Router {
         .route("/components/slow", get(slow_component))
         .route("/components/more", get(more_component))
         .route("/components/side", get(side_component))
+        .route("/components/party", post(party))
         .route("/components/regions", get(regions))
         .route("/components/orders", get(orders))
         .merge(account::routes())
@@ -413,6 +414,17 @@ async fn components(State(state): State<AppState>, Extension(user): Extension<Us
         (Card::new(["Ana Rojas", "Eva Díaz", "Inés Mora", "Luis Soto", "Pedro Vera", "Zoé Paz"].iter().zip(1..)
             .fold(TransferList::new("member", "Members of the team"), |list, (name, id)| list.option(id, *name, id % 3 == 0))
             .to_html()).title("Two lists"))
+        (Card::new(party_form(&Party::default(), [None; 2])).title("Form in steps"))
+        (Card::new(DateTimeField::new("meeting", "Meeting").value(after(86400)).min(after(0)).max(after(30 * 86400)).to_html())
+            .title("Date and time"))
+        (Card::new(html! {
+            // Without a window to close, Enter does nothing.
+            form method="dialog" {
+                (Field::new("account", "Email").value("ana.rojas@example.com").id("strength-account"))
+                (Field::new("new-secret", "New password").kind("password").autocomplete("off"))
+                (PasswordStrength::new("new-secret").avoid(["account"]))
+            }
+        }).title("Password strength"))
         (Card::new(numbers(0)).title("Load more"))
         (Card::new(Board::new()
             .column("To do", [html! { "Order the laptops" }, html! { "Renew the licenses" }])
@@ -511,6 +523,56 @@ async fn orders(
     }
     let page = Card::new(view.to_html()).to_html();
     Ok(state.site(&user).page("Orders", "/components", page))
+}
+
+#[derive(Default, serde::Deserialize)]
+struct Party {
+    name: String,
+    starts: String,
+    notes: String,
+}
+
+fn party_form(party: &Party, [name, starts]: [Option<&str>; 2]) -> Html {
+    let steps = Wizard::new()
+        .step(
+            "What",
+            Field::new("name", "Name of the party")
+                .id("party-name")
+                .value(&party.name)
+                .required()
+                .error(name)
+                .to_html(),
+        )
+        .step(
+            "When",
+            DateTimeField::new("starts", "It starts")
+                .value(&party.starts)
+                .error(starts)
+                .to_html(),
+        )
+        .step(
+            "Anything else",
+            TextArea::new("notes", "Notes")
+                .id("party-notes")
+                .value(&party.notes)
+                .to_html(),
+        );
+    account::own_form("/components/party", "Send", steps.to_html())
+}
+
+/// Example of what receives a [`Wizard`]. It doesn't save anything.
+async fn party(Form(party): Form<Party>) -> Response {
+    let starts = DateTimeField::utc(&party.starts);
+    let errors = [
+        party.name.trim().is_empty().then_some("Enter a name."),
+        starts.is_none().then_some("Choose a date and time."),
+    ];
+    let Some(starts) = starts.filter(|_| errors == [None; 2]) else {
+        let form = party_form(&party, errors);
+        return (StatusCode::UNPROCESSABLE_ENTITY, form).into_response();
+    };
+    let toast = Actions::new().toast(Tone::Success, format!("The server received {starts}."));
+    (toast, party_form(&Party::default(), [None; 2])).into_response()
 }
 
 /// In how many seconds from now, for the examples.
