@@ -1,0 +1,88 @@
+# Roadmap
+
+What comes next, in order. There are no dates: each stage is finished when everything under
+"Done when" is true. New components are no longer the priority: there are over a hundred, and
+what is missing is proof that they work everywhere and an easy way for others to use them.
+
+## Today
+
+- The library: components, typed htmx attributes, live updates, sign-in pieces and security
+  headers, without WebAssembly.
+- The demo: requests, customers, users with three roles, emails, attached files, calendar, board
+  and summary, with its data in memory or in SQL Server.
+- `cargo dev`, guides to start a project and to add a screen, and files to deploy behind Caddy,
+  nginx or IIS.
+
+## 1. Proven (0.1)
+
+What is already written, tested where it will be used.
+
+- [ ] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
+      the SQL Server tests.
+- [ ] Install it from scratch on a real server, Windows or Linux, following only
+      `deploy/README.md`, and correct whatever it doesn't say.
+- [ ] Live updates through the chosen proxy, with two people at once.
+- [ ] Compress what is sent. Of the three proxies, only the Caddy file asks for it, and the scripts and
+      styles go from 230 KB to 60.
+- [ ] Emails through a real mail server.
+- [ ] Restore a backup on another computer.
+- [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
+- [ ] A screen reader and Windows high contrast, starting with forms, tables, menus and dialogs.
+- [ ] Browser tests for what the scripts do, which today is only checked by hand.
+
+**Done when** the demo runs on a server, someone else has used it for a week and every push is
+checked without anybody remembering to.
+
+## 2. Easy to adopt (0.2)
+
+So that a second application doesn't begin by copying the demo.
+
+- [ ] A license. Without one, nobody else has permission to use the code.
+- [ ] A command that creates a project, with or without sign-in and SQL Server.
+- [ ] Move from the demo to the library what every application repeats: accounts and sessions,
+      migrations, emails and Excel files, each one optional.
+- [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
+      component.
+- [ ] A page per component, with its example, its code and its options.
+- [ ] Colors, spacing and typeface that can be changed from one short file.
+- [ ] A list of changes per version, and the oldest version of Rust that works.
+
+**Done when** a second real application is built on Zingy without copying files from the demo.
+
+## 3. Safer and larger (0.3)
+
+- [ ] A second step to sign in, with an authenticator app, at least for administrators.
+- [ ] Permissions finer than the three roles, if a real application needs them.
+- [ ] Several copies of the application at once: live updates and the limit on attempts are kept
+      in the memory of each one today.
+- [ ] Emails that survive a restart: closing the application discards those still waiting.
+- [ ] Load tests, with the numbers published: people at once, memory and response times.
+- [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
+- [ ] Scripts and styles by parts, so that a page only loads those of its components.
+- [ ] Scan attached files for viruses, or keep them outside the database.
+- [ ] A security review by someone who hasn't written the code.
+
+**Done when** it holds the expected load on two copies, and the review has nothing serious left.
+
+## 4. Stable (1.0)
+
+- [ ] Go through every public name, and remove or join the components nobody uses.
+- [ ] Promise that a 1.x version never breaks what already works.
+- [ ] Publish it on crates.io.
+- [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version.
+
+**Done when** two applications have been in use for months and updating them takes minutes.
+
+## Not planned
+
+- WebAssembly. Interaction is htmx and a little JavaScript.
+- Pages drawn in the browser, or that work offline.
+- More components without a screen that needs them.
+
+## To decide
+
+| Question | What it changes |
+|---|---|
+| Is it for your own applications or for anyone? | The license, crates.io and how much of stage 2 is needed |
+| Windows or Linux for the first server, and which proxy? | What stage 1 tests first |
+| Only SQL Server, or PostgreSQL too? | Moving the data pieces to the library costs much more with both |
