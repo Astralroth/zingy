@@ -22,7 +22,7 @@ What is already written, tested where it will be used.
 - [x] Run every check on GitHub after each push: format, Clippy, tests on Windows and Linux, and
       the SQL Server tests.
 - [x] A license, before making the repository public: MIT or Apache 2.0.
-- [ ] How to report a security problem, and how to contribute.
+- [x] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
       `deploy/README.md`, and correct whatever it doesn't say.
 - [ ] Live updates through the chosen proxy, with two people at once.

@@ -19,7 +19,8 @@ accounts included: use a database to stay signed in.
 If this folder is synced (OneDrive, Dropbox) or Windows reports `LNK1104` because the
 path is too long, set `CARGO_TARGET_DIR` to a short folder outside it.
 
-[ROADMAP.md](ROADMAP.md) has what comes next.
+[ROADMAP.md](ROADMAP.md) has what comes next. To take part, see
+[CONTRIBUTING.md](CONTRIBUTING.md); for a security problem, [SECURITY.md](SECURITY.md).
 
 ## Usage
 

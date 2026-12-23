@@ -1,0 +1,55 @@
+# Contributing
+
+Problems and ideas are welcome as issues. For a security problem, see
+[SECURITY.md](SECURITY.md).
+
+Before writing something large, open an issue to agree on it. [ROADMAP.md](ROADMAP.md) has what
+comes next and what isn't planned. New components need a screen that uses them.
+
+## Preparing it
+
+You need a stable Rust, 1.100 or later to match what is checked, and nothing else: without a
+database, the demo keeps its data in memory. On Linux, also the OpenSSL headers (`libssl-dev` on
+Debian and Ubuntu) and `pkg-config`.
+
+```sh
+cargo dev                  # http://127.0.0.1:3000, and starts again after each change
+```
+
+## Before sending a change
+
+```sh
+cargo fmt
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+cargo test -p demo -- --ignored    # only if it touches the data: needs SQL Server
+```
+
+GitHub runs them all again on Linux, SQL Server included, and the tests on Windows.
+
+## How it is written
+
+- Code, comments, interface and documentation are in English, in plain words.
+- The simplest thing that works. A new dependency needs a good reason.
+- No WebAssembly, and no inline scripts or styles: the security policy blocks them.
+- What the server can do, it does. The scripts in `zingy.js` only add to a page that already
+  makes sense.
+- Everything can be used with the keyboard and on a phone 360 pixels wide, in light and dark.
+- Built-in texts can be changed, so that they can be translated.
+- A migration that has already run is never edited: add another.
+- Comments say why, not what.
+
+## A new component
+
+1. Its file or its place in `zingy/src/components/`, and its lines in `mod.rs`.
+2. Tests next to it, including that it escapes what people write.
+3. An example in the demo, at `/components`, and another in `docs/components.md`, which is
+   built with the tests.
+4. Its name in the tables of `README.md`.
+
+[docs/new-screen.md](docs/new-screen.md) explains how to add a screen to the demo.
+
+## License
+
+What you contribute is under the same terms as Zingy: MIT or Apache 2.0, as
+[README.md](README.md#license) says.
