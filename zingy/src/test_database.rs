@@ -174,7 +174,15 @@ pub(crate) async fn run(db: &Database, sql: &str) {
 
 /// How many rows a table has. After its name there can be a `WHERE`.
 pub(crate) async fn count(db: &Database, table: &str) -> i64 {
-    let sql = format!("SELECT COUNT(*) AS total FROM {table}");
+    let lock = match db {
+        // Without locking the table, it can miss a row that is changing at that moment.
+        #[cfg(feature = "sqlserver")]
+        Database::SqlServer(_) => "WITH (TABLOCK)",
+        #[allow(unreachable_patterns)] // With only SQL Server.
+        _ => "",
+    };
+    let (table, rest) = table.split_once(' ').unwrap_or((table, ""));
+    let sql = format!("SELECT COUNT(*) AS total FROM {table} {lock} {rest}");
     match db {
         #[cfg(feature = "postgres")]
         Database::Postgres(pool) => {
