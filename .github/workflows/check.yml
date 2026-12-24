@@ -54,7 +54,8 @@ jobs:
       - run: cargo fmt --check
       - run: node --check zingy/assets/zingy.js && node --check site/assets/static.js
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo doc --locked --no-deps -p zingy
+      - run: cargo clippy --locked -p zingy --all-features --all-targets -- -D warnings
+      - run: cargo doc --locked --no-deps -p zingy --all-features
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo test --locked --workspace

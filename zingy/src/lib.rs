@@ -22,6 +22,8 @@ mod assets;
 pub mod auth;
 mod client;
 pub mod components;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod database;
 mod error;
 mod hx;
 mod live;
@@ -30,6 +32,8 @@ mod security;
 mod site;
 
 pub use client::ClientIp;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+pub use database::Database;
 pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use live::Live;
