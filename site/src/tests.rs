@@ -1,4 +1,5 @@
 use super::*;
+use axum::routing::post;
 use std::collections::{BTreeSet, VecDeque};
 use zingy::testing::TestApp;
 
@@ -54,6 +55,23 @@ async fn no_link_is_broken() {
         "{}",
         seen.len()
     );
+}
+
+/// Without an email nothing is added. With one, a message says so.
+#[tokio::test]
+async fn adds_a_contact() {
+    let routes = Router::new().route("/contacts", post(snippets::add_contact));
+    let app = TestApp::new(routes);
+
+    let wrong = app.post("/contacts").form([("name", "Ana")]).hx().await;
+    wrong.assert_status(422).assert_text("Enter a valid email");
+
+    let sent = [("name", "Ana"), ("email", "ana@example.com")];
+    let added = app.post("/contacts").form(sent).hx().await;
+    let message = "Ana was added, with ana@example.com.";
+    added
+        .assert_status(200)
+        .assert_toast(Tone::Success, message);
 }
 
 #[tokio::test]

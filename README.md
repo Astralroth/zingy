@@ -69,8 +69,12 @@ html! {
 
 ## Works with your database
 
-Zingy doesn't connect to any database, so it doesn't choose one for you: use the Rust library you
-prefer. These examples are the same list of tasks. The page, the form and the answers are in
+Zingy works without a database and with any one: you make the connection and write the queries, with
+the Rust library you prefer. It is not an ORM. For PostgreSQL, MySQL and SQL Server it can also apply
+your migrations when the application starts, with `Migrations` and the feature `postgres`, `mysql` or
+`sqlserver`.
+
+These examples are the same list of tasks. The page, the form and the answers are in
 [one file](examples/src/lib.rs) that they share; only the queries change:
 
 | Database | Library | Example | Tested with |
@@ -88,6 +92,11 @@ DATABASE_URL=mysql://user:password@127.0.0.1/tasks cargo run -p examples --bin m
 
 In PowerShell, set the variable first: `$env:DATABASE_URL = 'postgres://…'`. SQL Server has its own
 variables, which its file explains. After each push to `main`, GitHub runs the three.
+
+## Testing your application
+
+With the feature `testing`, only in `[dev-dependencies]`, `zingy::testing::TestApp` asks your routes
+as a browser would, without a network, and checks what they answer.
 
 ## Database of the demo
 
@@ -204,6 +213,9 @@ the tests.
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `TodoList` (tasks to tick), `VoteButtons` (yes or no, or a like), `Actions::toast` |
 
+With `Fields`, a form is declared once: from there come the form to fill in, what was sent with its
+type, and the same form with its errors.
+
 [The site](https://astralroth.github.io/zingy/components) has a page for each one, and [docs/components.md](docs/components.md) puts them to work
 together. The demo has them all on one page, `/components`, to try them out. `Lazy` requests a slow part of a page once the rest
 is on screen:
@@ -230,6 +242,7 @@ impl maud::ToHtml for Greeting {
 
 Built-in texts default to English. To change them:
 
+- What `Fields` says about what is wrong: `FormTexts`, with `Fields::texts`.
 - `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.
 - Forms: `Field::reveal_texts`, `NumberField::texts`, `MoneyField::invalid_text`, `Rating::texts`, `DateRange::texts`, `TimeRange::texts`, `TimeRange::notes`, `DurationField::texts`, `MaskedField::hint`, `TagsField::hint`, `TagsField::texts`, `SignatureField::texts`, `RepeatedFields::texts`, `EditableTable::texts`, `EditableTable::empty_text`, `SortableList::texts`, `ChoiceGrid::all_text`, `TransferList::titles`, `TransferList::texts`, `Wizard::texts`, `PasswordStrength::texts`, `InlineEdit::save_text`, `HxForm::save_text`, `HxForm::cancel_text`, `HxForm::sending_text`,
   `Autocomplete::remove_text`, `Options::empty_text` and `SearchBox::label`.

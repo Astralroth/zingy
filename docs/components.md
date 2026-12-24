@@ -49,6 +49,48 @@ fn form(name: &str, error: Option<&str>) -> Html {
 - For files, `FileField` and `HxForm::with_files`. With `drop_area`, they can be dropped on it.
 - `Field` with `kind("password")` has a button to see what was typed.
 
+### Declared once
+
+With `Fields`, a function declares the form, and from there come the form to fill in, what was sent
+with its type, and the same form with its errors. The rules are those of each component.
+
+```rust
+use axum::{Form, response::{IntoResponse, Response}};
+use zingy::prelude::*;
+
+struct Item { name: String, active: bool }
+
+fn fields(f: &mut Fields, item: &Item) -> Item {
+    Item {
+        name: f.add(Field::new("name", "Name").required().max_length(80), &item.name),
+        active: f.add(Checkbox::new("active", "Active"), item.active),
+    }
+}
+
+fn view(form: Fields) -> Response {
+    let hx = Hx::post("/items").target("this").swap("outerHTML");
+    let body = HxForm::new(hx, form.to_html()).without_cancel();
+    (form.status(), body.to_html()).into_response()
+}
+
+async fn new() -> Response {
+    let blank = Item { name: String::new(), active: true };
+    view(Fields::new(|f| fields(f, &blank)))
+}
+
+async fn create(Form(sent): Form<Vec<(String, String)>>) -> Response {
+    let blank = Item { name: String::new(), active: true };
+    match Fields::read(sent, |f| fields(f, &blank)) {
+        // Save `item` here.
+        Ok((item, _)) => html! { p { (item.name) " was saved." } }.into_response(),
+        Err(form) => view(form),
+    }
+}
+```
+
+`Fields::read` also gives the form when all is right, to add with `error` what only the database
+knows.
+
 ### Changing a text in place
 
 `InlineEdit` turns into a field with a click. The server answers with another one:

@@ -104,6 +104,45 @@ async fn create_customer(Form(customer): Form<Customer>) -> Result<Response, Web
     Ok((actions, customer_form("", None)).into_response())
 }
 
+struct Contact {
+    name: String,
+    email: String,
+}
+
+/// The form of a contact, with `c` as it is now.
+fn contact_fields(f: &mut Fields, c: &Contact) -> Contact {
+    let email = Field::new("email", "Email").kind("email").required();
+    Contact {
+        name: f.add(
+            Field::new("name", "Name").required().max_length(80),
+            &c.name,
+        ),
+        email: f.add(email, &c.email),
+    }
+}
+
+fn contact_form(form: &Fields) -> Html {
+    let hx = Hx::post("/contacts").target("this").swap("outerHTML");
+    HxForm::new(hx, form.to_html()).without_cancel().to_html()
+}
+
+pub async fn add_contact(Form(sent): Form<Vec<(String, String)>>) -> Response {
+    let blank = Contact {
+        name: String::new(),
+        email: String::new(),
+    };
+    match Fields::read(sent, |f| contact_fields(f, &blank)) {
+        Err(form) => (form.status(), contact_form(&form)).into_response(),
+        Ok((contact, _)) => {
+            // Save it here.
+            let text = format!("{} was added, with {}.", contact.name, contact.email);
+            let empty = Fields::new(|f| contact_fields(f, &blank));
+            let actions = Actions::new().toast(Tone::Success, text);
+            (actions, contact_form(&empty)).into_response()
+        }
+    }
+}
+
 fn customer_list(names: &[String]) -> Html {
     html! {
         ul hx-get="/customers/list" hx-trigger="customers-changed from:body" {

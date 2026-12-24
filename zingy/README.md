@@ -59,15 +59,20 @@ form and its errors, is the next step.
 - **Components**: forms, tables, charts, calendars, menus and messages. Each one is a type that goes
   in `html!` with `(component)`. [The guide](https://github.com/Astralroth/zingy/blob/main/docs/components.md)
   puts them to work.
+- **Forms declared once**: `Fields` gives the form to fill in, the typed values sent and the form
+  with its errors.
+- **Migrations**: with the feature `postgres`, `mysql` or `sqlserver`, your tables are created in
+  steps when the application starts.
+- **Tests**: with the feature `testing`, `zingy::testing` asks your application as a browser would.
 - **Typed htmx**: `Hx` for the requests, and `Actions` for the messages and events of the answers.
 - **The page around them**: `Site` has the menu, the search, the errors and light and dark.
 - **Live updates**: with `Live`, what someone changes appears in the pages that others have open.
 - **Security**: escaped texts, a strict content policy, protection against requests from other
   sites, passwords with Argon2id and session cookies.
 
-It doesn't connect to any database, so it works with the one you want: there are
-[examples](https://github.com/Astralroth/zingy/tree/main/examples) with SQL Server, PostgreSQL and
-MySQL.
+It works without a database and with any one: you make the connection and write the queries. There
+are [examples](https://github.com/Astralroth/zingy/tree/main/examples) with SQL Server, PostgreSQL
+and MySQL, and for those three it can also apply your migrations. It is not an ORM.
 
 Zingy is young: what is public may still change between versions 0.x.
 

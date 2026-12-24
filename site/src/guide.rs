@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 8] = [
+pub const CHAPTERS: [Chapter; 9] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -51,6 +51,12 @@ pub const CHAPTERS: [Chapter; 8] = [
         url: "/docs/databases",
         summary: "The same application in SQL Server, PostgreSQL and MySQL.",
         content: databases,
+    },
+    Chapter {
+        title: "Tests",
+        url: "/docs/tests",
+        summary: "Your application, asked as a browser would, without a network.",
+        content: tests,
     },
     Chapter {
         title: "Colors and languages",
@@ -185,6 +191,14 @@ fn changes() -> Html {
             typed and the error next to its field:"))
         (snippet("fn customer_form("))
         (snippet("async fn create_customer("))
+        h3 { "Declared once" }
+        (text("With [`Fields`], a function declares the form. From there come the form to fill in, what was \
+            sent with its type, and the same form with its errors. The rules are those of each component, \
+            and [`FormTexts`] has what it says when one isn't met."))
+        (snippet("struct Contact"))
+        (snippet("fn contact_fields("))
+        (snippet("fn contact_form("))
+        (snippet("pub async fn add_contact("))
         h2 { "Saying what happened" }
         (text("[`Actions`] travels with the answer. `toast` shows a message for a few seconds, and `event` \
             tells the rest of the page that something changed."))
@@ -248,8 +262,8 @@ fn databases() -> Html {
         ]
     };
     html! {
-        (text("Zingy doesn't connect to any database, so it doesn't choose one for you: use the Rust \
-            library you prefer.\n\nThis is the same list of tasks in three of them. The page, the form \
+        (text("Zingy works without a database and with any one: you make the connection and write the queries, \
+            with the Rust library you prefer. It is not an ORM.\n\nThis is the same list of tasks in three of them. The page, the form \
             and the answers don't change, only the queries:"))
         (queries())
         h2 { "Begin with one" }
@@ -263,9 +277,37 @@ fn databases() -> Html {
             .row(example("MySQL", "sqlx", "mysql.rs")))
         p {}
         (text("GitHub runs the three against their real databases after each change."))
+        h2 { "Tables that create themselves" }
+        (text("For these three, [`Migrations`] applies the changes to your tables in order and once each. Turn \
+            on the feature of yours, `postgres`, `mysql` or `sqlserver`, give [`Database`] the pool that you \
+            already have and run them when the application starts, before serving:"))
+        (code::rust("const MIGRATIONS: &[(&str, &str)] = &[\n    (\"001_tasks\", include_str!(\"../migrations/001_tasks.sql\")),\n    (\"002_done\", include_str!(\"../migrations/002_done.sql\")),\n];\n\nasync fn prepare(pool: sqlx::PgPool) -> Result<(), WebError> {\n    Migrations::new(MIGRATIONS).run(&Database::from(pool)).await\n}"))
+        (text("Never edit one that has already run: add another at the end of the list. If several copies of the \
+            application start at once, one applies them and the others wait.\n\nEach one goes in a \
+            transaction. MySQL saves everything so far on each `CREATE`, `ALTER` or `DROP`, so there give \
+            each of those statements its own migration."))
         h2 { "When it fails" }
         (text("Return a [`WebError`]. With `Internal`, the reason goes to the log of the server and whoever \
             is looking only knows that something failed. `Busy` is for when it doesn't answer in time."))
+    }
+}
+
+fn tests() -> Html {
+    let test = code::item(include_str!("tests.rs"), "async fn adds_a_contact(");
+    html! {
+        (text("[`TestApp`] asks your application as a browser would, without a network or a port. Turn on the \
+            feature `testing` of Zingy only in `[dev-dependencies]`."))
+        (text("Give it the same routes that you give to [`serve`]. This one checks the form of contacts:"))
+        (code::rust(&test.expect("it is in tests.rs")))
+        p { "The form is the one of " a href="/docs/changes" { "Changing part of a page" } "." }
+        h2 { "Asking" }
+        (text("`get`, `post`, `put` and `delete` begin a request, and `.await` sends it. `form` adds fields, \
+            `file` a file and `hx` asks as htmx does. Cookies are kept, and `another_person` is someone else \
+            using the application at once."))
+        h2 { "Checking" }
+        (text("The answer has checks for the status, the text, the HTML, the toast, the events and where it \
+            sends the browser, since redirects aren't followed. When one fails, the message has the request, \
+            the status and the body."))
     }
 }
 

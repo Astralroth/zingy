@@ -69,7 +69,7 @@ pub fn landing() -> Html {
             }
             section {
                 h2 { "Your database, not ours" }
-                p.lead { "Zingy doesn't connect to any. This is the same application in three: only the queries change, and all of them are tested against the real database." }
+                p.lead { "Zingy works with any one, and the queries are yours. This is the same application in three: only the queries change, and all of them are tested against the real database." }
                 (guide::queries())
                 p { a href="/docs/databases" { "How the examples are made" } }
             }
