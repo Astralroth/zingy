@@ -1,4 +1,4 @@
-import { example, expect, open, test, toast } from "../test.js";
+import { arrived, example, expect, open, test, toast } from "../test.js";
 
 test("choosing rows of a table", async ({ page }) => {
   const part = await example(page, "table");
@@ -64,8 +64,10 @@ test("more of a list arrives, and the focus goes to the first new one", async ({
   await more.focus();
   await page.keyboard.press("Enter");
   await expect(part.getByText("Item 4")).toBeFocused();
+  await arrived(page);
   await more.click();
   await expect(part.getByText("Item 9")).toBeVisible();
+  await arrived(page);
   await more.click();
   await expect(part.getByText("Item 12")).toBeVisible();
   await expect(more).toHaveCount(0);
@@ -109,6 +111,7 @@ test.describe("tasks", () => {
     await expect(input).toHaveValue("");
     await expect(input).toBeFocused();
     await expect(status).toHaveText("2 left");
+    await arrived(page);
     await part.getByRole("checkbox", { name: "Water the plants" }).check();
     await expect(status).toHaveText("1 left");
     const remove = part.getByRole("button", { name: "Delete: Call the supplier" });

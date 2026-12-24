@@ -1,4 +1,4 @@
-import { example, expect, open, test, toast } from "../test.js";
+import { arrived, example, expect, open, test, toast } from "../test.js";
 
 test.describe("a menu", () => {
   test("opens with the keyboard, and Escape gives the focus back", async ({ page }) => {
@@ -139,20 +139,28 @@ test.describe("light and dark", () => {
 });
 
 test("a vote can be given, changed and taken back", async ({ page }) => {
+  await page.clock.install();
   const part = await example(page, "vote-buttons");
-  const [yes, no] = ["Yes", "No"].map((name) => part.getByRole("button", { name }));
-  const saved = () => page.waitForResponse("/votes/useful");
-  let answer = saved();
+  const group = part.getByRole("group", { name: "Was this useful?" });
+  const [yes, no] = ["Yes", "No"].map((name) => group.getByRole("button", { name }));
+  const isSaved = async (vote) => {
+    await expect(group).toHaveAttribute("data-saved", vote);
+    await arrived(page);
+  };
   await yes.click();
   await expect(yes).toHaveAttribute("aria-pressed", "true");
   await expect(yes).toContainText("13");
-  await answer;
-  answer = saved();
+  await isSaved("yes");
   await no.click();
   await expect(yes).toContainText("12");
   await expect(no).toContainText("4");
-  await answer;
-  await expect(no).toHaveAttribute("aria-pressed", "true");
+  await isSaved("no");
+  // Any sooner, it would be the second click of a double one.
+  await page.clock.fastForward(1000);
+  await no.click();
+  await expect(no).toHaveAttribute("aria-pressed", "false");
+  await expect(no).toContainText("3");
+  await isSaved("");
 });
 
 test.describe("with a server that fails", () => {

@@ -111,6 +111,8 @@ test("the tour goes back and forth, and starts only once by itself", async ({ pa
   await expect(tour).toContainText("1 of 2");
   await page.keyboard.press("Escape");
   await expect(tour).toBeHidden();
+  // The browser says that it has closed a bit after hiding it, and then it is written down.
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).join())).toContain("zingy-tour-");
   await open(page, page.url());
   await expect(tour).toBeHidden();
   await part.getByRole("button", { name: "Take the tour" }).click();

@@ -1,4 +1,4 @@
-import { expect, open, person, test } from "../test.js";
+import { arrived, expect, open, person, test } from "../test.js";
 
 // Nobody has signed in yet: closing the session of the others would leave them outside.
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -16,6 +16,7 @@ test("someone signs in where they were going, and signs out", async ({ page }) =
   await expect(email).toHaveValue(person.email);
   await expect(password).toHaveValue("");
   await expect(password).toHaveAttribute("type", "password");
+  await arrived(page);
   await password.fill(person.password);
   await password.press("Enter");
   await expect(page.getByRole("heading", { name: "Customers", level: 1 })).toBeVisible();

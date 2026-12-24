@@ -39,6 +39,10 @@ export const open = async (page, url) => {
   await page.evaluate(() => new Promise((done) => setTimeout(done, 1)));
 };
 
+// What has just arrived does nothing yet: htmx prepares it 20 ms later. Nobody is that fast, except
+// a test, so this goes before pressing something that arrived or changed.
+export const arrived = (page) => expect(page.locator(".htmx-added")).toHaveCount(0);
+
 // The example of a component, which is the first thing in its page.
 export const example = async (page, name) => {
   await open(page, `/components/${name}`);

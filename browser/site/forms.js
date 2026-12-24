@@ -1,4 +1,4 @@
-import { example, expect, test, toast } from "../test.js";
+import { arrived, example, expect, test, toast } from "../test.js";
 
 test("a form comes back with its error and what was typed", async ({ page }) => {
   const part = await example(page, "hx-form");
@@ -9,6 +9,7 @@ test("a form comes back with its error and what was typed", async ({ page }) => 
   await expect(name).toHaveValue("Ana");
   await expect(text).toHaveAttribute("aria-invalid", "true");
   await expect(text).toHaveAccessibleDescription(/Write something first\./);
+  await arrived(page);
   await text.fill("Hello");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");

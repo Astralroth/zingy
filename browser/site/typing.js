@@ -101,9 +101,9 @@ test.describe("labels", () => {
     const input = part.getByRole("combobox", { name: "Labels" });
     await input.pressSequentially("Heavy,");
     expect(await sent(part, "tag")).toEqual(["Fragile", "Office", "Heavy", ""]);
-    await input.pressSequentially("fragile");
+    await input.pressSequentially("FRAGILE");
     await page.keyboard.press("Enter");
-    await expect(part.getByRole("status")).toContainText("fragile");
+    await expect(part.getByRole("status")).toContainText("FRAGILE");
     await expect(part.getByRole("listitem")).toHaveCount(3);
     await input.fill("one, two, three,");
     await expect(part.getByRole("listitem")).toHaveCount(5);
