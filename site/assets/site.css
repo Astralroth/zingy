@@ -1,0 +1,102 @@
+/* Only what this site adds. The components look as they do in any application. */
+:root {
+  --zest: #d6f04a;
+  --ink: #18210b;
+  --code-keyword: light-dark(#8a2874, #eaa0dc);
+  --code-string: light-dark(#17693a, #8fdcab);
+  --code-type: light-dark(#1a5fb4, #8fc0ff);
+  --code-number: light-dark(#8a5300, #f0bf6a);
+}
+
+/* Code. */
+.source { margin: 0 0 1.25rem; position: relative; }
+.source .button { padding: .2rem .6rem; font-size: .85rem; }
+.source:not(:has(figcaption)) .button { position: absolute; top: .5rem; right: .5rem; opacity: 0; }
+.source:is(:hover, :focus-within) .button { opacity: 1; }
+@media (hover: none) { .source .button { opacity: 1; } }
+.code-block.source pre { padding: .9rem 1rem; line-height: 1.55; background: var(--surface); }
+.code-block.source code { font-size: .85rem; }
+.c-comment { color: var(--muted); }
+.c-keyword { color: var(--code-keyword); }
+.c-string { color: var(--code-string); }
+.c-type, .c-macro { color: var(--code-type); }
+.c-number { color: var(--code-number); }
+:is(p, li, td, dd, h2, .lead) > code { font-family: ui-monospace, "Cascadia Code", monospace; font-size: .9em; overflow-wrap: anywhere; }
+
+/* Pages with the menu at the side: the title goes with the content. */
+main:has(> .with-side-nav) { max-width: 78rem; }
+main > .with-side-nav > div { min-width: 0; }
+.lead { max-width: 65ch; margin: 0 0 1.5rem; font-size: 1.1rem; color: var(--muted); }
+.prose > :is(p, ul) { max-width: 70ch; }
+.prose h2, .with-side-nav > div > h2 { margin-top: 2.25rem; font-size: 1.35rem; }
+.prose li { margin-bottom: .35rem; }
+.example { margin-bottom: 1rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); container-type: inline-size; }
+.example > :last-child { margin-bottom: 0; }
+@media (width > 48rem) {
+  main:has(> .with-side-nav) { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0 2.5rem; padding-top: 2rem; }
+  main > .with-side-nav { display: contents; }
+  main:has(> .with-side-nav) > h1 { grid-column: 2; grid-row: 1; }
+  main > .with-side-nav > .side-nav { grid-row: 1 / 3; align-self: start; position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow-y: auto; scrollbar-width: thin; }
+  main > .with-side-nav > div { grid-column: 2; }
+}
+
+.catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.catalog a { display: block; height: 100%; padding: .9rem 1rem; color: inherit; text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.catalog a:hover { border-color: var(--primary); }
+.catalog strong { display: block; color: var(--primary); }
+.catalog span { font-size: .9rem; color: var(--muted); }
+.index { padding: 0; list-style: none; }
+.index li { padding: .5rem 0; border-bottom: 1px solid var(--border); }
+
+.api { margin-top: 2.5rem; }
+.api h2 { padding-bottom: .5rem; border-bottom: 1px solid var(--border); font-size: 1.35rem; }
+.api dl { margin: 1rem 0 0; }
+.api dt { overflow-x: auto; }
+.api dd { max-width: 70ch; margin: .15rem 0 1.1rem; color: var(--muted); }
+.api dd p { margin: 0 0 .5rem; }
+.signature, h2 > code { padding: 0; background: none; }
+.signature { font: .85rem/1.55 ui-monospace, "Cascadia Code", monospace; white-space: pre-wrap; }
+.near { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 3rem; }
+.near .after { margin-left: auto; text-align: right; }
+.near .muted { display: block; font-size: .85rem; }
+.foot { margin-top: 3.5rem; padding-top: 1.25rem; font-size: .9rem; color: var(--muted); border-top: 1px solid var(--border); }
+.foot p { margin: 0 0 .35rem; }
+
+/* The first page. */
+main:has(> .landing) { --side: max(1rem, (100% - 72rem) / 2); max-width: none; padding: 0; }
+main:has(> .landing) > h1 { margin: 0; padding: clamp(2.5rem, 7vw, 5.5rem) var(--side) 0; font-size: clamp(2.3rem, 6.2vw, 4.75rem); font-weight: 800; line-height: 1; letter-spacing: -.035em; color: var(--ink); background: var(--zest); text-wrap: balance; }
+.landing > :is(section, footer) { padding-inline: max(1rem, (100% - 72rem) / 2); }
+.landing > section { padding-block: 4rem 0; }
+.landing h2 { max-width: 24ch; margin-bottom: .75rem; font-size: clamp(1.6rem, 3.4vw, 2.4rem); font-weight: 750; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.landing h3 { margin: 0 0 .75rem; font-size: 1rem; }
+.landing > .hero { padding-block: 1.5rem 0; background: linear-gradient(var(--zest) calc(100% - 7rem), transparent 0); }
+.hero > p { max-width: 46ch; margin: 0 0 1.5rem; font-size: 1.2rem; color: var(--ink); }
+.landing :is(.hero, .closing) > .row .button { padding: .7rem 1.2rem; font-weight: 600; color: var(--ink); background: none; border: 2px solid var(--ink); }
+.landing :is(.hero, .closing) > .row .button:first-child { color: var(--zest); background: var(--ink); }
+.landing :is(.hero, .closing) :is(.button, a):focus-visible { outline-color: var(--ink); }
+.show { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); margin-top: 2.75rem; background: var(--surface); border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.show .source { margin: 0; }
+.show .source pre { height: 100%; padding: 1.5rem; border: 0; border-radius: 0; }
+.show .result { padding: 1.5rem; background: var(--background); border-left: 1px solid var(--border); }
+.how ol { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 1rem 2rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.how li { counter-increment: step; min-width: 0; }
+.how li:last-child { grid-area: 1 / 2 / 3; }
+.how h3::before { content: counter(step); display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; margin-right: .6rem; font-size: .9rem; color: var(--ink); background: var(--zest); border-radius: 50%; }
+.pieces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+.piece { min-width: 0; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.piece.wide { grid-column: span 2; }
+.piece h3 { font: .85rem ui-monospace, "Cascadia Code", monospace; }
+.stack { display: grid; align-content: start; gap: 1rem; min-width: 0; }
+.stack > :last-child { flex: 1; }
+.care { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.5rem 2rem; margin: 1.5rem 0 0; }
+.care dt { padding-top: .75rem; font-weight: 700; border-top: 3px solid var(--zest); }
+.care dd { margin: .25rem 0 0; color: var(--muted); }
+.landing > .closing { margin-top: 4.5rem; padding-block: 3.5rem; color: var(--ink); background: var(--zest); }
+.closing p { margin: 0 0 1.25rem; font-size: 1.1rem; }
+.closing > .row a:not(.button) { color: var(--ink); }
+.landing > .foot { margin: 0; padding-block: 1.5rem 2rem; border: 0; }
+@media (width <= 60rem) {
+  .show, .how ol, .pieces { grid-template-columns: minmax(0, 1fr); }
+  .piece.wide, .how li:last-child { grid-area: auto; }
+  .show .result { border-left: 0; border-top: 1px solid var(--border); }
+}

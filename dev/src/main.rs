@@ -1,5 +1,5 @@
 //! `cargo dev`: builds and starts the demo, and does it again when a file changes. The
-//! pages that are open reload on their own.
+//! pages that are open reload on their own. `cargo dev site` does it with the site.
 //!
 //! What follows goes to `cargo build`, such as `cargo dev -j 2`.
 
@@ -12,8 +12,15 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-const PACKAGE: &str = "demo";
-const WATCHED: [&str; 5] = ["zingy", "demo", "Cargo.toml", "Cargo.lock", ".env"];
+const WATCHED: [&str; 7] = [
+    "zingy",
+    "demo",
+    "site",
+    "examples",
+    "Cargo.toml",
+    "Cargo.lock",
+    ".env",
+];
 const PAUSE: Duration = Duration::from_millis(400);
 
 type Files = BTreeMap<PathBuf, (Option<SystemTime>, u64)>;
@@ -23,7 +30,11 @@ fn main() -> io::Result<()> {
         .parent()
         .expect("it is in a workspace");
     env::set_current_dir(root)?;
-    let options: Vec<String> = env::args().skip(1).collect();
+    let mut options: Vec<String> = env::args().skip(1).collect();
+    let package = match options.first().is_some_and(|first| first == "site") {
+        true => options.remove(0),
+        false => "demo".into(),
+    };
     // They leave the program in another folder, and an old one would start.
     let elsewhere = ["--release", "-r", "--profile", "--target"];
     if let Some(option) = options
@@ -36,16 +47,16 @@ fn main() -> io::Result<()> {
     }
     // Cargo leaves every program of the workspace in the same folder.
     let folder = env::current_exe()?.with_file_name("");
-    let built = folder.join(format!("{PACKAGE}{}", env::consts::EXE_SUFFIX));
+    let built = folder.join(format!("{package}{}", env::consts::EXE_SUFFIX));
     // A copy, because Windows doesn't let anyone replace a program that is running.
-    let copy = folder.join(format!("{PACKAGE}-dev{}", env::consts::EXE_SUFFIX));
+    let copy = folder.join(format!("{package}-dev{}", env::consts::EXE_SUFFIX));
 
     let mut running: Option<Child> = None;
     loop {
         // Before building: what changes meanwhile counts for the next time.
         let files = settled();
         let build = Command::new(env!("CARGO"))
-            .args(["build", "-q", "-p", PACKAGE])
+            .args(["build", "-q", "-p", &package])
             .args(&options)
             .status()?;
         if build.success() {

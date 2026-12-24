@@ -1,7 +1,7 @@
 # Components
 
 Create them with `new`, adjust them by chaining methods and insert them in `html!` with
-`(component)`. The demo shows them all at `/components`. Every text is escaped.
+`(component)`. The site, `cargo run -p site`, has a page for each one. Every text is escaped.
 
 ```rust
 use zingy::prelude::*;
@@ -821,4 +821,6 @@ fn order() -> Html {
 The colors are variables at the start of `zingy/assets/zingy.css`, each with its light and
 dark values. `ThemeButton` lets people choose; otherwise, the page follows the system.
 
-The CSP forbids inline scripts and styles, so `style="…"` does nothing: add a class.
+The CSP forbids inline scripts and styles, so `style="…"` does nothing: add a class, and serve
+its style sheet from your application with `Site::stylesheet("/app.css")`. It can also give other
+values to those variables.

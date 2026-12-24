@@ -24,7 +24,7 @@ impl Tone {
     }
 }
 
-/// Button. Without `hx` or `submit` it does nothing on its own.
+/// Does something when pressed. Without `hx` or `submit` it does nothing on its own.
 #[derive(Clone, Debug)]
 pub struct Button {
     text: String,

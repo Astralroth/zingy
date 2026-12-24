@@ -17,14 +17,17 @@ Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and wit
 </details>
 
 - `zingy/`: the library.
+- `site/`: the site that presents Zingy, with its guide, an example of each component and the API.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
-- `demo/`: an application to handle requests and customers, with its data in memory, in
+- `demo/`: where to try everything together: an application to handle requests and customers, with its data in memory, in
   SQL Server or in PostgreSQL.
 - `examples/`: the same small application in SQL Server, PostgreSQL and MySQL.
 
 ```sh
+cargo run -p site          # http://127.0.0.1:3001
 cargo run -p demo          # http://127.0.0.1:3000 (change the port with PORT)
 cargo dev                  # the same, and starts again after each change
+cargo dev site             # so does the site
 cargo test --workspace
 ```
 
@@ -186,8 +189,8 @@ the tests.
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `TodoList` (tasks to tick), `VoteButtons` (yes or no, or a like), `Actions::toast` |
 
-The demo shows them all at `/components`, and [docs/components.md](docs/components.md) has an
-example of each kind. `Lazy` requests a slow part of a page once the rest
+The site has a page for each one, and [docs/components.md](docs/components.md) puts them to work
+together. The demo has them all on one page, `/components`, to try them out. `Lazy` requests a slow part of a page once the rest
 is on screen:
 
 ```rust

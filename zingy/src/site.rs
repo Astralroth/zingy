@@ -40,6 +40,8 @@ pub struct Site {
     links: Vec<(String, String)>,
     account: Option<Html>,
     banner: Option<Banner>,
+    description: Option<String>,
+    styles: Vec<String>,
     cancel: String,
     discard: [String; 2],
     menu: String,
@@ -58,6 +60,8 @@ impl Site {
             links: Vec::new(),
             account: None,
             banner: None,
+            description: None,
+            styles: Vec::new(),
             cancel: "Cancel".into(),
             discard: [
                 "What you typed will be lost.".into(),
@@ -92,6 +96,19 @@ impl Site {
     /// Notice above the title of every page.
     pub fn banner(mut self, banner: Banner) -> Self {
         self.banner = Some(banner);
+        self
+    }
+
+    /// What search engines and shared links say about the page.
+    pub fn description(mut self, text: impl Into<String>) -> Self {
+        self.description = Some(text.into());
+        self
+    }
+
+    /// Address of a style sheet of your own. It goes after the one of Zingy, so it can change
+    /// its colors: they are variables, such as `--primary`. It can be called several times.
+    pub fn stylesheet(mut self, url: impl Into<String>) -> Self {
+        self.styles.push(url.into());
         self
     }
 
@@ -157,10 +174,14 @@ impl Site {
                     meta name="htmx-config" content=(HTMX_CONFIG);
                     @if let Some(url) = &self.live { meta name="zingy-live" content=(url); }
                     title { (title) " · " (self.name) }
+                    @if let Some(text) = &self.description {
+                        meta name="description" content=(text);
+                    }
                     link rel="icon" href="data:,";
                     // Without `defer`: it goes before anything is drawn.
                     script src={ "/_zingy/theme.js?v=" (v) } {}
                     link rel="stylesheet" href={ "/_zingy/zingy.css?v=" (v) };
+                    @for url in &self.styles { link rel="stylesheet" href=(url); }
                     script src={ "/_zingy/htmx.js?v=" (v) } defer {}
                     script src={ "/_zingy/zingy.js?v=" (v) } defer {}
                     @if STARTED.is_some() { script src={ "/_zingy/reload.js?v=" (v) } defer {} }
@@ -234,6 +255,14 @@ mod tests {
         let page = Site::new("A").banner(banner).page("T", "/", html! {});
         let page = page.into_string();
         assert!(page.find("Closed tomorrow").unwrap() < page.find("<main").unwrap());
+    }
+
+    #[test]
+    fn own_styles_go_after_the_ones_of_zingy() {
+        let site = Site::new("A").stylesheet("/own.css").description("\"Hi\"");
+        let page = site.page("T", "/", html! {}).into_string();
+        assert!(page.find("zingy.css").unwrap() < page.find("href=\"/own.css\"").unwrap());
+        assert!(page.contains("name=\"description\" content=\"&quot;Hi&quot;\""));
     }
 
     #[test]

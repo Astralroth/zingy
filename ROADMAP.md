@@ -45,6 +45,8 @@ So that a second application doesn't begin by copying the demo.
       choose.
 - [x] PostgreSQL in the demo, besides SQL Server, with the same tests.
 - [x] The same small application in SQL Server, PostgreSQL and MySQL, in `examples/`.
+- [x] A site with the guide, an example of each component and the API, in `site/`.
+- [ ] Put the site on the internet.
 - [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
 - [ ] Move from the demo to the library what every application repeats: accounts and sessions,
       migrations, emails and Excel files, each one optional.

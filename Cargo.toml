@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["zingy", "demo", "dev", "examples"]
+members = ["zingy", "demo", "dev", "examples", "site"]
 default-members = ["zingy", "demo"]
 
 [workspace.package]

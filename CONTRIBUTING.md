@@ -28,6 +28,9 @@ cargo test -p demo -- --ignored    # only if it touches the data: needs both dat
 GitHub runs them all again on Linux, databases included, and the tests on Windows. If you only
 have SQL Server or PostgreSQL, add `sql_server` or `postgres` at the end to run its own.
 
+A new component needs an example in `site/src/examples/` and its line in `site/src/catalog.rs`. The
+site takes the rest from the comments of its source, and a test fails if one is missing.
+
 What changes in one database changes in the others: each has its queries in `demo/src/data/` and
 its migrations in `demo/migrations/`, and all of them pass the same checks.
 

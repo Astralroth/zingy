@@ -1,0 +1,361 @@
+//! The reference, read from the source of Zingy: it can't say anything else than the code.
+
+use crate::code;
+use std::sync::LazyLock;
+use zingy::prelude::*;
+
+/// Something public of Zingy.
+pub struct Entry {
+    pub name: String,
+    /// `auth::` for what is in that module.
+    pub path: &'static str,
+    pub docs: String,
+    /// How it is written, if it says something: an `enum`, a function or public fields.
+    pub definition: Option<String>,
+    pub methods: Vec<Method>,
+}
+
+pub struct Method {
+    pub signature: String,
+    pub docs: String,
+}
+
+impl Method {
+    pub fn name(&self) -> &str {
+        let rest = self
+            .signature
+            .split("fn ")
+            .nth(1)
+            .unwrap_or(&self.signature);
+        rest.split(['(', '<']).next().unwrap_or(rest)
+    }
+}
+
+macro_rules! sources {
+    ($($file:literal),* $(,)?) => {
+        [$(($file, include_str!(concat!("../../zingy/src/", $file, ".rs")))),*]
+    };
+}
+
+const SOURCES: [(&str, &str); 40] = sources![
+    "lib",
+    "site",
+    "hx",
+    "live",
+    "error",
+    "auth",
+    "client",
+    "log",
+    "components/amounts",
+    "components/autocomplete",
+    "components/basics",
+    "components/board",
+    "components/calendar",
+    "components/charts",
+    "components/choosing",
+    "components/content",
+    "components/diagrams",
+    "components/diff",
+    "components/display",
+    "components/entries",
+    "components/exploring",
+    "components/forms",
+    "components/grids",
+    "components/guidance",
+    "components/guided",
+    "components/heatmap",
+    "components/inputs",
+    "components/line_chart",
+    "components/lists",
+    "components/more_charts",
+    "components/navigation",
+    "components/people",
+    "components/planning",
+    "components/showing",
+    "components/structure",
+    "components/text",
+    "components/typing",
+    "components/wayfinding",
+    "components/working",
+    "components/writing",
+];
+
+/// In alphabetical order.
+pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
+    let mut all: Vec<_> = SOURCES
+        .iter()
+        .flat_map(|(file, source)| {
+            let functions = matches!(*file, "lib" | "auth");
+            read(
+                source,
+                if *file == "auth" { "auth::" } else { "" },
+                functions,
+            )
+        })
+        .collect();
+    all.sort_by_key(|entry| entry.name.to_lowercase());
+    all
+});
+
+pub fn find(name: &str) -> Option<&'static Entry> {
+    ENTRIES.iter().find(|entry| entry.name == name)
+}
+
+/// `KeyFigures` as `key-figures`.
+pub fn slug(name: &str) -> String {
+    let mut slug = String::new();
+    for c in name.chars() {
+        if c.is_uppercase() && !slug.is_empty() {
+            slug.push('-');
+        }
+        slug.push(if c == '_' {
+            '-'
+        } else {
+            c.to_ascii_lowercase()
+        });
+    }
+    slug
+}
+
+/// It relies on the format that `cargo fmt` leaves: what is public starts at the beginning of
+/// the line, and the methods four spaces after it.
+fn read(source: &str, path: &'static str, functions: bool) -> Vec<Entry> {
+    let mut entries: Vec<Entry> = Vec::new();
+    let mut docs = Vec::new();
+    // The one whose methods are being read.
+    let mut current = None;
+    let mut lines = source.lines();
+    while let Some(line) = lines.next() {
+        let text = line.trim_start();
+        let method = line.starts_with("    pub ") && current.is_some();
+        let kind = ["pub struct ", "pub enum ", "pub fn ", "pub async fn "]
+            .into_iter()
+            .find(|kind| line.starts_with(kind));
+        if let Some(doc) = text.strip_prefix("///") {
+            docs.push(doc.strip_prefix(' ').unwrap_or(doc));
+            continue;
+        } else if text.starts_with("#[") {
+            continue;
+        } else if let Some(kind) = kind {
+            let function = kind.ends_with("fn ");
+            let name = line[kind.len()..]
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or_default();
+            if !function || functions {
+                let definition = match function {
+                    true => Some(signature(line, &mut lines)),
+                    false => definition(line, &mut lines),
+                };
+                entries.push(Entry {
+                    name: name.into(),
+                    path,
+                    docs: docs.join("\n"),
+                    definition,
+                    methods: Vec::new(),
+                });
+            }
+        } else if let Some(rest) = line.strip_prefix("impl") {
+            let name = rest
+                .trim_start()
+                .split([' ', '<'])
+                .next()
+                .unwrap_or_default();
+            current = entries.iter().position(|entry| entry.name == name);
+            if line.contains(" for ") {
+                current = None;
+            }
+        } else if line == "}" {
+            current = None;
+        } else if let Some(entry) = current.filter(|_| method) {
+            entries[entry].methods.push(Method {
+                signature: signature(text, &mut lines),
+                docs: docs.join("\n"),
+            });
+        }
+        docs.clear();
+    }
+    entries
+}
+
+/// Up to where the code starts.
+fn signature<'a>(first: &'a str, lines: &mut impl Iterator<Item = &'a str>) -> String {
+    let mut all = vec![first];
+    while !all
+        .last()
+        .is_some_and(|line| line.ends_with(['{', ';', '}']))
+    {
+        let Some(line) = lines.next() else { break };
+        all.push(line);
+    }
+    // Those that take several lines are inside something, except the first.
+    let spaces = |line: &str| line.len() - line.trim_start().len();
+    let extra = all.last().map_or(0, |last| spaces(last));
+    let all: Vec<_> = all
+        .iter()
+        .map(|line| line.get(extra.min(spaces(line))..).unwrap_or(line))
+        .collect();
+    let all = all.join("\n");
+    all.trim_end_matches(['{', ';']).trim_end().into()
+}
+
+/// The enums as they are, and the structs only if something in them is public.
+fn definition<'a>(first: &'a str, lines: &mut impl Iterator<Item = &'a str>) -> Option<String> {
+    if first.ends_with(';') || first.ends_with('}') {
+        return first.contains("(pub ").then(|| first.into());
+    }
+    let inside: Vec<_> = lines.take_while(|line| *line != "}").collect();
+    let is_enum = first.starts_with("pub enum");
+    if !is_enum && !inside.iter().any(|line| line.starts_with("    pub ")) {
+        return None;
+    }
+    let shown = inside.iter().filter(|line| {
+        let text = line.trim_start();
+        is_enum || text.starts_with("pub ") || text.starts_with("///")
+    });
+    let shown: Vec<_> = shown
+        .filter(|line| !line.trim_start().starts_with("#["))
+        .copied()
+        .collect();
+    Some(format!("{first}\n{}\n}}", shown.join("\n")))
+}
+
+/// The first sentence of some documentation.
+pub fn summary(docs: &str) -> String {
+    let first = docs
+        .split("\n\n")
+        .next()
+        .unwrap_or_default()
+        .replace('\n', " ");
+    match first.split_once(". ") {
+        Some((sentence, _)) => format!("{sentence}."),
+        None => first,
+    }
+}
+
+/// Documentation of the source, with its paragraphs, lists, code and links.
+pub fn docs(text: &str) -> Html {
+    let mut blocks = Vec::new();
+    // The code goes between lines of backticks.
+    for (i, piece) in text.split("```").enumerate() {
+        if i % 2 == 1 {
+            blocks.push(code::rust(piece.trim_start_matches("rust").trim()));
+            continue;
+        }
+        for paragraph in piece.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
+            blocks.push(match paragraph.strip_prefix("- ") {
+                Some(items) => html! {
+                    ul { @for item in items.split("\n- ") { li { (inline(item)) } } }
+                },
+                None => html! { p { (inline(paragraph)) } },
+            });
+        }
+    }
+    html! { @for block in blocks { (block) } }
+}
+
+/// `code`, and [`Name`] or [`Name`](path) as a link to its reference.
+pub fn inline(text: &str) -> Html {
+    let mut pieces = Vec::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once('`') {
+        let Some((name, after)) = after.split_once('`') else {
+            break;
+        };
+        let linked = before.ends_with('[') && after.starts_with(']');
+        let before = if linked {
+            &before[..before.len() - 1]
+        } else {
+            before
+        };
+        pieces.push(html! { (before) });
+        rest = after;
+        if linked {
+            rest = &rest[1..];
+            if let Some(path) = rest.strip_prefix('(') {
+                rest = path.split_once(')').map_or("", |(_, others)| others);
+            }
+        }
+        let owner = name.split("::").next().unwrap_or(name);
+        pieces.push(match find(owner).filter(|_| linked) {
+            Some(entry) => html! { a href={ "/api/" (slug(&entry.name)) } { code { (name) } } },
+            None => html! { code { (name) } },
+        });
+    }
+    html! { @for piece in pieces { (piece) } (rest) }
+}
+
+/// Everything that an entry has. `docs` is `false` if the page already has them.
+pub fn reference(entry: &Entry, with_docs: bool) -> Html {
+    html! {
+        section.api {
+            h2 id=(slug(&entry.name)) { code { (entry.path) (entry.name) } }
+            @if with_docs { (docs(&entry.docs)) }
+            @if let Some(definition) = &entry.definition { (code::rust(definition)) }
+            @if !entry.methods.is_empty() {
+                dl {
+                    @for method in &entry.methods {
+                        dt { (code::signature(&method.signature, method.name())) }
+                        dd { (docs(&method.docs)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_is_public() {
+        let source = "/// A lamp.\n///\n/// See [`Tone`](x).\n#[derive(Clone)]\npub struct Lamp {\n    on: bool,\n}\n\n\
+                      impl Lamp {\n    pub fn new(\n        on: bool,\n    ) -> Self {\n        x\n    }\n    \
+                      /// Turns it on.\n    pub fn on(mut self) -> Self {\n        self\n    }\n    \
+                      pub(super) fn html(&self) {}\n    fn hidden() {}\n}\n\nimpl Default for Lamp {\n    pub fn no() {}\n}\n\
+                      pub enum State {\n    /// Off.\n    Off,\n}\npub fn free() {}\n";
+        let found = read(source, "", false);
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].docs, "A lamp.\n\nSee [`Tone`](x).");
+        assert!(found[0].definition.is_none());
+        let methods: Vec<_> = found[0]
+            .methods
+            .iter()
+            .map(|m| m.signature.as_str())
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "pub fn new(\n    on: bool,\n) -> Self",
+                "pub fn on(mut self) -> Self"
+            ]
+        );
+        assert_eq!(found[0].methods[1].docs, "Turns it on.");
+        assert!(found[1].definition.as_ref().unwrap().contains("Off,\n}"));
+        assert_eq!(read(source, "", true).len(), 3);
+    }
+
+    #[test]
+    fn links_to_other_types() {
+        let html = inline("A [`Tone`](super::Tone), a [`Self::x`] and `[a]`.").into_string();
+        assert!(
+            html.contains(
+                "A <a href=\"/api/tone\"><code>Tone</code></a>, a <code>Self::x</code> and"
+            )
+        );
+        assert!(html.ends_with("<code>[a]</code>."));
+    }
+
+    /// If a file is added, it must be here too.
+    #[test]
+    fn reads_every_file() {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../zingy/src/components");
+        for file in std::fs::read_dir(folder).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            let name = format!("components/{}", name.trim_end_matches(".rs"));
+            let known = SOURCES.iter().any(|(file, _)| *file == name);
+            assert!(known || name == "components/mod", "{name}");
+        }
+    }
+}
