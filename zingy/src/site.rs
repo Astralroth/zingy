@@ -162,6 +162,14 @@ impl Site {
         self
     }
 
+    /// For the emails of the accounts.
+    #[cfg(feature = "accounts")]
+    // Without emails, nobody uses it.
+    #[allow(dead_code)]
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
     /// The same one for whoever hasn't signed in: without what only the others can use.
     #[cfg(feature = "accounts")]
     // Without a database, nobody uses it.

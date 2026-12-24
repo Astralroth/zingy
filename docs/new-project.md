@@ -58,7 +58,7 @@ shows each one to the administrator, who delivers it.
    maud = { version = "0.28", features = ["axum"] }
    serde = { version = "1", features = ["derive"] }
    tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-   zingy = "0.2"
+   zingy = "0.3"
    ```
 
 3. Replace its `src/main.rs` with

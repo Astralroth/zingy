@@ -168,7 +168,7 @@ fn start() -> Html {
         h2 { "What it has created" }
         (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
-            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.2\"",
+            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.3\"",
             "Cargo.toml",
         ))
         (text("And this is the whole application, in `src/main.rs`. `page` answers with the whole page, and \

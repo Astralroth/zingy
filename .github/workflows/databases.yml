@@ -62,6 +62,12 @@ jobs:
           --health-timeout 5s
           --health-start-period 20s
           --health-retries 20
+      # It keeps the emails, and sends none.
+      mail:
+        image: axllent/mailpit:v1.35.1
+        ports:
+          - 1025:1025
+          - 8025:8025
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
@@ -144,6 +150,20 @@ jobs:
             grep --quiet "Done: Feed Ñandú" page
             curl --silent --show-error --fail --header "Cookie: $cookie" $site/people > page
             grep --quiet "ana@example.com" page
+            # Without a mail server, the page shows the link. With one, it goes by email.
+            curl --silent --show-error --fail --header "Cookie: $cookie" $site/people \
+              --data "name=Eva&email=eva@example.com&role=member" > page
+            grep --quiet "/password?token=" page
+            kill $!
+            wait $! || true
+            SMTP_HOST=127.0.0.1 SMTP_PORT=1025 SMTP_SECURITY=none SMTP_FROM=tasks@example.com \
+              "$CARGO_TARGET_DIR/debug/people-$database" >> log &
+            curl --silent --show-error --fail --retry 10 --retry-connrefused --output /dev/null $site/login
+            to="tom-$database@example.com"
+            curl --silent --show-error --fail --header "Cookie: $cookie" $site/people \
+              --data "name=Tom&email=$to&role=member" > page
+            if grep --quiet "/password?token=" page; then exit 1; fi
+            timeout 30 sh -c "until curl --silent 'http://127.0.0.1:8025/view/latest.txt?query=to:$to' | grep --quiet '/password?token='; do sleep 1; done"
             kill $!
             wait $! || true
             cd ..

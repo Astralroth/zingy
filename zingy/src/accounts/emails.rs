@@ -1,7 +1,7 @@
 //! The links to choose a password, sent by email in the background.
 
 use super::{Account, AccountTexts, Accounts, Emails, hex, store};
-use crate::{Email, Jobs, Mailer, Site, WebError};
+use crate::{Email, Jobs, Mailer, WebError};
 use maud::html;
 use serde::Deserialize;
 use std::{
@@ -85,13 +85,7 @@ async fn send(
     let found = store::find(db, &account.email).await?;
     let invited = found.is_some_and(|(_, hash)| hash.is_empty());
     let link = accounts.link(&token);
-    let email = write(
-        texts,
-        invited,
-        &site_name(&accounts.0.site),
-        &account,
-        &link,
-    );
+    let email = write(texts, invited, accounts.0.site.name(), &account, &link);
     mailer.send(&email).await.map_err(|error| {
         // Mail servers often repeat the address, and the error is kept.
         WebError::Internal(error.to_string().replace(&account.email, "…"))
@@ -125,25 +119,12 @@ fn write(texts: &AccountTexts, invited: bool, site: &str, account: &Account, lin
     Email::new(&account.email, fill(subject), text).html(html)
 }
 
-/// The site only gives its name inside a page.
-fn site_name(site: &Site) -> String {
-    let page = site.for_visitors().page("", "", html! {}).into_string();
-    let title = page.split_once("<title> · ").map_or("", |(_, rest)| rest);
-    let name = title.split_once("</title>").map_or("", |(name, _)| name);
-    name.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&amp;", "&")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn writes_what_each_one_needs() {
-        let site = Site::new("Tasks & \"<Co>\"").link("A", "/");
-        assert_eq!(site_name(&site), "Tasks & \"<Co>\"");
         let account = Account {
             id: 1,
             name: "<b>{link}{site}".into(),
