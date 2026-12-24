@@ -45,7 +45,7 @@ itself. The page is the same, and the queries are in `src/tasks.rs`.
    maud = { version = "0.28", features = ["axum"] }
    serde = { version = "1", features = ["derive"] }
    tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-   zingy = "0.1"
+   zingy = "0.2"
    ```
 
 3. Replace its `src/main.rs` with

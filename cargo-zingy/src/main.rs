@@ -14,7 +14,7 @@ const DEPENDENCIES: &str = r#"axum = "0.8"
 maud = { version = "0.28", features = ["axum"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-zingy = "0.1"
+zingy = "0.2"
 "#;
 
 /// Where the tasks are kept.

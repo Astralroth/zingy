@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.2.0
 
 - Links to the site, where every component can be tried, and to the command that creates a project.
 - Forms declared once, with `Fields` and `FormTexts`.

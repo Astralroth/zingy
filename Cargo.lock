@@ -292,7 +292,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
 name = "cargo-zingy"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "cc"
@@ -3342,7 +3342,7 @@ dependencies = [
 
 [[package]]
 name = "zingy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "argon2",
  "axum",
