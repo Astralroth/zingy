@@ -38,6 +38,9 @@ pub fn routes() -> Router {
         .route("/pictures/{name}", get(picture))
 }
 
+/// The address of the page stays: the one of the example has no page of its own.
+const STAY: [(&str, &str); 1] = [("hx-push-url", "false")];
+
 /// What nothing else answers: the examples ask for things that only a real application has.
 pub async fn other(HtmxRequest(fragment): HtmxRequest) -> Response {
     if !fragment {
@@ -45,7 +48,7 @@ pub async fn other(HtmxRequest(fragment): HtmxRequest) -> Response {
     }
     let text = "It works, but this is only an example: nothing was saved.";
     let toast = Actions::new().toast(Tone::Primary, text);
-    (toast, [("hx-reswap", "none")], "").into_response()
+    (toast, STAY, [("hx-reswap", "none")], "").into_response()
 }
 
 fn wrong(html: Html) -> Response {
@@ -146,7 +149,7 @@ async fn customers(Query(sent): Query<Sent>) -> Html {
         .to_html()
 }
 
-async fn calendar(Query(sent): Query<Sent>) -> Result<Html, WebError> {
+async fn calendar(Query(sent): Query<Sent>) -> Result<Response, WebError> {
     let month = text(&sent, "month");
     let (year, month) = month.split_once('-').ok_or(WebError::NotFound)?;
     let (Ok(year), Ok(month)) = (year.parse::<i32>(), month.parse::<u32>()) else {
@@ -155,11 +158,12 @@ async fn calendar(Query(sent): Query<Sent>) -> Result<Html, WebError> {
     if !(1900..=2200).contains(&year) || !(1..=12).contains(&month) {
         return Err(WebError::NotFound);
     }
-    Ok(Calendar::new(year, month)
-        .links("#calendar", |year, month| {
-            format!("/calendar?month={year}-{month:02}")
-        })
-        .to_html())
+    let calendar = Calendar::new(year, month).links("#calendar", |year, month| {
+        format!("/calendar?month={year}-{month:02}")
+    });
+    // With what holds it, because it is replaced too.
+    let html = html! { div id="calendar" { (calendar) } };
+    Ok((STAY, html).into_response())
 }
 
 #[derive(Deserialize)]
@@ -167,11 +171,11 @@ struct Page {
     page: usize,
 }
 
-async fn pages(Query(Page { page }): Query<Page>) -> Html {
-    Pagination::new(page.clamp(1, 12), 12, "#pages", |page| {
+async fn pages(Query(Page { page }): Query<Page>) -> Response {
+    let pages = Pagination::new(page.clamp(1, 12), 12, "#pages", |page| {
         format!("/pages?page={page}")
-    })
-    .to_html()
+    });
+    (STAY, html! { div id="pages" { (pages) } }).into_response()
 }
 
 #[derive(Deserialize)]

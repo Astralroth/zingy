@@ -1,0 +1,53 @@
+name: Site
+
+# Publishes the site in GitHub Pages, once what is in main has passed its checks.
+on:
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+    branches: [main]
+  # By hand, from the Actions page.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+
+env:
+  RUST: "1.100.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    # Only what was pushed here: the checks also run for the changes that others propose.
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # What was checked, even if there is something newer.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: cargo run --locked -p site -- export target/site zingy
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/site
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - id: publish
+        uses: actions/deploy-pages@v5

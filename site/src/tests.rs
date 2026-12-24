@@ -54,11 +54,19 @@ async fn no_link_is_broken() {
             let link = link.split(['"', '#', '?']).next().unwrap();
             let link = format!("/{link}");
             let example = url == "/" && link.starts_with("/meetings");
-            if !link.starts_with("/_zingy") && !example && seen.insert(link.clone()) {
+            if !link.starts_with("/_zingy")
+                && link != "/site.css"
+                && !example
+                && seen.insert(link.clone())
+            {
                 pending.push_back(link);
             }
         }
     }
+    // What is exported is what can be reached.
+    let exported = BTreeSet::from_iter(export::pages());
+    let missing: Vec<_> = seen.difference(&exported).collect();
+    assert!(missing.is_empty(), "{missing:?}");
     let components = catalog::all().count();
     assert!(
         seen.len() > components + api::ENTRIES.len(),
@@ -105,7 +113,43 @@ async fn answers_the_examples() {
         send("GET", "/calendar?month=2027-13", true, "").await.0,
         StatusCode::NOT_FOUND
     );
+    // What is replaced comes back, so that it can be replaced again.
+    for (url, id) in [
+        ("/pages?page=2", "pages"),
+        ("/calendar?month=2027-01", "calendar"),
+    ] {
+        let (_, html) = send("GET", url, true, "").await;
+        assert!(html.contains(&format!("id=\"{id}\"")), "{url}");
+    }
     // What isn't there: a page for people, and a message for the examples.
     let (status, html) = send("GET", "/invoices", false, "").await;
     assert!(status == StatusCode::NOT_FOUND && html.contains("There is nothing here"));
+}
+
+#[tokio::test]
+async fn is_exported_as_files() {
+    let folder = std::env::temp_dir().join(format!("zingy-site-{}", std::process::id()));
+    export::export(&folder, "zingy").await.unwrap();
+    let read = |file: &str| std::fs::read_to_string(folder.join(file)).unwrap();
+    let page = read("components/button.html");
+    assert!(page.contains("href=\"/zingy/docs\"") && page.contains("src=\"/zingy/static.js\""));
+    assert!(!page.contains("=\"/components"));
+    assert!(read("404.html").contains("There is nothing here"));
+    assert_eq!(read("docs.html"), read("docs/index.html"));
+    let answers: serde_json::Value = serde_json::from_str(&read("answers.json")).unwrap();
+    let tasks = &answers["POST /tasks"];
+    assert_eq!(tasks[0]["status"], 422);
+    let added = tasks[1]["body"].as_str().unwrap();
+    assert!(added.contains("{{text}}") && added.contains("=\"/zingy/tasks/4\""));
+    // Each address was really answered, and not by the message for the ones that aren't there.
+    for (key, list) in answers.as_object().unwrap() {
+        for answer in list.as_array().unwrap() {
+            assert_eq!(
+                answer["headers"]["hx-reswap"].is_string(),
+                key == "GET /nothing",
+                "{key}"
+            );
+        }
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }

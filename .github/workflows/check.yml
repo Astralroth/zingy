@@ -52,7 +52,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal --component clippy,rustfmt && rustup default $RUST
       - run: cargo fmt --check
-      - run: node --check zingy/assets/zingy.js
+      - run: node --check zingy/assets/zingy.js && node --check site/assets/static.js
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo doc --locked --no-deps -p zingy
         env:
