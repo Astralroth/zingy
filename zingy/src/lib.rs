@@ -7,6 +7,7 @@
 //! - [`Live`]: what someone changes, also in the pages that other people have open.
 //! - [`Site`]: the layout shared by every page.
 //! - `Migrations`: the tables of your application, with the feature of its database.
+//! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
 //! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
@@ -21,6 +22,12 @@ struct Guide;
 #[doc = include_str!("../README.md")]
 struct Readme;
 
+#[cfg(all(
+    feature = "jobs",
+    not(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))
+))]
+compile_error!("the feature `jobs` of zingy also needs `postgres`, `mysql` or `sqlserver`");
+
 mod assets;
 pub mod auth;
 mod client;
@@ -30,6 +37,11 @@ mod database;
 mod error;
 mod fields;
 mod hx;
+#[cfg(all(
+    feature = "jobs",
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+pub mod jobs;
 mod live;
 mod log;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
@@ -50,6 +62,11 @@ pub use database::Database;
 pub use error::WebError;
 pub use fields::{Choice, Fields, FormTexts, Input, valid_email};
 pub use hx::{Actions, HtmxRequest, Hx};
+#[cfg(all(
+    feature = "jobs",
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+pub use jobs::Jobs;
 pub use live::Live;
 pub use log::Actor;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
