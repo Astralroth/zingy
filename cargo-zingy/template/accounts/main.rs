@@ -16,7 +16,7 @@ use axum::{
 use tasks::Tasks;
 use tracing::Level;
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{Account, Accounts, Database, prelude::*};
+use zingy::{Account, Accounts, Database, Jobs, Mailer, mail::MailSettings, prelude::*};
 
 /// What the pages use.
 #[derive(Clone)]
@@ -121,12 +121,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tasks = Tasks::connect()
         .await
         .map_err(|error| format!("the database doesn't answer, check the file .env: {error}"))?;
-    let accounts = accounts(Database::from(tasks.0.clone()));
+    let db = Database::from(tasks.0.clone());
+    let mut accounts = accounts(db.clone());
     accounts.prepare().await?;
+    // Work in the background. The emails wait there until they are sent.
+    let jobs = Jobs::new(db);
+    jobs.prepare().await?;
+    if let Some(settings) = MailSettings::from_env()? {
+        accounts = accounts.emails(&jobs, Mailer::new(&settings)?);
+    }
     match accounts.setup_link().await? {
         Some(link) => println!("Create the first account at {link}"),
         None => println!("Open http://localhost:3000"),
     }
-    zingy::serve(routes(App { accounts, tasks }), "127.0.0.1:3000").await?;
-    Ok(())
+    let running = jobs.start();
+    let served = zingy::serve(routes(App { accounts, tasks }), "127.0.0.1:3000").await;
+    // The ones being done finish, and the others wait in the database.
+    running.stop().await;
+    Ok(served?)
 }
