@@ -5,9 +5,10 @@ use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
     Priority, RequestFilter, Status, WorkRequest, bounds,
 };
+use crate::outbox::Outbox;
 use chrono::{NaiveDate, NaiveDateTime};
-use sqlx::postgres::PgRow;
-use zingy::WebError;
+use sqlx::{AssertSqlSafe, postgres::PgRow};
+use zingy::{Email, WebError};
 
 const SELECT: &str = "
     SELECT r.id, r.title, r.description, r.status, r.created_by, c.name AS requester,
@@ -297,7 +298,12 @@ impl Store {
             .await
     }
 
-    pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
+    pub async fn remind(
+        &self,
+        by: NaiveDate,
+        outbox: &Outbox,
+        emails: impl FnOnce(&[WorkRequest]) -> Vec<Email> + Send,
+    ) -> Result<(), WebError> {
         // From there on, `requests` are only the ones it has just marked.
         let sql = format!(
             "WITH requests AS (
@@ -308,8 +314,15 @@ impl Store {
              )
              {SELECT} ORDER BY r.due, r.id"
         );
-        let rows = self.rows(&sql, &[Some(by).into()]).await?;
-        rows.iter().map(request).collect()
+        // Without the commit, everything is undone.
+        let mut transaction = self.0.begin().await.map_err(internal)?;
+        let rows = sqlx::query(AssertSqlSafe(sql)).bind(by);
+        let rows = rows.fetch_all(&mut *transaction).await.map_err(internal)?;
+        let due: Vec<_> = rows.iter().map(request).collect::<Result<_, _>>()?;
+        for email in emails(&due) {
+            outbox.add_within(&mut *transaction, email).await?;
+        }
+        transaction.commit().await.map_err(internal)
     }
 
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

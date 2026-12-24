@@ -4,7 +4,7 @@ mod categories;
 mod customers;
 mod data;
 mod find;
-mod mail;
+mod outbox;
 mod requests;
 #[cfg(test)]
 mod tests;
@@ -31,7 +31,7 @@ use std::{
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{Live, auth, prelude::*};
+use zingy::{Email, Live, Mailer, auth, mail::MailSettings, prelude::*};
 
 #[derive(Clone)]
 struct AppState {
@@ -44,7 +44,7 @@ struct AppState {
     /// Address people use to open the application, for the links sent to them.
     public_url: Arc<str>,
     /// `None` if there is no mail server.
-    mailer: Option<mail::Mailer>,
+    outbox: Option<outbox::Outbox>,
 }
 
 impl AppState {
@@ -69,7 +69,7 @@ impl AppState {
             live: Live::new(),
             setup_token: None,
             public_url: public_url.trim_end_matches('/').into(),
-            mailer: None,
+            outbox: None,
         }
     }
 }
@@ -184,7 +184,7 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
     let public_url =
         std::env::var("PUBLIC_URL").unwrap_or_else(|_| format!("http://localhost:{port}"));
     let mut state = AppState::new(db, &public_url);
-    let mail = mail::Settings::from_env()?;
+    let mail = MailSettings::from_env()?;
 
     // For whoever manages the server, if no administrator can sign in.
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -200,9 +200,13 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
             return Ok(());
         }
         ["test-email", address] => {
-            mail.ok_or("set SMTP_HOST first")?
-                .send_test(address)
-                .await?;
+            let email = Email::new(
+                address,
+                "Zingy: test email",
+                "Zingy can send emails with these settings.",
+            );
+            let settings = mail.ok_or("set SMTP_HOST first")?;
+            Mailer::new(&settings)?.send(&email).await?;
             println!("The mail server accepted the email for {address}.");
             return Ok(());
         }
@@ -220,17 +224,17 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
     let mut sending = None;
     if let Some(settings) = &mail {
         tracing::info!("Sending emails through {}", settings.host);
-        let (mailer, task) = mail::Mailer::start(settings)?;
-        (state.mailer, sending) = (Some(mailer), Some(task));
+        let outbox = outbox::Outbox::new(&state.db, Mailer::new(settings)?).await?;
+        sending = Some(outbox.start());
+        state.outbox = Some(outbox);
     }
     let reminders = tokio::spawn(requests::reminders::keep_sending(state.clone()));
-    zingy::serve(routes(state), &format!("{host}:{port}")).await?;
+    let served = zingy::serve(routes(state), &format!("{host}:{port}")).await;
     reminders.abort();
-    if let Some(task) = sending {
-        // The ones still waiting. The system doesn't let programs take long to close.
-        let _ = tokio::time::timeout(Duration::from_secs(5), task).await;
+    if let Some(sending) = sending {
+        sending.stop().await;
     }
-    Ok(())
+    Ok(served?)
 }
 
 /// For whatever watches the application: fails if the database doesn't respond.
