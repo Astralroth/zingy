@@ -117,6 +117,10 @@ impl Store {
         Ok(Self(pool))
     }
 
+    pub fn for_zingy(&self) -> zingy::Database {
+        self.0.clone().into()
+    }
+
     /// Runs one statement and returns its rows. It can run more than once, as
     /// [`try_again`] says.
     fn rows<'a>(&'a self, sql: &'a str, values: &'a [Value<'a>]) -> Query<'a> {

@@ -550,7 +550,7 @@ async fn account_page(
                     p { "Changing it closes your sessions on other devices." }
                     (change_form(&user.email, None, [None; 2]))
                 }).title("Password"))
-                @if state.mailer.is_some() { (Card::new(emails_form(&user)).title("Emails")) }
+                @if state.outbox.is_some() { (Card::new(emails_form(&user)).title("Emails")) }
                 (Card::new(others_view(others)).title("Other sessions"))
             }
         },

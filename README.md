@@ -174,9 +174,14 @@ request is needed, whoever has it gets a reminder; if nobody does, every editor.
 chooses in their account which of these they want.
 
 `cargo run -p demo -- test-email ADDRESS` sends one to check the settings. They are sent in
-the background, up to three times if the server fails. What can't be sent goes to the log,
-and closing the application discards what is left after a few seconds. Password links are
-never sent by email: administrators deliver them.
+the background with `zingy::Mailer`. With a database, `zingy::Jobs` keeps the ones that are
+waiting in the table `zingy_jobs`, so they survive a restart. If the mail server fails, each one
+is tried up to six times in some seven hours. After that it stays in the table as failed, and
+the log says why. Rarely, one can arrive twice: if the application closes just while sending it.
+
+With the sample data in memory, each one is tried up to three times, and closing the application
+discards what is left after a few seconds. Password links are never sent by email:
+administrators deliver them.
 
 ## Attached files
 

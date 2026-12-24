@@ -177,6 +177,10 @@ impl Store {
         Ok(Self(pool))
     }
 
+    pub fn for_zingy(&self) -> zingy::Database {
+        self.0.clone().into()
+    }
+
     async fn client(&self) -> Result<PooledConnection, WebError> {
         let busy = |error| WebError::Busy(format!("no connection to the database: {error}"));
         self.0.get().await.map_err(busy)

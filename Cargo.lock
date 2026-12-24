@@ -500,7 +500,6 @@ dependencies = [
  "chrono",
  "deadpool",
  "dotenvy",
- "lettre",
  "maud",
  "mssql-rs",
  "rust_xlsxwriter",
