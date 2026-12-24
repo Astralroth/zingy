@@ -326,6 +326,12 @@ fn for_sql_server<'a>(values: &'a [Value<'a>]) -> Vec<&'a dyn mssql_rs::ToSql> {
     values.iter().map(value).collect()
 }
 
+/// Whether the database gave up on a statement so that another could go on. It undoes all of it.
+pub(crate) fn deadlock(error: &str) -> bool {
+    // PostgreSQL says "deadlock detected", MySQL "Deadlock found", and SQL Server the number.
+    error.contains("eadlock") || error.contains("Sql Error: 1205:")
+}
+
 /// Runs one statement and returns how many rows it changed.
 pub(crate) async fn change(
     db: &Database,
@@ -334,9 +340,15 @@ pub(crate) async fn change(
 ) -> Result<u64, WebError> {
     // What the drivers keep while they work is large.
     Box::pin(async {
-        let mut pooled = Pooled::get(db).await?;
-        let result = pooled.connection().change(sql, values).await;
-        result.map_err(WebError::Internal)
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let mut pooled = Pooled::get(db).await?;
+            match pooled.connection().change(sql, values).await {
+                Err(error) if tries < 3 && deadlock(&error) => {}
+                result => return result.map_err(WebError::Internal),
+            }
+        }
     })
     .await
 }

@@ -11,10 +11,10 @@ use crate::{
     statements::{
         Open, Pooled, Row,
         Value::{Number, Text},
-        change, millis,
+        change, deadlock, millis,
     },
 };
-use std::time::Duration;
+use std::{pin::Pin, time::Duration};
 
 /// The link to create the first account is kept as if it were of this one, which never exists.
 const NOBODY: i64 = 0;
@@ -137,9 +137,15 @@ async fn rows(
 ) -> Result<Vec<Row>, WebError> {
     // What the drivers keep while they work is large.
     Box::pin(async {
-        let mut pooled = Pooled::get(db).await?;
-        let rows = pooled.connection().rows(sql, values).await;
-        rows.map_err(WebError::Internal)
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let mut pooled = Pooled::get(db).await?;
+            match pooled.connection().rows(sql, values).await {
+                Err(error) if tries < 3 && deadlock(&error) => {}
+                rows => return rows.map_err(WebError::Internal),
+            }
+        }
     })
     .await
 }
@@ -212,27 +218,29 @@ pub(super) async fn create_first(
     digest: &str,
     [name, email, role, password]: [&str; 4],
 ) -> Result<bool, WebError> {
-    let sql = "INSERT INTO zingy_accounts (name, email, email_key, role, password)
-               SELECT @P1, @P2, @P3, @P4, @P5 FROM zingy_account_links
-               WHERE account_id = @P6 AND digest = @P7 AND expires_at > {now}
-                   AND NOT EXISTS (SELECT 1 FROM zingy_accounts)";
-    let key = email.to_lowercase();
-    let values = [name, email, &key, role, password].map(Text);
-    let values: Vec<_> = values
-        .into_iter()
-        .chain([Number(NOBODY), Text(digest)])
-        .collect();
-    let created = match change(db, sql, &values).await {
-        Ok(created) => created > 0,
-        // Pressed twice: the other one has created it.
-        Err(_) if find(db, email).await?.is_some() => false,
-        Err(error) => return Err(error),
-    };
-    if created {
-        // Now it is useless, even if this fails.
-        let _ = delete_link(db, NOBODY).await;
-    }
-    Ok(created)
+    Box::pin(async {
+        let mut transaction = Open::begin(db).await?;
+        // Deleting it first makes whoever sends the same one wait, and then find nothing.
+        let sql = "DELETE FROM zingy_account_links
+                   WHERE account_id = @P1 AND digest = @P2 AND expires_at > {now}";
+        let values = [Number(NOBODY), Text(digest)];
+        let used = transaction.connection().change(sql, &values).await;
+        if used.map_err(WebError::Internal)? == 0 {
+            return Ok(false);
+        }
+        let sql = "INSERT INTO zingy_accounts (name, email, email_key, role, password)
+                   SELECT @P1, @P2, @P3, @P4, @P5 FROM (SELECT 1 AS one) o
+                   WHERE NOT EXISTS (SELECT 1 FROM zingy_accounts)";
+        let key = email.to_lowercase();
+        let values = [name, email, &key, role, password].map(Text);
+        let created = transaction.connection().change(sql, &values).await;
+        if created.map_err(WebError::Internal)? == 0 {
+            return Ok(false);
+        }
+        transaction.commit().await?;
+        Ok(true)
+    })
+    .await
 }
 
 /// Whether this link can create the first account.
@@ -244,22 +252,13 @@ pub(super) async fn is_setup(db: &Database, digest: &str) -> Result<bool, WebErr
     Ok(!rows(db, sql, &values).await?.is_empty())
 }
 
+/// Replaces the one there was, if any.
 pub(super) async fn create_setup(
     db: &Database,
     digest: &str,
     duration: Duration,
 ) -> Result<(), WebError> {
-    create_link(db, NOBODY, digest, duration).await
-}
-
-/// Replaces the one it had, if any.
-pub(super) async fn create_link(
-    db: &Database,
-    account: i64,
-    digest: &str,
-    duration: Duration,
-) -> Result<(), WebError> {
-    let (account, digest) = (Number(account), Text(digest));
+    let (account, digest) = (Number(NOBODY), Text(digest));
     let duration = Number(millis(duration));
     let replace = "UPDATE zingy_account_links SET digest = @P1, expires_at = {now} + @P2
                    WHERE account_id = @P3";
@@ -278,6 +277,46 @@ pub(super) async fn create_link(
     }
 }
 
+/// Replaces the one the account had, if any. `false` if the account isn't active. Whoever changes
+/// the account waits, so its links can't come back.
+pub(super) async fn create_password_link(
+    db: &Database,
+    account: i64,
+    digest: &str,
+    duration: Duration,
+) -> Result<bool, WebError> {
+    again(|| {
+        Box::pin(async {
+            let mut transaction = Open::begin(db).await?;
+            let lock = "UPDATE zingy_accounts SET active = active WHERE id = @P1 AND active = 1";
+            let locked = transaction
+                .connection()
+                .change(lock, &[Number(account)])
+                .await;
+            if locked.map_err(WebError::Internal)? == 0 {
+                return Ok(false);
+            }
+            // Nobody else is creating one: they wait for the account.
+            let (account, digest) = (Number(account), Text(digest));
+            let duration = Number(millis(duration));
+            let replace = "UPDATE zingy_account_links SET digest = @P1, expires_at = {now} + @P2
+                       WHERE account_id = @P3";
+            let values = [digest, duration, account];
+            let replaced = transaction.connection().change(replace, &values).await;
+            if replaced.map_err(WebError::Internal)? == 0 {
+                let insert = "INSERT INTO zingy_account_links (account_id, digest, expires_at)
+                          VALUES (@P1, @P2, {now} + @P3)";
+                let values = [account, digest, duration];
+                let created = transaction.connection().change(insert, &values).await;
+                created.map_err(WebError::Internal)?;
+            }
+            transaction.commit().await?;
+            Ok(true)
+        })
+    })
+    .await
+}
+
 /// The account of a link to choose a password.
 pub(super) async fn link_account(db: &Database, digest: &str) -> Result<Option<Account>, WebError> {
     let sql = format!(
@@ -288,28 +327,46 @@ pub(super) async fn link_account(db: &Database, digest: &str) -> Result<Option<A
     Ok(accounts(&rows(db, &sql, &[Text(digest)]).await?)?.pop())
 }
 
-/// Returns `false` if it had already been used, or had expired.
-pub(super) async fn use_link(db: &Database, digest: &str) -> Result<bool, WebError> {
-    let sql = "DELETE FROM zingy_account_links WHERE digest = @P1 AND expires_at > {now}";
-    Ok(change(db, sql, &[Text(digest)]).await? > 0)
-}
-
-pub(super) async fn delete_link(db: &Database, account: i64) -> Result<(), WebError> {
-    let sql = "DELETE FROM zingy_account_links WHERE account_id = @P1";
-    change(db, sql, &[Number(account)]).await.map(drop)
-}
-
-/// Changes the password and closes every session. Returns the account as it is now, or `None` if
-/// its password or its sessions changed meanwhile.
+/// Changes the password, and closes every session and the link that the account had: all of it or
+/// nothing. With `link`, only if it is still that one. Returns the account as it is now, or
+/// `None` if its password, its sessions or the link changed meanwhile.
 pub(super) async fn set_password(
     db: &Database,
     account: &Account,
     hash: &str,
+    link: Option<&str>,
 ) -> Result<Option<Account>, WebError> {
-    let sql = "UPDATE zingy_accounts SET password = @P1, epoch = epoch + 1
-               WHERE id = @P2 AND epoch = @P3 AND active = 1";
-    let values = [Text(hash), Number(account.id), Number(account.epoch)];
-    next_epoch(account, change(db, sql, &values).await?)
+    again(|| {
+        Box::pin(async move {
+            let mut transaction = Open::begin(db).await?;
+            // The account first, as in `update_locked`: in another order they could block each other.
+            let sql = "UPDATE zingy_accounts SET password = @P1, epoch = epoch + 1
+                       WHERE id = @P2 AND epoch = @P3 AND active = 1";
+            let values = [Text(hash), Number(account.id), Number(account.epoch)];
+            let changed = transaction.connection().change(sql, &values).await;
+            if changed.map_err(WebError::Internal)? == 0 {
+                return Ok(None);
+            }
+            let (id, mut links) = (Number(account.id), transaction.connection());
+            let deleted = match link {
+                Some(digest) => {
+                    let sql = "DELETE FROM zingy_account_links
+                               WHERE account_id = @P1 AND digest = @P2 AND expires_at > {now}";
+                    links.change(sql, &[id, Text(digest)]).await
+                }
+                None => {
+                    let sql = "DELETE FROM zingy_account_links WHERE account_id = @P1";
+                    links.change(sql, &[id]).await
+                }
+            };
+            if deleted.map_err(WebError::Internal)? == 0 && link.is_some() {
+                return Ok(None);
+            }
+            transaction.commit().await?;
+            Ok(next_epoch(account, 1))
+        })
+    })
+    .await
 }
 
 /// Like [`set_password`], with the same password.
@@ -320,15 +377,15 @@ pub(super) async fn close_sessions(
     let sql = "UPDATE zingy_accounts SET epoch = epoch + 1
                WHERE id = @P1 AND epoch = @P2 AND active = 1";
     let values = [Number(account.id), Number(account.epoch)];
-    next_epoch(account, change(db, sql, &values).await?)
+    Ok(next_epoch(account, change(db, sql, &values).await?))
 }
 
-fn next_epoch(account: &Account, changed: u64) -> Result<Option<Account>, WebError> {
+fn next_epoch(account: &Account, changed: u64) -> Option<Account> {
     let epoch = account.epoch + 1;
-    Ok((changed > 0).then(|| Account {
+    (changed > 0).then(|| Account {
         epoch,
         ..account.clone()
-    }))
+    })
 }
 
 /// Saves what can be changed of an account. If two people change it at once, or each leaves the
@@ -338,7 +395,7 @@ pub(super) async fn update(
     account: &Account,
     manager: &str,
 ) -> Result<Saved, WebError> {
-    match Box::pin(update_locked(db, account, manager)).await {
+    match again(|| Box::pin(update_locked(db, account, manager))).await {
         // The reason may be the email, which can't be repeated.
         Err(WebError::Internal(error)) => match find(db, &account.email).await? {
             Some((other, _)) if other.id != account.id => Ok(Saved::EmailTaken),
@@ -358,20 +415,30 @@ async fn update_locked(db: &Database, account: &Account, manager: &str) -> Resul
     let mut transaction = Open::begin(db).await?;
     // The one that changes, and every active manager.
     let sql = format!(
-        "SELECT {COLUMNS} FROM zingy_accounts a {hint}
+        "SELECT {COLUMNS}, a.password FROM zingy_accounts a {hint}
          WHERE a.id = @P1 OR (a.role = @P2 AND a.active = 1) ORDER BY a.id {lock}"
     );
     let values = [Number(account.id), Text(manager)];
     let rows = transaction.connection().rows(&sql, &values).await;
-    let all = accounts(&rows.map_err(WebError::Internal)?)?;
+    let rows = rows.map_err(WebError::Internal)?;
+    let all = accounts(&rows)?;
     let before = all.iter().find(|a| a.id == account.id);
     let before = before.ok_or(WebError::NotFound)?;
     if before.version != account.version {
         return Ok(Saved::Outdated);
     }
     let manages = |a: &Account| a.active && a.role == manager;
-    let others = all.iter().any(|a| a.id != account.id && manages(a));
-    if manages(before) && !manages(account) && !others {
+    // Whoever was invited and hasn't chosen a password can't enter yet. If this one has none
+    // either, the application signs them in by itself, and nobody needs one.
+    let mut enter = Vec::new();
+    for (row, one) in rows.iter().zip(&all) {
+        if !row.text("password").map_err(WebError::Internal)?.is_empty() {
+            enter.push(one.id);
+        }
+    }
+    let can_enter = |a: &Account| enter.contains(&a.id) || !enter.contains(&account.id);
+    let others = |a: &Account| a.id != account.id && manages(a) && can_enter(a);
+    if manages(before) && !manages(account) && !all.iter().any(others) {
         return Ok(Saved::LastManager);
     }
     // Activating it again later doesn't bring its sessions back.
@@ -457,4 +524,18 @@ pub(super) async fn count_others(
 pub(super) async fn delete_session(db: &Database, digest: &str) -> Result<(), WebError> {
     let sql = "DELETE FROM zingy_sessions WHERE digest = @P1";
     change(db, sql, &[Text(digest)]).await.map(drop)
+}
+
+/// Tries a transaction again if the database undid it so that another could go on.
+async fn again<'a, T>(
+    work: impl Fn() -> Pin<Box<dyn Future<Output = Result<T, WebError>> + Send + 'a>>,
+) -> Result<T, WebError> {
+    let mut tries = 0;
+    loop {
+        tries += 1;
+        match work().await {
+            Err(WebError::Internal(error)) if tries < 3 && deadlock(&error) => {}
+            result => return result,
+        }
+    }
 }

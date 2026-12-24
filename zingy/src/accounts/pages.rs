@@ -303,6 +303,13 @@ impl Accounts {
             Err(WebError::Forbidden) => return Ok(None),
             Err(error) => return Err(error),
         };
+        // The browser forgets the one it had, so nobody could close it.
+        if let Some(old) = SessionToken::from_headers(headers)
+            && let Err(error) =
+                store::delete_session(&self.0.db, &super::as_text(&old.digest())).await
+        {
+            tracing::warn!("the previous session can't be closed: {error}");
+        }
         let next = if is_local(next) { next } else { "/" };
         let cookie = [(header::SET_COOKIE, cookie)];
         let response = (cookie, Extension(account.actor()), redirect(headers, next));
@@ -451,10 +458,7 @@ async fn choose_password(
         }
     };
     let hash = hash_password(password).await?;
-    if !store::use_link(db, &digest).await? {
-        return Ok(old());
-    }
-    let Some(account) = store::set_password(db, &account, &hash).await? else {
+    let Some(account) = store::set_password(db, &account, &hash, Some(&digest)).await? else {
         return Ok(old());
     };
     tracing::info!("{} chose a password with a link", account.actor().0);
@@ -539,12 +543,10 @@ async fn change_password(
         return failed(StatusCode::UNPROCESSABLE_ENTITY, &texts.wrong_current);
     }
     let hash = hash_password(password).await?;
-    let Some(account) = store::set_password(db, &account, &hash).await? else {
+    let Some(account) = store::set_password(db, &account, &hash, None).await? else {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, &texts.changed_meanwhile);
     };
     limit.clear(&key);
-    // Whoever asked for one no longer needs it.
-    store::delete_link(db, account.id).await?;
     tracing::info!("{} changed their password", account.actor().0);
     let cookie = again(&accounts, &account).await?;
     let toast = Actions::new().toast(Tone::Success, &texts.password_changed);

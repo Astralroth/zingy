@@ -14,6 +14,7 @@ fn only_goes_to_its_own_addresses() {
         "/\t/other.site",
         "https://other.site",
         "javascript:alert(1)",
+        "/café",
         &long,
     ] {
         assert!(!is_local(url), "{url:?}");
@@ -34,6 +35,9 @@ fn comes_back_to_the_page_it_was_in() {
     assert_eq!(url("GET", "/", None), "/login");
     let encoded = "/login?next=/orders%3Fq%3Da%26b%3D%25C3%25B1";
     assert_eq!(url("GET", "/orders?q=a&b=%C3%B1", None), encoded);
+    // Some servers receive it whole.
+    let whole = "https://example.com/orders?q=a&b=%C3%B1";
+    assert_eq!(url("GET", whole, None), encoded);
     // A form that was sent can't be opened again.
     assert_eq!(url("POST", "/orders", None), "/login");
     let page = Some("https://example.com/orders/7");
@@ -95,16 +99,19 @@ mod with_a_database {
         accounts.prepare().await.unwrap();
         accounts.prepare().await.unwrap();
         creates_the_first_one_with_the_link(&db).await;
+        creates_only_one_first(&db).await;
         gives_one_link_at_a_time(&db).await;
         signs_in_and_out(&db).await;
         limits_the_attempts(&db).await;
         chooses_a_password_with_a_link(&db).await;
+        keeps_the_link_until_it_is_used(&db).await;
         changes_the_password(&db).await;
         closes_the_other_sessions(&db).await;
         lets_only_some_roles(&db).await;
         does_not_repeat_emails(&db).await;
         saves_what_changes(&db).await;
         always_leaves_a_manager(&db).await;
+        leaves_a_manager_who_can_enter(&db).await;
         forgets_what_has_expired(&db).await;
         a_sign_in_loses_against_a_change(&db).await;
     }
@@ -131,7 +138,10 @@ mod with_a_database {
         let alone = Router::new().route("/reports", get(async || "the reports"));
         let alone = accounts.only(["admin", "editor"], alone);
         let public = Router::new().route("/unprotected", get(async |me: Account| me.name));
-        TestApp::new(own.merge(alone).merge(public).merge(accounts.routes()))
+        let nested = Router::new().route("/users", get(async || "the users"));
+        let nested = Router::new().nest("/admin", accounts.only(["admin"], nested));
+        let own = own.merge(alone).merge(public).merge(nested);
+        TestApp::new(own.merge(accounts.routes()))
     }
 
     /// Without the address, which is another in the tests.
@@ -147,7 +157,7 @@ mod with_a_database {
     async fn someone(accounts: &Accounts, email: &str, role: &str) -> Account {
         let account = accounts.create("Ana", email, role).await.unwrap().unwrap();
         let hash = hash_password(PASSWORD.into()).await.unwrap();
-        let saved = store::set_password(&accounts.0.db, &account, &hash).await;
+        let saved = store::set_password(&accounts.0.db, &account, &hash, None).await;
         saved.unwrap().unwrap()
     }
 
@@ -215,6 +225,24 @@ mod with_a_database {
         let late = ["Eva", "eva@example.com", "admin", "hash"];
         assert!(!store::create_first(db, &digest, late).await.unwrap());
         clean(db).await;
+    }
+
+    /// Two people with the same link, each with their email.
+    async fn creates_only_one_first(db: &Database) {
+        let digest = hex("one");
+        for round in 0..15 {
+            store::create_setup(db, &digest, LINK).await.unwrap();
+            let create = |email: &'static str| {
+                let (db, digest) = (db.clone(), digest.clone());
+                let values = ["Ana", email, "admin", "hash"];
+                tokio::spawn(async move { store::create_first(&db, &digest, values).await })
+            };
+            let (one, two) = tokio::join!(create("ana@example.com"), create("eva@example.com"));
+            let both = [one.unwrap().unwrap(), two.unwrap().unwrap()];
+            assert!(both[0] != both[1], "{round}: {both:?}");
+            assert_eq!(count(db, "zingy_accounts").await, 1);
+            clean(db).await;
+        }
     }
 
     async fn clean(db: &Database) {
@@ -355,6 +383,34 @@ mod with_a_database {
         clean(db).await;
     }
 
+    async fn keeps_the_link_until_it_is_used(db: &Database) {
+        let accounts = copy(db);
+        let ana = someone(&accounts, "ana@example.com", "editor").await;
+        let link = accounts.password_link(ana.id).await.unwrap();
+        let digest = hex(token(&link));
+        // Its sessions were closed while they were writing the password.
+        let now = store::close_sessions(db, &ana).await.unwrap().unwrap();
+        let used = store::set_password(db, &ana, "hash", Some(&digest)).await;
+        assert!(used.unwrap().is_none());
+        assert!(store::link_account(db, &digest).await.unwrap().is_some());
+        // Without the right link, the password stays.
+        let used = store::set_password(db, &now, "hash", Some("another")).await;
+        assert!(used.unwrap().is_none());
+        let app = app(&accounts);
+        assert_eq!(enter(&app, "ana@example.com", PASSWORD).await, 200);
+        let used = store::set_password(db, &now, "hash", Some(&digest)).await;
+        assert!(used.unwrap().is_some());
+
+        // Deactivated just before the link was kept.
+        let mut ana = accounts.get(ana.id).await.unwrap();
+        ana.active = false;
+        accounts.update(&ana).await.unwrap();
+        let late = store::create_password_link(db, ana.id, &digest, LINK).await;
+        assert!(!late.unwrap());
+        assert_eq!(count(db, "zingy_account_links").await, 0);
+        clean(db).await;
+    }
+
     async fn changes_the_password(db: &Database) {
         let accounts = copy(db);
         let app = app(&accounts);
@@ -404,6 +460,9 @@ mod with_a_database {
         app.get("/account")
             .await
             .assert_text("another session open");
+        // Signing in again in the same browser doesn't leave the previous one open.
+        assert_eq!(enter(&app, "ana@example.com", PASSWORD).await, 200);
+        assert_eq!(count(db, "zingy_sessions").await, 3);
         let closed = app.post("/account/sessions").hx().await;
         closed.assert_status(200).assert_text("anywhere else");
         assert!(is_in(&app).await && !is_in(&phone).await && is_in(&eva).await);
@@ -428,6 +487,10 @@ mod with_a_database {
                 .get("/reports")
                 .await
                 .assert_redirect("/login?next=/reports");
+            person
+                .get("/admin/users?a=1")
+                .await
+                .assert_redirect("/login?next=/admin/users%3Fa%3D1");
             let account = someone(&accounts, &format!("{role}@example.com"), role).await;
             person.set_cookie(accounts.start_session(&account).await.unwrap());
             person.get("/settings").await.assert_status(settings);
@@ -543,6 +606,32 @@ mod with_a_database {
         }
     }
 
+    async fn leaves_a_manager_who_can_enter(db: &Database) {
+        let accounts = copy(db);
+        let new = accounts.create("Eva", "eva@example.com", "admin").await;
+        let eva = new.unwrap().unwrap();
+        let ana = someone(&accounts, "ana@example.com", "admin").await;
+        let mut less = accounts.get(ana.id).await.unwrap();
+        less.active = false;
+        // Eva was invited, and hasn't chosen a password.
+        assert_eq!(accounts.update(&less).await.unwrap(), Saved::LastManager);
+        let set = store::set_password(db, &eva, "hash", None).await;
+        assert!(set.unwrap().is_some());
+        assert_eq!(accounts.update(&less).await.unwrap(), Saved::Yes);
+        clean(db).await;
+        // Where nobody has one, because another service signs them in.
+        let mut all = Vec::new();
+        for email in ["ana@example.com", "eva@example.com"] {
+            let new = accounts.create("Ana", email, "admin").await;
+            all.push(new.unwrap().unwrap());
+        }
+        for (account, saved) in all.iter_mut().zip([Saved::Yes, Saved::LastManager]) {
+            account.active = false;
+            assert_eq!(accounts.update(account).await.unwrap(), saved);
+        }
+        clean(db).await;
+    }
+
     async fn forgets_what_has_expired(db: &Database) {
         let accounts = copy(db);
         let app = app(&accounts);
@@ -555,7 +644,8 @@ mod with_a_database {
         assert!(!is_in(&app).await);
         app.get(path(&link)).await.assert_status(404);
         let hash = hex(token(&link));
-        assert!(!store::use_link(db, &hash).await.unwrap());
+        let used = store::set_password(db, &ana, "hash", Some(&hash)).await;
+        assert!(used.unwrap().is_none());
         accounts.start_session(&ana).await.unwrap();
         assert_eq!(count(db, "zingy_sessions").await, 1);
         let brief = copy(db).session(Duration::from_millis(300));
@@ -569,13 +659,15 @@ mod with_a_database {
     async fn a_sign_in_loses_against_a_change(db: &Database) {
         let accounts = copy(db);
         let before = someone(&accounts, "ana@example.com", "editor").await;
-        let changed = store::set_password(db, &before, "other").await.unwrap();
+        let changed = store::set_password(db, &before, "other", None)
+            .await
+            .unwrap();
         assert!(matches!(
             accounts.start_session(&before).await,
             Err(WebError::Forbidden)
         ));
         assert!(
-            store::set_password(db, &before, "third")
+            store::set_password(db, &before, "third", None)
                 .await
                 .unwrap()
                 .is_none()

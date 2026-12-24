@@ -76,7 +76,9 @@ form and its errors, is the next step.
 
 It works without a database and with any one: you make the connection and write the queries. There
 are [examples](https://github.com/Astralroth/zingy/tree/main/examples) with SQL Server, PostgreSQL
-and MySQL, and for those three it can also apply your migrations and keep accounts and jobs. It is not an ORM.
+and MySQL, and for those three it can also apply your migrations and keep accounts and jobs. On
+Linux, that needs the headers of OpenSSL: `libssl-dev` and `pkg-config` in Debian and Ubuntu. It is
+not an ORM.
 
 Zingy is young: what is public may still change between versions 0.x.
 

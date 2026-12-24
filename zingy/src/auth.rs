@@ -95,10 +95,10 @@ impl SessionToken {
     pub fn from_headers(headers: &HeaderMap) -> Option<Self> {
         let cookies = headers.get_all(header::COOKIE).iter();
         let mut pairs = cookies
-            .filter_map(|v| v.to_str().ok())
-            .flat_map(|v| v.split(';'));
+            // Others can have any text, and all of them share the header.
+            .flat_map(|v| v.as_bytes().split(|b| *b == b';'));
         let token = pairs.find_map(|pair| {
-            let (name, value) = pair.trim().split_once('=')?;
+            let (name, value) = std::str::from_utf8(pair).ok()?.trim().split_once('=')?;
             (name == COOKIE).then_some(value)
         })?;
         Some(Self(token.to_owned()))
@@ -210,6 +210,11 @@ mod tests {
             SessionToken::from_headers(&headers).unwrap().digest(),
             token.digest()
         );
+        // The cookies of others can have any text.
+        let cookie = format!("name=José; {COOKIE}={}", token.0);
+        let cookie = HeaderValue::from_bytes(cookie.as_bytes()).unwrap();
+        headers.insert(header::COOKIE, cookie);
+        assert!(SessionToken::from_headers(&headers).is_some());
         assert_ne!(SessionToken::new().unwrap().digest(), token.digest());
     }
 

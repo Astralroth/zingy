@@ -16,7 +16,7 @@ use crate::{
 };
 use axum::{
     Router,
-    extract::{FromRequestParts, Request, State},
+    extract::{FromRequestParts, OriginalUri, Request, State},
     http::{HeaderMap, HeaderValue, Method, header, request::Parts},
     middleware::{self, Next},
     response::{IntoResponse, Response},
@@ -78,6 +78,10 @@ const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 /// are limited, in the memory of each copy of the application. `mount`, which [`serve`](crate::serve)
 /// already includes, rejects the requests that come from other sites.
 ///
+/// The limits use the address of [`ClientIp`](crate::client::ClientIp), which only believes a proxy
+/// on the same computer. Behind one on another, or in another container, everybody has the address
+/// of the proxy, and 100 attempts in 15 minutes stop anyone else from signing in for a while.
+///
 /// The session cookie needs HTTPS, except in `localhost`.
 #[derive(Clone)]
 pub struct Accounts(Arc<Settings>);
@@ -99,9 +103,9 @@ struct Settings {
 /// How many times each thing can be tried every 15 minutes.
 #[derive(Clone)]
 struct Limits {
-    /// Per account and address: whoever is guessing doesn't lock out the owner.
+    /// Per account and address: whoever is guessing from one doesn't lock out the owner.
     pair: Attempts,
-    /// Per account, for attacks from many addresses.
+    /// Per account, for attacks from many addresses. Those do lock out the owner for a while.
     account: Attempts,
     /// Per address, for attacks on many accounts. High, because a whole office can share one.
     address: Attempts,
@@ -177,7 +181,8 @@ pub enum Saved {
     /// Someone else has changed it since that version.
     Outdated,
     EmailTaken,
-    /// Nobody else active has the role of [`Accounts::manager_role`].
+    /// Nobody else active has the role of [`Accounts::manager_role`]. Whoever hasn't chosen a
+    /// password yet doesn't count, unless this account has none either.
     LastManager,
 }
 
@@ -262,7 +267,8 @@ impl Accounts {
     /// Lets a request through only if whoever makes it has signed in. The others go to the page
     /// to sign in, and come back afterwards.
     ///
-    /// It protects the routes that are already there, not the ones added to the result.
+    /// It protects the routes that are already there: not their `fallback`, nor what is added to
+    /// the result.
     ///
     /// # Panics
     ///
@@ -272,7 +278,8 @@ impl Accounts {
     }
 
     /// Like [`Self::protect`], but only for these roles. The others receive
-    /// [`WebError::Forbidden`]. It can also go inside the routes of [`Self::protect`].
+    /// [`WebError::Forbidden`]. It can also go inside the routes of [`Self::protect`],
+    /// and like it, it leaves out their `fallback`.
     ///
     /// # Panics
     ///
@@ -359,11 +366,10 @@ impl Accounts {
     ///
     /// If the account isn't there, or isn't active, it is [`WebError::NotFound`].
     pub async fn password_link(&self, id: i64) -> Result<String, WebError> {
-        if !self.get(id).await?.active {
+        let token = random_token()?;
+        if !store::create_password_link(&self.0.db, id, &hex(&token), LINK).await? {
             return Err(WebError::NotFound);
         }
-        let token = random_token()?;
-        store::create_link(&self.0.db, id, &hex(&token), LINK).await?;
         Ok(format!("{}/password?token={token}", self.0.address))
     }
 
@@ -483,7 +489,11 @@ fn login_url(request: &Request) -> String {
         page.map(|(_, path)| format!("/{path}"))
     } else {
         let is_page = request.method() == Method::GET;
-        is_page.then(|| request.uri().to_string())
+        // Whole, also inside `Router::nest`, and without the server's name.
+        let uri = request.extensions().get::<OriginalUri>();
+        let uri = uri.map_or(request.uri(), |OriginalUri(uri)| uri);
+        let page = uri.path_and_query().filter(|_| is_page);
+        page.map(|page| page.as_str().to_owned())
     };
     match url.filter(|url| url != "/" && is_local(url)) {
         Some(url) => format!("/login?next={}", encode(&url)),
@@ -497,7 +507,8 @@ fn is_local(url: &str) -> bool {
     url.len() <= 1000
         && url.starts_with('/')
         && !url.starts_with("//")
-        && !url.contains(|c: char| c == '\\' || c.is_control())
+        // The rest can't go in a header, and browsers never send it.
+        && url.bytes().all(|b| b != b'\\' && (b' '..=b'~').contains(&b))
 }
 
 /// A text as the value of an address.
