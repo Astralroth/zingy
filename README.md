@@ -37,7 +37,7 @@ this repository:
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: where to try everything together: an application to handle requests and customers, with its data in memory, in
   SQL Server or in PostgreSQL.
-- `examples/`: the same small application in SQL Server, PostgreSQL and MySQL.
+- `examples/`: the same small application in SQL Server, PostgreSQL and MySQL, and others with accounts and emails.
 
 ```sh
 cargo run -p site          # http://127.0.0.1:3001
@@ -99,6 +99,9 @@ has people who sign in, with roles:
 ```sh
 DATABASE_URL=postgres://user:password@127.0.0.1/tasks cargo run -p examples --bin accounts
 ```
+
+`Mailer`, with the feature `mail`, sends emails through your mail server and needs no database.
+[Its example](examples/src/bin/emails.rs) sends one, to check the settings.
 
 In PowerShell, set the variable first: `$env:DATABASE_URL = 'postgres://…'`. SQL Server has its own
 variables, which its file explains. After each push to `main`, GitHub runs the three.

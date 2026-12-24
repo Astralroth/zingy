@@ -1,6 +1,6 @@
 # Starting a project
 
-To try things out, or for an application that has little to do with the demo. If it needs emails or
+To try things out, or for an application that has little to do with the demo. If it needs
 attached files, it is quicker to copy the demo and remove what is left over.
 
 ```sh
@@ -38,6 +38,9 @@ It needs a database, to keep the accounts. When it starts, it writes a link to c
 which is an administrator. The page to add the others is in `src/people.rs`, and what each role can
 open, in `routes`, in `src/main.rs`. Before others use it, write in `ADDRESS`, in `.env`, where they
 open it: the links to choose a password begin with it.
+
+Those links go by email if the `SMTP_*` settings of `.env` have a mail server. Otherwise, the page
+shows each one to the administrator, who delivers it.
 
 ## Without the command
 

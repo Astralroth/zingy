@@ -61,10 +61,8 @@ const PEOPLE: &str = include_str!("../template/accounts/people.rs");
 
 const ZINGY: &str = "zingy = \"0.2\"";
 
-const ADDRESS: &str = "
-# Where people open it, for the links to choose a password.
-ADDRESS='http://localhost:3000'
-";
+/// What accounts add to the settings of the database.
+const ACCOUNTS_SETTINGS: &str = include_str!("../template/accounts/settings.env");
 
 const HELP: &str = "\
 Creates web applications made with Zingy.
@@ -238,7 +236,7 @@ fn with_dependencies(manifest: &str, wanted: Wanted) -> String {
         if wanted.accounts {
             let version = ZINGY.trim_start_matches("zingy = ");
             zingy = format!(
-                "zingy = {{ version = {version}, features = [\"accounts\", \"{}\"] }}",
+                "zingy = {{ version = {version}, features = [\"accounts\", \"jobs\", \"mail\", \"{}\"] }}",
                 database.name
             );
             all.retain(|line| *line != ZINGY);
@@ -269,8 +267,8 @@ fn application(name: &str, wanted: Wanted) -> String {
 
 fn settings(name: &str, database: &Database, accounts: bool) -> String {
     let name = database_name(name);
-    let address = if accounts { ADDRESS } else { "" };
-    (lines(database.settings) + address)
+    let more = if accounts { ACCOUNTS_SETTINGS } else { "" };
+    (lines(database.settings) + &lines(more))
         .replace("/tasks'", &format!("/{name}'"))
         .replace("DB_NAME='tasks'", &format!("DB_NAME='{name}'"))
 }
@@ -363,10 +361,14 @@ mod tests {
             let wanted = with(Some(database), true);
             let code = application("my-shop", wanted);
             assert!(code.contains("Site::new(\"My shop\")") && code.contains("mod people;"));
-            assert!(super::settings("my-shop", database, true).contains("\nADDRESS='"));
+            let settings = settings("my-shop", database, true);
+            assert!(settings.contains("\nADDRESS='"), "{settings}");
+            // Without a mail server until someone writes theirs.
+            assert_eq!(settings.matches("\n#SMTP_").count(), 6, "{settings}");
+            assert!(!settings.contains("\nSMTP_"), "{settings}");
             let new = with_dependencies("[package]\n\n[dependencies]\n", wanted);
-            let zingy = format!("features = [\"accounts\", \"{}\"]", database.name);
-            assert!(new.contains(&zingy), "{new}");
+            let features = format!("[\"accounts\", \"jobs\", \"mail\", \"{}\"]", database.name);
+            assert!(new.contains(&format!("features = {features}")), "{new}");
             assert_eq!(new.matches("\nzingy = ").count(), 1, "{new}");
         }
         assert!(DEPENDENCIES.lines().any(|line| line == ZINGY));

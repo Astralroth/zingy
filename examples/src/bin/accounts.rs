@@ -96,7 +96,7 @@ async fn add_person(
         form.error("email", "Someone already has this email.");
         return Ok((form.status(), person_form(&form)).into_response());
     };
-    // Better by email, if your application sends them.
+    // With a mail server, `Accounts::emails` and `send_password_link` send it by email.
     let link = accounts.password_link(person.id).await?;
     let content = html! {
         p { "Give this link to " (person.name) ", to choose their password. It works once, for 24 hours." }

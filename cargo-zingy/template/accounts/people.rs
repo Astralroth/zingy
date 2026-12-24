@@ -85,14 +85,20 @@ pub async fn page(
     Ok(app.accounts.site(&me).page("People", "/people", content))
 }
 
-/// Better by email, if your application sends them.
-async fn link_for(app: &App, person: &Account) -> Result<Html, WebError> {
+/// Sends the link by email. Without a mail server in `.env`, it is shown, to deliver it.
+async fn link_for(app: &App, person: &Account) -> Result<(Actions, Html), WebError> {
+    if app.accounts.sends_emails() {
+        app.accounts.send_password_link(person.id).await?;
+        let text = format!("We have sent a link to {}.", person.email);
+        return Ok((Actions::new().toast(Tone::Success, text), html! {}));
+    }
     let link = app.accounts.password_link(person.id).await?;
     let content = html! {
         p { "Give this link to " (person.name) ", to choose their password. It works once, for 24 hours." }
         (CopyText::new(link))
     };
-    Ok(Card::new(content).title("Password link").to_html())
+    let card = Card::new(content).title("Password link").to_html();
+    Ok((Actions::new(), card))
 }
 
 pub async fn add(
@@ -107,16 +113,20 @@ pub async fn add(
         wrong.error("email", "Someone already has this email.");
         return Ok((wrong.status(), form(&wrong)).into_response());
     };
+    let (actions, link) = link_for(&app, &person).await?;
     // The form is empty again, and the link goes to its place in the page.
     let answer = html! {
         (form(&Fields::new(fields)))
-        div id="link" aria-live="polite" hx-swap-oob="true" { (link_for(&app, &person).await?) }
+        div id="link" aria-live="polite" hx-swap-oob="true" { (link) }
     };
-    Ok((Actions::new().event("people-changed"), answer).into_response())
+    Ok((actions.event("people-changed"), answer).into_response())
 }
 
 /// For whoever has forgotten their password, or has lost the first link.
-pub async fn link(State(app): State<App>, Path(id): Path<i64>) -> Result<Html, WebError> {
+pub async fn link(
+    State(app): State<App>,
+    Path(id): Path<i64>,
+) -> Result<(Actions, Html), WebError> {
     let person = app.accounts.get(id).await?;
     link_for(&app, &person).await
 }

@@ -67,6 +67,8 @@ form and its errors, is the next step.
   a password, the sessions and the roles of each page.
 - **Work in the background**: with the feature `jobs`, `Jobs` does emails, reports or what is repeated
   every day, and keeps it in your database until it is done.
+- **Emails**: with the feature `mail`, `Mailer` sends them through your mail server. `Accounts` can use it
+  for the links to choose a password, and `Jobs` tries again when the server fails.
 - **Tests**: with the feature `testing`, `zingy::testing` asks your application as a browser would.
 - **Typed htmx**: `Hx` for the requests, and `Actions` for the messages and events of the answers.
 - **The page around them**: `Site` has the menu, the search, the errors and light and dark.
@@ -76,9 +78,9 @@ form and its errors, is the next step.
 
 It works without a database and with any one: you make the connection and write the queries. There
 are [examples](https://github.com/Astralroth/zingy/tree/main/examples) with SQL Server, PostgreSQL
-and MySQL, and for those three it can also apply your migrations and keep accounts and jobs. On
-Linux, that needs the headers of OpenSSL: `libssl-dev` and `pkg-config` in Debian and Ubuntu. It is
-not an ORM.
+and MySQL, and for those three it can also apply your migrations and keep accounts and jobs. It is
+not an ORM. On Linux, those databases and the emails need the headers of OpenSSL: `libssl-dev` and
+`pkg-config` in Debian and Ubuntu.
 
 Zingy is young: what is public may still change between versions 0.x.
 

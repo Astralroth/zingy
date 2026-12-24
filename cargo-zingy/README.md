@@ -35,7 +35,10 @@ cargo zingy new tasks --database postgres --accounts
 It also needs the database, to keep the accounts. The first time, it writes a link in the terminal
 to create yours, which is an administrator. In the page *People*, administrators add the others,
 give them a link to choose their password and decide who can sign in. Everybody who signs in shares
-the tasks. `ADDRESS`, in `.env`, is where people open the application, for those links.
+the tasks.
+
+In `.env`, `ADDRESS` is where people open the application, for those links. With a mail server in the
+`SMTP_*` settings, they are sent by email; without it, the page shows them.
 
 ## How it does it
 
