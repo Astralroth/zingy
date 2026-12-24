@@ -4,6 +4,24 @@ To try things out, or for an application that has little to do with the demo. If
 people to sign in, a database or emails, it is quicker to copy the demo and remove what is
 left over.
 
+```sh
+cargo install cargo-zingy    # only the first time
+cargo zingy new tasks
+cd tasks
+cargo run
+```
+
+It is a list of tasks in a hundred lines:
+
+- `page` answers with the whole page, inside `Site`.
+- `add` and `finish` answer only with the part that changes, `#tasks`, which is the `target` of
+  the form and of the buttons.
+- With an error, `add` answers 422 and the form, with the message next to the field.
+- `zingy::serve` adds the styles, the scripts, the protection against requests from other sites
+  and the log. To see the log, start `tracing_subscriber`, as the demo does.
+
+## Without the command
+
 1. Create it:
 
    ```sh
@@ -23,14 +41,5 @@ left over.
 
 3. Replace its `src/main.rs` with
    [zingy/examples/tasks.rs](../zingy/examples/tasks.rs), and run it with `cargo run`.
-
-It is a list of tasks in a hundred lines:
-
-- `page` answers with the whole page, inside `Site`.
-- `add` and `finish` answer only with the part that changes, `#tasks`, which is the `target` of
-  the form and of the buttons.
-- With an error, `add` answers 422 and the form, with the message next to the field.
-- `zingy::serve` adds the styles, the scripts, the protection against requests from other sites
-  and the log. To see the log, start `tracing_subscriber`, as the demo does.
 
 [components.md](components.md) has the rest of the pieces.

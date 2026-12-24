@@ -12,6 +12,9 @@ hundred components, from a button to a chart, a calendar or a form in steps, in 
 
 ## Start
 
+For an application that is ready to run, `cargo install cargo-zingy` and `cargo zingy new tasks`.
+In one that you already have:
+
 ```sh
 cargo add zingy
 cargo add axum

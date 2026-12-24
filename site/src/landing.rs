@@ -84,7 +84,7 @@ pub fn landing() -> Html {
             }
             section.closing {
                 h2 { "Start with a single file" }
-                p { "A list of tasks, with its form and its errors, in about a hundred lines." }
+                p { "A list of tasks, with its form and its errors, in about a hundred lines. One command creates it." }
                 div.row {
                     a.button href="/docs/start" { "Write your first application" }
                     a href=(REPOSITORY) { "See the source" }

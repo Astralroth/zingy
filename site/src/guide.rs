@@ -124,22 +124,20 @@ fn start() -> Html {
     let (_, tasks) = tasks.split_once("\n\n").unwrap_or(("", tasks));
     html! {
         h2 { "Create it" }
-        (text("You need Rust, from rustup.rs. Create a project:"))
-        (code::plain("cargo new tasks\ncd tasks", "Terminal"))
-        (text("Add what it uses:"))
+        (text("You need Rust, from rustup.rs. The first line is only for the first time:"))
+        (code::plain("cargo install cargo-zingy\ncargo zingy new tasks\ncd tasks\ncargo run", "Terminal"))
+        (text("Go to `http://localhost:3000` and add a task. Only the list changes.\n\n\
+            Try to add an empty one. The server answers 422 with the same form and its error, and it \
+            replaces the one on screen."))
+        h2 { "What it has created" }
+        (text("A usual Rust project. This is what it uses:"))
         (code::plain(
             "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.1\"",
             "Cargo.toml",
         ))
-        h2 { "Write it" }
-        (text("This is the whole application. Replace `src/main.rs` with it:"))
+        (text("And this is the whole application, in `src/main.rs`. `page` answers with the whole page, and \
+            `add` and `finish` with the part that has the id `tasks`:"))
         (code::rust(tasks))
-        h2 { "Open it" }
-        (code::plain("cargo run", "Terminal"))
-        (text("Go to `http://localhost:3000` and add a task. Only the list changes: `page` answers with \
-            the whole page, and `add` and `finish` with the part that has the id `tasks`.\n\n\
-            Try to add an empty one. The server answers 422 with the same form and its error, and it \
-            replaces the one on screen."))
         h2 { "A bigger one" }
         p {
             "The " a href={ (REPOSITORY) "/tree/main/demo" } { "demo" }

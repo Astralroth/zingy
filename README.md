@@ -19,8 +19,15 @@ Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and wit
 
 </details>
 
-To use it in your application, `cargo add zingy`: [its page](https://crates.io/crates/zingy) says how
-to begin, and [docs.rs](https://docs.rs/zingy) has the reference. In this repository:
+To begin an application of your own, ready to run:
+
+```sh
+cargo install cargo-zingy
+cargo zingy new tasks
+```
+
+In one that you already have, `cargo add zingy`. [docs.rs](https://docs.rs/zingy) has the reference. In
+this repository:
 
 - `zingy/`: the library.
 - `cargo-zingy/`: the command that creates a project.
