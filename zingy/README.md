@@ -6,6 +6,8 @@ and [htmx](https://htmx.org). No WebAssembly, and no JavaScript of your own.
 Zingy draws every page on the server and changes only the part that needs it. It has more than a
 hundred components, from a button to a chart, a calendar or a form in steps, in light and dark.
 
+**[See them working](https://astralroth.github.io/zingy/)**, each one with its code.
+
 ![The list of requests of an application made with Zingy](https://raw.githubusercontent.com/Astralroth/zingy/main/docs/images/requests.png)
 
 ## Start

@@ -1,7 +1,7 @@
 # Components
 
 Create them with `new`, adjust them by chaining methods and insert them in `html!` with
-`(component)`. The site, `cargo run -p site`, has a page for each one. Every text is escaped.
+`(component)`. [The site](https://astralroth.github.io/zingy/components) has a page for each one. Every text is escaped.
 
 ```rust
 use zingy::prelude::*;

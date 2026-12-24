@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 license.workspace = true
 description = "Server-rendered web components with Axum, Maud and htmx, without WebAssembly"
+homepage = "https://astralroth.github.io/zingy/"
 repository = "https://github.com/Astralroth/zingy"
 readme = "README.md"
 keywords = ["htmx", "axum", "maud", "components", "ssr"]

@@ -7,6 +7,8 @@
 Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and with
 [the database you want](#works-with-your-database).
 
+**[See it working](https://astralroth.github.io/zingy/)**: the guide, every component with its code, and the API.
+
 ![The list of requests of the demo](docs/images/requests.png)
 
 <details>
@@ -193,7 +195,7 @@ the tests.
 | Structure | `Card`, `Tabs`, `Details`, `Accordion`, `Tree`, `SideNav`, `SplitView`, `Modal` (also at the side), `Breadcrumbs`, `PageIndex`, `BackToTop`, `Lazy`, `Site::quick_search` (Ctrl+K) |
 | Actions and messages | `Button`, `SplitButton`, `Menu`, `Shortcuts`, `Help`, `CopyText`, `Hx::confirm`, `ThemeButton`, `Alert` (also closable), `Banner`, `NotificationBell`, `Tour`, `Checklist`, `TodoList` (tasks to tick), `VoteButtons` (yes or no, or a like), `Actions::toast` |
 
-The site has a page for each one, and [docs/components.md](docs/components.md) puts them to work
+[The site](https://astralroth.github.io/zingy/components) has a page for each one, and [docs/components.md](docs/components.md) puts them to work
 together. The demo has them all on one page, `/components`, to try them out. `Lazy` requests a slow part of a page once the rest
 is on screen:
 
