@@ -54,6 +54,9 @@ jobs:
       - run: cargo fmt --check
       - run: node --check zingy/assets/zingy.js
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo doc --locked --no-deps -p zingy
+        env:
+          RUSTDOCFLAGS: -D warnings
       - run: cargo test --locked --workspace
       - name: The same, in SQL Server
         run: cargo test --locked -p demo -- --ignored sql_server

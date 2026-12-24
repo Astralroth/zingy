@@ -3,7 +3,13 @@ name = "zingy"
 version = "0.1.0"
 edition = "2024"
 license.workspace = true
-description = "Server-rendered web components with Axum, Maud and htmx"
+description = "Server-rendered web components with Axum, Maud and htmx, without WebAssembly"
+repository = "https://github.com/Astralroth/zingy"
+readme = "README.md"
+keywords = ["htmx", "axum", "maud", "components", "ssr"]
+categories = ["web-programming", "web-programming::http-server"]
+# The only one it is checked with. Older ones may work.
+rust-version = "1.100"
 
 [dependencies]
 argon2 = "0.6"

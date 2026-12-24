@@ -119,8 +119,8 @@ impl Site {
     }
 
     /// Adds a search that opens with Ctrl+K from any page. Like the one of an
-    /// [`Autocomplete`](crate::Autocomplete), `url` receives the text as `q` and answers with
-    /// [`Options`](crate::Options), whose value is the address to open.
+    /// [`Autocomplete`](crate::components::Autocomplete), `url` receives the text as `q` and answers with
+    /// [`Options`](crate::components::Options), whose value is the address to open.
     pub fn quick_search(mut self, url: impl Into<String>) -> Self {
         self.search = Some(url.into());
         self

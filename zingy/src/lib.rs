@@ -13,6 +13,11 @@
 #[doc = include_str!("../../docs/components.md")]
 struct Guide;
 
+/// Builds the example of the first page of the package.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct Readme;
+
 mod assets;
 pub mod auth;
 mod client;
