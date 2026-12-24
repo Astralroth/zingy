@@ -13,6 +13,21 @@ cargo run
 Open http://localhost:3000. It is a list of tasks in a hundred lines, with its form and its errors,
 for you to change into what you need. There is no database: the tasks are gone when it closes.
 
+## With a database
+
+```sh
+cargo zingy new tasks --database postgres    # or mysql, or sqlserver
+```
+
+Create an empty database, and write how to reach it in the file `.env` of the project, which Git
+ignores. The table creates itself. The queries are together in `src/tasks.rs`, and use `sqlx` for
+PostgreSQL and MySQL, and Microsoft's `mssql-rs` for SQL Server. On Linux they need the headers of
+OpenSSL: `libssl-dev` and `pkg-config` in Debian and Ubuntu.
+
+It is tested with PostgreSQL 18, MySQL 8.4 and SQL Server 2022.
+
+## How it does it
+
 It creates the project with `cargo new`, so the name follows the same rules, and it never writes in
 a folder that already exists.
 

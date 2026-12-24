@@ -82,3 +82,30 @@ jobs:
         run: cargo test --locked -p examples --bin mysql -- --ignored
         env:
           DATABASE_URL: mysql://root:Only-for-tests-1@127.0.0.1/tasks
+      # In the same folder, to build only once what they share.
+      - name: The projects of cargo zingy new
+        run: |
+          cargo build --locked -p cargo-zingy
+          export CARGO_TARGET_DIR="$PWD/target"
+          cd "$RUNNER_TEMP"
+          for database in sqlserver postgres mysql; do
+            "$CARGO_TARGET_DIR/debug/cargo-zingy" zingy new "app-$database" --database $database
+            cd "app-$database"
+            printf '\n[patch.crates-io]\nzingy = { path = "%s/zingy" }\n' "$GITHUB_WORKSPACE" >> Cargo.toml
+            sed -i 's#:password@#:Only-for-tests-1@#; s#/app_postgres#/postgres#; s#/app_mysql#/tasks#' .env
+            cargo build
+            "$CARGO_TARGET_DIR/debug/app-$database" &
+            curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:3000 > page
+            grep --quiet "App $database" page
+            curl --silent --show-error --fail --data "text=Buy+%C3%91and%C3%BA" http://127.0.0.1:3000 > page
+            grep --quiet "Done: Buy Ñandú" page
+            kill $!
+            wait $! || true
+            cd ..
+          done
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: tempdb
+          DB_USER: sa
+          DB_PASSWORD: Only-for-tests-1
+          DB_TRUST_CERT: "true"

@@ -34,9 +34,18 @@ fn creates_an_application_once() {
         &["new", "--lib"],
         &["new"],
         &["old", "b"],
+        &["new", "b", "--database", "oracle"],
     ] {
         assert!(!run(&folder, args).status.success(), "{args:?}");
     }
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+
+    let created = run(&folder, &["new", "kept", "--database", "postgres"]);
+    assert!(created.status.success(), "{created:?}");
+    let read = |file: &str| fs::read_to_string(folder.join("kept").join(file)).unwrap();
+    assert!(read("src/main.rs").contains("mod tasks;") && read("src/tasks.rs").contains("PgPool"));
+    assert!(read(".env").contains("/kept'"));
+    // The password never goes to Git.
+    assert!(read(".gitignore").lines().any(|line| line == "/.env"));
     fs::remove_dir_all(folder).unwrap();
 }
