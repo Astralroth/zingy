@@ -713,6 +713,7 @@ mod with_a_database {
             recovers_an_account(db).await;
             does_not_tell_who_has_an_account(db).await;
             limits_the_emails(db).await;
+            does_not_count_what_was_not_saved(db).await;
             invites_someone(db).await;
             looks_at_the_account_when_it_sends(db).await;
             does_not_keep_the_address_with_an_error(db).await;
@@ -943,6 +944,34 @@ mod with_a_database {
             assert_eq!(enter(&copy.app, "ana@example.com", PASSWORD).await, 200);
             run(db, "DELETE FROM zingy_jobs").await;
             copy.accounts.send_password_link(ana.id).await.unwrap();
+            assert_eq!(copy.sent(db).await.len(), 1);
+            clean(db).await;
+        }
+
+        /// Otherwise, it would say that the link was sent when there is nothing to send.
+        async fn does_not_count_what_was_not_saved(db: &Database) {
+            let copy = Copy::new(db);
+            someone(&copy.accounts, "ana@example.com", "editor").await;
+            let [away, back] = match db {
+                #[cfg(feature = "sqlserver")]
+                Database::SqlServer(_) => [
+                    "EXEC sp_rename 'zingy_jobs', 'away'",
+                    "EXEC sp_rename 'away', 'zingy_jobs'",
+                ],
+                #[allow(unreachable_patterns)] // With only SQL Server.
+                _ => [
+                    "ALTER TABLE zingy_jobs RENAME TO away",
+                    "ALTER TABLE away RENAME TO zingy_jobs",
+                ],
+            };
+            run(db, away).await;
+            let form = [("email", "ana@example.com")];
+            for _ in 0..4 {
+                let answer = copy.app.post("/forgot").hx().form(form).await;
+                answer.assert_status(500).assert_no_text(ANSWER);
+            }
+            run(db, back).await;
+            copy.forgot("ana@example.com").await;
             assert_eq!(copy.sent(db).await.len(), 1);
             clean(db).await;
         }

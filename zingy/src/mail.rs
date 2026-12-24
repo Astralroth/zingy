@@ -36,6 +36,10 @@ const SUBJECT_LENGTH: usize = 250;
 /// How much is kept of what the mail server says.
 const ERROR_LENGTH: usize = 500;
 
+/// How much of it is examined, which takes long with a large email. Only the first half is shown:
+/// what must be hidden there may end in the other.
+const EXAMINED: usize = 4 * ERROR_LENGTH;
+
 /// What is as long as this and is also in the email has been copied from it, such as a link.
 const COPIED: usize = 16;
 
@@ -498,7 +502,7 @@ fn explain(error: &dyn std::error::Error) -> String {
 /// also in `copied`.
 fn without(text: &str, whole: &[&str], copied: &str) -> String {
     let clean = |c: char| if c.is_control() { ' ' } else { c };
-    let text: Vec<char> = text.chars().map(clean).collect();
+    let text: Vec<char> = text.chars().map(clean).take(EXAMINED).collect();
     let mut hidden = vec![false; text.len()];
 
     let ends = |c: &char| c.is_whitespace() || "<>()[]{}\"',;:".contains(*c);
@@ -531,7 +535,7 @@ fn without(text: &str, whole: &[&str], copied: &str) -> String {
     }
 
     let mut shown = String::new();
-    for (i, c) in text.iter().enumerate() {
+    for (i, c) in text.iter().enumerate().take(EXAMINED / 2) {
         if !hidden[i] {
             shown.push(*c);
         } else if i == 0 || !hidden[i - 1] {

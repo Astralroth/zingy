@@ -483,9 +483,14 @@ async fn forgot(
         return Ok(answer(StatusCode::TOO_MANY_REQUESTS, form));
     }
     // With too many for one email, the answer is the same: someone else may have asked for them.
-    if limits.forgot_email.allow(&email.to_lowercase()) {
+    let key = email.to_lowercase();
+    if limits.forgot_email.allow(&key) {
         let emails = accounts.0.emails.as_ref().ok_or(WebError::NotFound)?;
-        emails.add(email.into()).await?;
+        if let Err(error) = emails.add(email.into()).await {
+            // Nothing will be sent, so the next time can't say that it was.
+            limits.forgot_email.clear(&key);
+            return Err(error);
+        }
     }
     let sent = Alert::new(&texts.link_sent, Tone::Success);
     Ok(answer(StatusCode::OK, sent.to_html()))

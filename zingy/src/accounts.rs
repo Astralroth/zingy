@@ -159,7 +159,7 @@ struct Limits {
     /// Links asked for, per address. Apart from the others: asking for them doesn't stop anyone
     /// from signing in.
     forgot: Attempts,
-    /// Links asked for, per email: nobody can fill the inbox of someone else.
+    /// Links asked for, per email: few reach someone who has not asked for them.
     forgot_email: Attempts,
 }
 

@@ -452,6 +452,21 @@ fn hides_only_what_it_must() {
     assert_eq!(without(&"ñ ".repeat(5000), &[], "").chars().count(), 500);
 }
 
+#[test]
+fn a_long_answer_does_not_stop_everything() {
+    let link = "https://example.com/password?token=0123456789abcdef";
+    let text = format!("{link} no {}", "x".repeat(100_000));
+    let email = format!("{link} {}", "y".repeat(1_000_000));
+    let start = std::time::Instant::now();
+    let shown = without(&text, &[TO, link], &email);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        start.elapsed()
+    );
+    assert!(shown.starts_with("… no xxx"), "{shown}");
+}
+
 #[tokio::test]
 async fn never_tells_the_password() {
     let (user, password) = ("tasks", "pass word ñ");

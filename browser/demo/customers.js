@@ -122,6 +122,58 @@ test("what someone presses in a list isn't lost if it reloads meanwhile", async 
   await expect(email).toHaveAttribute("aria-sort", "ascending");
 });
 
+test("a page asked for before a search doesn't replace what it found", async ({ page }) => {
+  await open(page, "/customers");
+  // The answer of the other page arrives when the search has already ended.
+  let go;
+  const late = new Promise((done) => (go = done));
+  await page.route(/page=2/, async (route) => {
+    await late;
+    await route.continue();
+  });
+  await markList(page);
+  await page.locator("#list").getByRole("link", { name: "Next" }).click();
+  await page.getByRole("searchbox").fill("nobody is called this");
+  const nobody = page.getByText("No customers match your search.");
+  await expect(nobody).toBeVisible();
+  await arrived(page);
+  const answer = page.waitForResponse(/page=2/);
+  go();
+  await (await answer).finished();
+  await arrived(page);
+  // Time for what must not happen.
+  await page.waitForTimeout(300);
+  await expect(nobody).toBeVisible();
+  await expect(page.getByRole("searchbox")).toHaveValue("nobody is called this");
+});
+
+test("a list that reloads on its own doesn't take the focus back", async ({ page }) => {
+  await open(page, "/account");
+  // Something else of the page, such as a list, asks while the focus is on a button of a form.
+  let go;
+  const late = new Promise((done) => (go = done));
+  await page.route("/late", async (route) => {
+    await late;
+    await route.fulfill({ body: "<p>New</p>", contentType: "text/html" });
+  });
+  await page.evaluate(() => {
+    const list = document.createElement("div");
+    list.id = "other";
+    list.setAttribute("hx-get", "/late");
+    list.setAttribute("hx-trigger", "changed from:body");
+    document.querySelector("main").append(list);
+    htmx.process(list);
+  });
+  const save = page.locator("form button[type=submit]").first();
+  await save.focus();
+  await page.evaluate(() => document.body.dispatchEvent(new CustomEvent("changed", { bubbles: true })));
+  await save.evaluate((button) => button.blur());
+  go();
+  await expect(page.locator("#other")).toHaveText("New");
+  await arrived(page);
+  await expect(save).not.toBeFocused();
+});
+
 test("several are deleted at once", async ({ page }) => {
   const family = own("Yolanda");
   await search(page, family);
