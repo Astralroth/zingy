@@ -28,6 +28,19 @@ cargo test -p demo -- --ignored    # only if it touches the data: needs both dat
 GitHub runs them all again on Linux, databases included, and the tests on Windows. If you only
 have SQL Server or PostgreSQL, add `sql_server` or `postgres` at the end to run its own.
 
+What the scripts do is checked in a real browser, with Node 20 or later. The first time,
+`npm ci` and `npx playwright install chromium`, in the folder `browser/`. Then:
+
+```sh
+cd browser
+npm test                           # builds the site and the demo, and starts them by itself
+npm test -- site/lists.js          # only one file
+npm test -- --headed --workers 1   # to see it
+```
+
+It uses the ports 3040 and 3041, and the data only exists in memory. With another Chromium, put
+its path in `BROWSER_PATH`.
+
 A new component needs an example in `site/src/examples/` and its line in `site/src/catalog.rs`. The
 site takes the rest from the comments of its source, and a test fails if one is missing. If the
 example asks for something, `site/src/answers.rs` answers it, and its line in `answers` of

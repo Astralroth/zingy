@@ -1,0 +1,12 @@
+{
+  "name": "zingy-browser-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "pretest": "cargo build --locked -p site -p demo",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

@@ -1,0 +1,41 @@
+name: Browser
+
+# What the scripts of the library do, in a real browser. See `browser/`.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the one before pointless.
+concurrency:
+  group: browser-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST: "1.100.0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: browser
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # It builds the site and the demo first.
+      - run: npm test
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-report
+          path: browser/playwright-report
+          retention-days: 7
+          if-no-files-found: ignore
