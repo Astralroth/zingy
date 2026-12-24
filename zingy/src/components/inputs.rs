@@ -5,11 +5,13 @@ use std::ops::RangeInclusive;
 /// Whole number, with buttons for one less and one more.
 #[derive(Clone, Debug)]
 pub struct NumberField {
-    name: String,
+    pub(crate) name: String,
     id: Option<String>,
     label: String,
-    value: Option<i64>,
-    range: Option<(i64, i64)>,
+    /// As it was typed, to show it again if it is wrong.
+    pub(crate) value: Option<String>,
+    pub(crate) required: bool,
+    pub(crate) range: Option<(i64, i64)>,
     step: u32,
     unit: Option<String>,
     texts: [String; 2],
@@ -23,6 +25,7 @@ impl NumberField {
             id: None,
             label: label.into(),
             value: None,
+            required: false,
             range: None,
             step: 1,
             unit: None,
@@ -37,7 +40,7 @@ impl NumberField {
         self
     }
     pub fn value(mut self, value: i64) -> Self {
-        self.value = Some(value);
+        self.value = Some(value.to_string());
         self
     }
     /// Where the buttons stop. Anyone can type another number: the server must check it.
@@ -82,7 +85,8 @@ impl NumberField {
                 label for={ "field-" (id) } { (self.label) }
                 div.number {
                     (button("-1", less, "−"))
-                    input id={ "field-" (id) } type="number" name=(self.name) value=[self.value] step=(self.step)
+                    input id={ "field-" (id) } type="number" name=(self.name) value=[&self.value] step=(self.step)
+                        required[self.required]
                         min=[self.range.map(|(min, _)| min)] max=[self.range.map(|(_, max)| max)]
                         aria-invalid=[self.error.as_ref().map(|_| "true")]
                         aria-describedby=[(!described.is_empty()).then(|| described.join(" "))];

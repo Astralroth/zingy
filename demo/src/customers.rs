@@ -16,6 +16,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 use zingy::prelude::*;
+pub use zingy::valid_email;
 
 /// Event that makes the list reload.
 const CHANGED: &str = "customers-changed";
@@ -56,56 +57,18 @@ fn list_url(q: &str, sort: &str, page: usize) -> String {
     )
 }
 
-#[derive(Default, Deserialize)]
-struct Input {
-    #[serde(default)]
-    name: String,
-    #[serde(default)]
-    email: String,
-    #[serde(default)]
-    active: bool,
-    /// The one being edited, to notice if someone else changes it meanwhile.
-    #[serde(default)]
-    version: i32,
-}
-
-#[derive(Default)]
-struct Errors {
-    /// What the customer says now, if someone else changed it.
-    changed: Option<Customer>,
-    name: Option<&'static str>,
-    email: Option<&'static str>,
-}
-
-impl Input {
-    /// Trims whitespace and checks the fields.
-    fn validate(&mut self) -> Result<(), Errors> {
-        self.name = self.name.trim().into();
-        self.email = self.email.trim().into();
-        let errors = Errors {
-            name: match self.name.chars().count() {
-                0 => Some("Enter a name."),
-                1..=80 => None,
-                _ => Some("Use 80 characters or fewer."),
-            },
-            email: (!valid_email(&self.email))
-                .then_some("Enter a valid email, like ana@example.com."),
-            changed: None,
-        };
-        if errors.name.is_none() && errors.email.is_none() {
-            Ok(())
-        } else {
-            Err(errors)
-        }
+/// The form of a customer, with `c` as it is now.
+fn fields(f: &mut Fields, c: &Customer) -> Customer {
+    let name = Field::new("name", "Name").required_text("Enter a name.");
+    let email = Field::new("email", "Email").kind("email").required();
+    Customer {
+        id: c.id,
+        // To notice if someone else changes it meanwhile.
+        version: f.hidden("version", c.version),
+        name: f.add(name.max_length(80), &c.name),
+        email: f.add(email, &c.email),
+        active: f.add(Checkbox::new("active", "Active customer"), c.active),
     }
-}
-
-pub fn valid_email(email: &str) -> bool {
-    email.len() <= 254
-        && !email.contains(char::is_whitespace)
-        && email
-            .split_once('@')
-            .is_some_and(|(user, domain)| !user.is_empty() && domain.contains('.'))
 }
 
 async fn list(
@@ -190,32 +153,13 @@ fn list_view(Filter { q, sort, .. }: &Filter, page: &Page<Customer>, can_edit: b
     }
 }
 
-fn form_view(id: Option<i32>, input: &Input, errors: Errors) -> Html {
+fn form_view(id: Option<i32>, form: Fields) -> Response {
     let (title, hx) = match id {
         Some(id) => ("Edit customer", Hx::put(format!("/customers/{id}"))),
         None => ("New customer", Hx::post("/customers")),
     };
-    let fields = html! {
-        @if let Some(c) = &errors.changed {
-            (Alert::new(format!(
-                "Someone else changed this customer. It now says: {}, {}, {}. Save again to replace it with yours.",
-                c.name, c.email, if c.active { "active" } else { "inactive" },
-            ), Tone::Warning))
-        }
-        input type="hidden" name="version" value=(input.version);
-        (Field::new("name", "Name").value(&input.name).required().max_length(80).error(errors.name))
-        (Field::new("email", "Email").kind("email").value(&input.email).required().error(errors.email))
-        (Checkbox::new("active", "Active customer").checked(input.active))
-    };
-    Modal::new(title, HxForm::new(hx.target("#modal"), fields).to_html()).to_html()
-}
-
-fn with_errors(id: Option<i32>, input: &Input, errors: Errors) -> Response {
-    (
-        StatusCode::UNPROCESSABLE_ENTITY,
-        form_view(id, input, errors),
-    )
-        .into_response()
+    let body = HxForm::new(hx.target("#modal"), form.to_html());
+    (form.status(), Modal::new(title, body.to_html()).to_html()).into_response()
 }
 
 /// Empty response: closes the modal, shows a toast and reloads the list.
@@ -227,73 +171,65 @@ fn done(text: String) -> Response {
         .into_response()
 }
 
-async fn new() -> Html {
-    form_view(
-        None,
-        &Input {
-            active: true,
-            ..Input::default()
-        },
-        Errors::default(),
-    )
+async fn new() -> Response {
+    let blank = Customer {
+        active: true,
+        ..Customer::default()
+    };
+    form_view(None, Fields::new(|f| fields(f, &blank)))
 }
 
 async fn create(
     State(state): State<AppState>,
     Extension(me): Extension<User>,
-    Form(mut input): Form<Input>,
+    Form(sent): Form<Vec<(String, String)>>,
 ) -> Result<Response, WebError> {
-    if let Err(errors) = input.validate() {
-        return Ok(with_errors(None, &input, errors));
-    }
+    let c = match Fields::read(sent, |f| fields(f, &Customer::default())) {
+        Ok((customer, _)) => customer,
+        Err(form) => return Ok(form_view(None, form)),
+    };
     state
         .db
-        .create_customer(&input.name, &input.email, input.active)
+        .create_customer(&c.name, &c.email, c.active)
         .await?;
-    let text = format!("Added the customer {}", input.name);
+    let text = format!("Added the customer {}", c.name);
     state.record(&me, &text).await;
-    Ok(done(format!("{} was added.", input.name)))
+    Ok(done(format!("{} was added.", c.name)))
 }
 
-async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Html, WebError> {
-    let c = state.db.get_customer(id).await?;
-    let input = Input {
-        name: c.name,
-        email: c.email,
-        active: c.active,
-        version: c.version,
-    };
-    Ok(form_view(Some(id), &input, Errors::default()))
+async fn edit(State(state): State<AppState>, Path(id): Path<i32>) -> Result<Response, WebError> {
+    let customer = state.db.get_customer(id).await?;
+    Ok(form_view(Some(id), Fields::new(|f| fields(f, &customer))))
 }
 
 async fn update(
     State(state): State<AppState>,
     Extension(me): Extension<User>,
     Path(id): Path<i32>,
-    Form(mut input): Form<Input>,
+    Form(sent): Form<Vec<(String, String)>>,
 ) -> Result<Response, WebError> {
-    if let Err(errors) = input.validate() {
-        return Ok(with_errors(Some(id), &input, errors));
-    }
-    let customer = Customer {
+    let before = Customer {
         id,
-        name: input.name.clone(),
-        email: input.email.clone(),
-        active: input.active,
-        version: input.version,
+        ..Customer::default()
     };
-    if !state.db.update_customer(customer).await? {
-        let current = state.db.get_customer(id).await?;
-        input.version = current.version;
-        let errors = Errors {
-            changed: Some(current),
-            ..Errors::default()
-        };
-        return Ok(with_errors(Some(id), &input, errors));
+    let mut c = match Fields::read(sent, |f| fields(f, &before)) {
+        Ok((customer, _)) => customer,
+        Err(form) => return Ok(form_view(Some(id), form)),
+    };
+    if !state.db.update_customer(c.clone()).await? {
+        let now = state.db.get_customer(id).await?;
+        // What was typed, to save it over what the other person did.
+        c.version = now.version;
+        let mut form = Fields::new(|f| fields(f, &c));
+        form.alert(Alert::new(format!(
+            "Someone else changed this customer. It now says: {}, {}, {}. Save again to replace it with yours.",
+            now.name, now.email, if now.active { "active" } else { "inactive" },
+        ), Tone::Warning));
+        return Ok(form_view(Some(id), form));
     }
-    let text = format!("Edited the customer {}", input.name);
+    let text = format!("Edited the customer {}", c.name);
     state.record(&me, &text).await;
-    Ok(done(format!("{} was saved.", input.name)))
+    Ok(done(format!("{} was saved.", c.name)))
 }
 
 async fn delete(

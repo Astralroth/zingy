@@ -399,6 +399,19 @@ async fn returns_form_errors(app: &App) {
         (StatusCode::UNPROCESSABLE_ENTITY, "")
     );
     assert!(html.contains("Enter a name.") && html.contains("value=\"bad\""));
+    // Missing, repeated, unknown or unreadable: always the form, never an error of the server.
+    let huge = format!("name={}&email=x%40x.com", "a".repeat(100_000));
+    for body in [
+        "",
+        "name=%00%1B&email=x%40x.com",
+        "name=%FF%&&=&email=&email=x%40x.com",
+        "version=x&active=maybe&other=1",
+        &huge,
+    ] {
+        let r = submit(app, "POST", "/customers", &app.cookie, body).await;
+        assert_eq!(r.status(), StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(text(r).await.contains("class=\"error\""));
+    }
 }
 
 async fn rejects_cross_site_requests(app: &App) {

@@ -1,7 +1,10 @@
 //! Adding many customers at once, pasted from a spreadsheet.
 
-use super::{Input, done};
-use crate::{AppState, data::User};
+use super::{done, fields};
+use crate::{
+    AppState,
+    data::{Customer, User},
+};
 use axum::{
     Extension, Form,
     extract::State,
@@ -55,22 +58,26 @@ fn read(text: &str) -> Result<Vec<(String, String)>, String> {
             continue;
         };
         let clean = |part: &str| part.trim().trim_matches('"').to_owned();
-        let mut input = Input {
-            name: clean(name),
-            email: clean(email),
-            ..Input::default()
-        };
+        let (name, email) = (clean(name), clean(email));
         let title = ["email", "e-mail", "mail", "correo"];
-        if i == 0 && title.contains(&input.email.to_lowercase().as_str()) {
+        if i == 0 && title.contains(&email.to_lowercase().as_str()) {
             continue;
         }
-        if input.name.contains('\t') {
+        if name.contains('\t') {
             errors.push(format!("Line {number}: it has more than two columns."));
-        } else if let Err(wrong) = input.validate() {
-            let wrong = wrong.name.or(wrong.email).unwrap_or_default();
-            errors.push(format!("Line {number}: {wrong}"));
-        } else if emails.insert(input.email.to_lowercase()) {
-            customers.push((input.name, input.email));
+            continue;
+        }
+        let sent = [("name", name), ("email", email)];
+        match Fields::read(sent, |f| fields(f, &Customer::default())) {
+            Err(form) => {
+                let wrong = form.errors().next().map_or("", |(_, text)| text);
+                errors.push(format!("Line {number}: {wrong}"));
+            }
+            Ok((c, _)) => {
+                if emails.insert(c.email.to_lowercase()) {
+                    customers.push((c.name, c.email));
+                }
+            }
         }
     }
     if errors.len() > MAX_ERRORS {

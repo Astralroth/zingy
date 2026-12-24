@@ -19,7 +19,7 @@ use zingy::{Actor, WebError};
 
 pub const PER_PAGE: usize = 8;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Customer {
     pub id: i32,
     pub name: String,

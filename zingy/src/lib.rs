@@ -1,6 +1,7 @@
 //! Zingy: server-rendered web components with Axum, Maud and htmx.
 //!
 //! - [`components`]: interface pieces; insert any of them in `html!` with `(…)`.
+//! - [`Fields`]: forms, with what is sent and its errors.
 //! - [`Hx`]: typed htmx attributes.
 //! - [`Actions`]: toasts and events the server sends to the browser.
 //! - [`Live`]: what someone changes, also in the pages that other people have open.
@@ -25,6 +26,7 @@ pub mod components;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod database;
 mod error;
+mod fields;
 mod hx;
 mod live;
 mod log;
@@ -37,6 +39,7 @@ pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use database::Database;
 pub use error::WebError;
+pub use fields::{Choice, Fields, FormTexts, Input, valid_email};
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use live::Live;
 pub use log::Actor;
@@ -47,7 +50,7 @@ use axum::{Router, middleware};
 /// Everything you need to write a page.
 pub mod prelude {
     pub use crate::components::*;
-    pub use crate::{Actions, ErrorTexts, HtmxRequest, Hx, Site, WebError};
+    pub use crate::{Actions, ErrorTexts, Fields, FormTexts, HtmxRequest, Hx, Site, WebError};
     pub use maud::{Html, ToHtml, html};
 }
 

@@ -22,13 +22,15 @@ fn error_id(id: &str, error: &Option<String>) -> Option<String> {
 /// Single-line field.
 #[derive(Clone, Debug)]
 pub struct Field {
-    name: String,
+    pub(crate) name: String,
     id: Option<String>,
     label: String,
-    kind: &'static str,
+    pub(crate) kind: &'static str,
     value: String,
-    required: bool,
-    max_length: Option<usize>,
+    pub(crate) required: bool,
+    pub(crate) required_text: Option<String>,
+    pub(crate) min_length: Option<usize>,
+    pub(crate) max_length: Option<usize>,
     autocomplete: Option<&'static str>,
     hint: Option<String>,
     suggestions: Vec<String>,
@@ -45,6 +47,8 @@ impl Field {
             kind: "text",
             value: String::new(),
             required: false,
+            required_text: None,
+            min_length: None,
             max_length: None,
             autocomplete: None,
             hint: None,
@@ -72,6 +76,12 @@ impl Field {
         self.required = true;
         self
     }
+    /// The same, and [`Fields`](crate::Fields) says this when it is empty.
+    pub fn required_text(mut self, text: impl Into<String>) -> Self {
+        self.required = true;
+        self.required_text = Some(text.into());
+        self
+    }
     /// What browsers and password managers fill in: `username`, `new-password`…
     pub fn autocomplete(mut self, purpose: &'static str) -> Self {
         self.autocomplete = Some(purpose);
@@ -90,6 +100,11 @@ impl Field {
     /// The button of passwords, when it shows them and when it hides them.
     pub fn reveal_texts(mut self, show: impl Into<String>, hide: impl Into<String>) -> Self {
         self.reveal = [show.into(), hide.into()];
+        self
+    }
+    /// If something is typed. The server must check it too, as [`Fields`](crate::Fields) does.
+    pub fn min_length(mut self, characters: usize) -> Self {
+        self.min_length = Some(characters);
         self
     }
     pub fn max_length(mut self, characters: usize) -> Self {
@@ -115,7 +130,8 @@ impl Field {
         let described = (!described.is_empty()).then(|| described.join(" "));
         let input = html! {
             input id={ "field-" (id) } name=(self.name) type=(self.kind)
-                value=[value] required[self.required] maxlength=[self.max_length] autocomplete=[self.autocomplete]
+                value=[value] required[self.required]
+                minlength=[self.min_length] maxlength=[self.max_length] autocomplete=[self.autocomplete]
                 list=[&list] aria-invalid=[self.error.as_ref().map(|_| "true")]
                 aria-describedby=[described];
         };
@@ -144,11 +160,14 @@ impl Field {
 /// Multi-line field.
 #[derive(Clone, Debug)]
 pub struct TextArea {
-    name: String,
+    pub(crate) name: String,
     id: Option<String>,
     label: String,
     value: String,
-    max_length: Option<usize>,
+    pub(crate) required: bool,
+    pub(crate) required_text: Option<String>,
+    pub(crate) min_length: Option<usize>,
+    pub(crate) max_length: Option<usize>,
     error: Option<String>,
 }
 
@@ -159,6 +178,9 @@ impl TextArea {
             id: None,
             label: label.into(),
             value: String::new(),
+            required: false,
+            required_text: None,
+            min_length: None,
             max_length: None,
             error: None,
         }
@@ -171,6 +193,21 @@ impl TextArea {
     }
     pub fn value(mut self, value: impl Into<String>) -> Self {
         self.value = value.into();
+        self
+    }
+    pub fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+    /// The same, and [`Fields`](crate::Fields) says this when it is empty.
+    pub fn required_text(mut self, text: impl Into<String>) -> Self {
+        self.required = true;
+        self.required_text = Some(text.into());
+        self
+    }
+    /// If something is typed. The server must check it too, as [`Fields`](crate::Fields) does.
+    pub fn min_length(mut self, characters: usize) -> Self {
+        self.min_length = Some(characters);
         self
     }
     /// Doesn't let anyone write more, and says how much has been used. Browsers count some
@@ -196,7 +233,8 @@ impl TextArea {
             &self.label,
             self.error.as_deref(),
             html! {
-                textarea id={ "field-" (id) } name=(self.name) rows="4" maxlength=[self.max_length]
+                textarea id={ "field-" (id) } name=(self.name) rows="4" required[self.required]
+                    minlength=[self.min_length] maxlength=[self.max_length]
                     aria-invalid=[self.error.as_ref().map(|_| "true")]
                     aria-describedby=[(!described.is_empty()).then(|| described.join(" "))]
                 // Browsers drop the first line break: this one protects the value's own.
@@ -276,10 +314,10 @@ impl FileField {
 /// Drop-down list.
 #[derive(Clone, Debug)]
 pub struct Select {
-    name: String,
+    pub(crate) name: String,
     id: Option<String>,
     label: String,
-    options: Vec<(String, String)>,
+    pub(crate) options: Vec<(String, String)>,
     value: String,
     error: Option<String>,
 }
@@ -337,10 +375,11 @@ impl Select {
 /// Checkbox. When unchecked, the browser doesn't send the field.
 #[derive(Clone, Debug)]
 pub struct Checkbox {
-    name: String,
+    pub(crate) name: String,
     label: String,
     checked: bool,
     switch: bool,
+    error: Option<String>,
 }
 
 impl Checkbox {
@@ -350,6 +389,7 @@ impl Checkbox {
             label: label.into(),
             checked: false,
             switch: false,
+            error: None,
         }
     }
     /// Looks like a switch, for something that is on or off.
@@ -362,12 +402,24 @@ impl Checkbox {
         self
     }
 
+    pub fn error(mut self, error: Option<impl Into<String>>) -> Self {
+        self.error = error.map(Into::into);
+        self
+    }
+
     pub(super) fn html(&self) -> Html {
-        html! {
+        let checkbox = html! {
             label.checkbox {
-                input type="checkbox" role=[self.switch.then_some("switch")] name=(self.name) value="true" checked[self.checked];
+                input type="checkbox" role=[self.switch.then_some("switch")] name=(self.name) value="true" checked[self.checked]
+                    aria-invalid=[self.error.as_ref().map(|_| "true")]
+                    aria-describedby=[error_id(&self.name, &self.error)];
                 (self.label)
             }
+        };
+        html! {
+            @if let Some(error) = &self.error {
+                div.field { (checkbox) p.error id={ "error-" (self.name) } { (error) } }
+            } @else { (checkbox) }
         }
     }
 }
@@ -375,9 +427,9 @@ impl Checkbox {
 /// A few options, all of them visible. With many, use [`Select`].
 #[derive(Clone, Debug)]
 pub struct RadioGroup {
-    name: String,
+    pub(crate) name: String,
     label: String,
-    options: Vec<(String, String)>,
+    pub(crate) options: Vec<(String, String)>,
     value: String,
     buttons: bool,
     error: Option<String>,
@@ -440,9 +492,9 @@ impl RadioGroup {
 /// chosen: read them with `Form<Vec<(String, String)>>`.
 #[derive(Clone, Debug)]
 pub struct CheckboxGroup {
-    name: String,
+    pub(crate) name: String,
     label: String,
-    options: Vec<(String, String, bool)>,
+    pub(crate) options: Vec<(String, String, bool)>,
     error: Option<String>,
 }
 
