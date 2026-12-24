@@ -1,5 +1,10 @@
 # Changes
 
+## Next
+
+- Emails through your mail server, with `Mailer` and the feature `mail`. `Mailer::job` sends them with `Jobs`, which tries again if the server fails.
+- `Accounts::emails` sends the links to choose a password by email, and adds the page `/forgot` for whoever has forgotten theirs. Without it, `Accounts` works as before.
+
 ## 0.2.0
 
 To upgrade, write `zingy = "0.2"` in `Cargo.toml`. Nothing has been removed or has changed its signature.
