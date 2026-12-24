@@ -4,7 +4,17 @@
 //! Moments are milliseconds since 1970, always of the clock of the database: it is the only one
 //! that every copy of the application shares.
 
-use crate::{Database, Migrations, WebError, migrations::Sql};
+pub use crate::statements::Transaction;
+
+use crate::{
+    Database, Migrations, WebError,
+    migrations::Sql,
+    statements::{
+        self, Pooled,
+        Value::{self, Number, Text},
+        change, millis,
+    },
+};
 use std::time::Duration;
 
 /// How the ids of what is repeated start, followed by its name: that way there is only one.
@@ -60,89 +70,6 @@ pub(super) async fn prepare(db: &Database) -> Result<(), WebError> {
         .await
 }
 
-/// A transaction of your application, for [`Adding::within`](super::Adding::within). It is made
-/// from the connection that has it open: `&mut *transaction` with sqlx, and `&mut *client` with
-/// SQL Server.
-pub struct Transaction<'a>(Kind<'a>);
-
-enum Kind<'a> {
-    #[cfg(feature = "postgres")]
-    Postgres(&'a mut sqlx::PgConnection),
-    #[cfg(feature = "mysql")]
-    MySql(&'a mut sqlx::MySqlConnection),
-    #[cfg(feature = "sqlserver")]
-    SqlServer(&'a mut mssql_rs::Client),
-}
-
-#[cfg(feature = "postgres")]
-impl<'a> From<&'a mut sqlx::PgConnection> for Transaction<'a> {
-    fn from(connection: &'a mut sqlx::PgConnection) -> Self {
-        Self(Kind::Postgres(connection))
-    }
-}
-
-#[cfg(feature = "mysql")]
-impl<'a> From<&'a mut sqlx::MySqlConnection> for Transaction<'a> {
-    fn from(connection: &'a mut sqlx::MySqlConnection) -> Self {
-        Self(Kind::MySql(connection))
-    }
-}
-
-#[cfg(feature = "sqlserver")]
-impl<'a> From<&'a mut mssql_rs::Client> for Transaction<'a> {
-    fn from(client: &'a mut mssql_rs::Client) -> Self {
-        Self(Kind::SqlServer(client))
-    }
-}
-
-/// A connection of the pool.
-enum Pooled {
-    #[cfg(feature = "postgres")]
-    Postgres(sqlx::pool::PoolConnection<sqlx::Postgres>),
-    #[cfg(feature = "mysql")]
-    MySql(sqlx::pool::PoolConnection<sqlx::MySql>),
-    #[cfg(feature = "sqlserver")]
-    SqlServer(Box<mssql_rs::PooledConnection>),
-}
-
-impl Pooled {
-    async fn get(db: &Database) -> Result<Self, WebError> {
-        fn busy(error: impl ToString) -> WebError {
-            WebError::Busy(format!(
-                "no connection to the database: {}",
-                error.to_string()
-            ))
-        }
-        Ok(match db {
-            #[cfg(feature = "postgres")]
-            Database::Postgres(pool) => Self::Postgres(pool.acquire().await.map_err(busy)?),
-            #[cfg(feature = "mysql")]
-            Database::MySql(pool) => Self::MySql(pool.acquire().await.map_err(busy)?),
-            #[cfg(feature = "sqlserver")]
-            Database::SqlServer(pool) => Self::SqlServer(Box::new(pool.get().await.map_err(busy)?)),
-        })
-    }
-
-    fn connection(&mut self) -> Transaction<'_> {
-        match self {
-            #[cfg(feature = "postgres")]
-            Self::Postgres(connection) => (&mut **connection).into(),
-            #[cfg(feature = "mysql")]
-            Self::MySql(connection) => (&mut **connection).into(),
-            #[cfg(feature = "sqlserver")]
-            Self::SqlServer(client) => (&mut ***client).into(),
-        }
-    }
-}
-
-#[derive(Clone, Copy)]
-enum Value<'a> {
-    Text(&'a str),
-    Number(i64),
-}
-
-use Value::{Number, Text};
-
 /// What every query here returns.
 pub(super) struct Row {
     pub id: String,
@@ -151,175 +78,26 @@ pub(super) struct Row {
     pub number: i64,
 }
 
-fn text(error: impl ToString) -> String {
-    error.to_string()
-}
-
-fn millis(duration: Duration) -> i64 {
-    // Thousands of years: adding it to any moment still fits.
-    duration.as_millis().min(1 << 50) as i64
-}
-
-impl Transaction<'_> {
-    /// The statement as each database wants it. Its values are `@P1`, `@P2`… in order and once
-    /// each, and `{now}` is the current moment.
-    fn sql(&self, sql: &str, values: usize) -> String {
-        // The last ones first: `@P1` is also the start of `@P10`.
-        let numbered = |sql: String, sign: fn(usize) -> String| {
-            (1..=values)
-                .rev()
-                .fold(sql, |sql, i| sql.replace(&format!("@P{i}"), &sign(i)))
-        };
-        match self.0 {
-            #[cfg(feature = "postgres")]
-            Kind::Postgres(_) => numbered(
-                sql.replace(
-                    "{now}",
-                    "CAST(EXTRACT(EPOCH FROM statement_timestamp()) * 1000 AS BIGINT)",
-                ),
-                |i| format!("${i}"),
-            ),
-            #[cfg(feature = "mysql")]
-            Kind::MySql(_) => numbered(
-                sql.replace(
-                    "{now}",
-                    "(TIMESTAMPDIFF(MICROSECOND, '1970-01-01', UTC_TIMESTAMP(3)) DIV 1000)",
-                ),
-                |_| "?".into(),
-            ),
-            #[cfg(feature = "sqlserver")]
-            Kind::SqlServer(_) => numbered(
-                sql.replace(
-                    "{now}",
-                    "DATEDIFF_BIG(MILLISECOND, '1970-01-01', SYSUTCDATETIME())",
-                ),
-                |i| format!("@P{i}"),
-            ),
-        }
-    }
-
-    /// Runs a statement and returns how many rows it changed.
-    async fn change(&mut self, sql: &str, values: &[Value<'_>]) -> Result<u64, String> {
-        let sql = self.sql(sql, values.len());
-        match &mut self.0 {
-            #[cfg(feature = "postgres")]
-            Kind::Postgres(connection) => {
-                let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-                for value in values {
-                    query = match *value {
-                        Text(value) => query.bind(value),
-                        Number(value) => query.bind(value),
-                    };
-                }
-                let result = query.execute(&mut **connection).await.map_err(text)?;
-                Ok(result.rows_affected())
-            }
-            #[cfg(feature = "mysql")]
-            Kind::MySql(connection) => {
-                let mut query = sqlx::query(sqlx::AssertSqlSafe(sql));
-                for value in values {
-                    query = match *value {
-                        Text(value) => query.bind(value),
-                        Number(value) => query.bind(value),
-                    };
-                }
-                let result = query.execute(&mut **connection).await.map_err(text)?;
-                Ok(result.rows_affected())
-            }
-            #[cfg(feature = "sqlserver")]
-            Kind::SqlServer(client) => {
-                let values = for_sql_server(values);
-                let result = client.execute(sql, &values).await.map_err(text)?;
-                Ok(result.total())
-            }
-        }
-    }
-
-    /// Runs a query with the columns `id`, `name`, `text` and `number`, in that order.
-    async fn rows(&mut self, sql: &str, values: &[Value<'_>]) -> Result<Vec<Row>, String> {
-        #[cfg(any(feature = "postgres", feature = "mysql"))]
-        let from_tuple = |(id, name, text, number)| Row {
-            id,
-            name,
-            text,
-            number,
-        };
-        let sql = self.sql(sql, values.len());
-        match &mut self.0 {
-            #[cfg(feature = "postgres")]
-            Kind::Postgres(connection) => {
-                let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-                for value in values {
-                    query = match *value {
-                        Text(value) => query.bind(value),
-                        Number(value) => query.bind(value),
-                    };
-                }
-                let rows = query.fetch_all(&mut **connection).await.map_err(text)?;
-                Ok(rows.into_iter().map(from_tuple).collect())
-            }
-            #[cfg(feature = "mysql")]
-            Kind::MySql(connection) => {
-                let mut query = sqlx::query_as(sqlx::AssertSqlSafe(sql));
-                for value in values {
-                    query = match *value {
-                        Text(value) => query.bind(value),
-                        Number(value) => query.bind(value),
-                    };
-                }
-                let rows = query.fetch_all(&mut **connection).await.map_err(text)?;
-                Ok(rows.into_iter().map(from_tuple).collect())
-            }
-            #[cfg(feature = "sqlserver")]
-            Kind::SqlServer(client) => {
-                let values = for_sql_server(values);
-                let rows = client.query(sql, &values).await.map_err(text)?;
-                let read = |row: &mssql_rs::Row| {
-                    Some(Row {
-                        id: row.get("id")?,
-                        name: row.get("name")?,
-                        text: row.get("text")?,
-                        number: row.get("number")?,
-                    })
-                };
-                let rows: Option<_> = rows.into_first_result().iter().map(read).collect();
-                rows.ok_or_else(|| "the table zingy_jobs has other columns".into())
-            }
-        }
-    }
-
-    /// Creates what is repeated, unless it is already there.
-    fn insert_if_new(&self) -> &'static str {
-        match self.0 {
-            #[cfg(feature = "postgres")]
-            Kind::Postgres(_) => {
-                "INSERT INTO zingy_jobs (id, name, content, due_at)
-                 VALUES (@P1, @P2, 'null', {now}) ON CONFLICT (id) DO NOTHING"
-            }
-            #[cfg(feature = "mysql")]
-            Kind::MySql(_) => {
-                "INSERT INTO zingy_jobs (id, name, content, due_at)
-                 VALUES (@P1, @P2, 'null', {now}) ON DUPLICATE KEY UPDATE id = id"
-            }
-            #[cfg(feature = "sqlserver")]
-            Kind::SqlServer(_) => {
-                "INSERT INTO zingy_jobs (id, name, content, due_at)
-                 SELECT new.id, new.name, 'null', {now}
-                 FROM (SELECT @P1 AS id, @P2 AS name) AS new
-                 WHERE NOT EXISTS (SELECT 1 FROM zingy_jobs WITH (UPDLOCK, HOLDLOCK)
-                                   WHERE zingy_jobs.id = new.id)"
-            }
-        }
+impl Row {
+    fn read(row: &statements::Row) -> Result<Self, String> {
+        Ok(Self {
+            id: row.text("id")?,
+            name: row.text("name")?,
+            text: row.text("text")?,
+            number: row.number("number")?,
+        })
     }
 }
 
-#[cfg(feature = "sqlserver")]
-fn for_sql_server<'a>(values: &'a [Value<'a>]) -> Vec<&'a dyn mssql_rs::ToSql> {
-    let value = |value: &'a Value<'a>| match value {
-        Text(value) => value as &dyn mssql_rs::ToSql,
-        Number(value) => value as &dyn mssql_rs::ToSql,
-    };
-    values.iter().map(value).collect()
+/// Runs a query with the columns `id`, `name`, `text` and `number`.
+async fn rows(
+    connection: &mut Transaction<'_>,
+    sql: &str,
+    values: &[Value<'_>],
+) -> Result<Vec<Row>, WebError> {
+    let rows = connection.rows(sql, values).await;
+    let rows = rows.and_then(|rows| rows.iter().map(Row::read).collect());
+    rows.map_err(WebError::Internal)
 }
 
 /// `@P2, @P3`: the places of so many values, starting at that number.
@@ -328,14 +106,28 @@ fn places(first: usize, count: usize) -> String {
     places.join(", ")
 }
 
-async fn change(db: &Database, sql: &str, values: &[Value<'_>]) -> Result<u64, WebError> {
-    // What the drivers keep while they work is large.
-    Box::pin(async {
-        let mut pooled = Pooled::get(db).await?;
-        let result = pooled.connection().change(sql, values).await;
-        result.map_err(WebError::Internal)
-    })
-    .await
+/// Creates what is repeated, unless it is already there.
+fn insert_if_new(db: &Database) -> &'static str {
+    match db {
+        #[cfg(feature = "postgres")]
+        Database::Postgres(_) => {
+            "INSERT INTO zingy_jobs (id, name, content, due_at)
+             VALUES (@P1, @P2, 'null', {now}) ON CONFLICT (id) DO NOTHING"
+        }
+        #[cfg(feature = "mysql")]
+        Database::MySql(_) => {
+            "INSERT INTO zingy_jobs (id, name, content, due_at)
+             VALUES (@P1, @P2, 'null', {now}) ON DUPLICATE KEY UPDATE id = id"
+        }
+        #[cfg(feature = "sqlserver")]
+        Database::SqlServer(_) => {
+            "INSERT INTO zingy_jobs (id, name, content, due_at)
+             SELECT new.id, new.name, 'null', {now}
+             FROM (SELECT @P1 AS id, @P2 AS name) AS new
+             WHERE NOT EXISTS (SELECT 1 FROM zingy_jobs WITH (UPDLOCK, HOLDLOCK)
+                               WHERE zingy_jobs.id = new.id)"
+        }
+    }
 }
 
 /// When a job has to be done.
@@ -373,8 +165,9 @@ pub(super) async fn repeat(db: &Database, name: &str, period: Duration) -> Resul
     let id = format!("{EVERY}{name}");
     let mut pooled = Pooled::get(db).await?;
     let mut connection = pooled.connection();
-    let insert = connection.insert_if_new();
-    let result = connection.change(insert, &[Text(&id), Text(name)]).await;
+    let result = connection
+        .change(insert_if_new(db), &[Text(&id), Text(name)])
+        .await;
     result.map_err(WebError::Internal)?;
     let sql = "UPDATE zingy_jobs SET due_at = {now} + @P1, failed_at = 0
                WHERE id = @P2 AND taken_by = '' AND (due_at > {now} + @P3 OR failed_at <> 0)";
@@ -417,8 +210,7 @@ pub(super) async fn take(
                 .into_iter()
                 .chain(names)
                 .collect();
-            let rows = pooled.connection().rows(&sql, &values).await;
-            rows.map_err(WebError::Internal)
+            rows(&mut pooled.connection(), &sql, &values).await
         }
         #[cfg(feature = "sqlserver")]
         mut pooled @ Pooled::SqlServer(_) => {
@@ -441,8 +233,7 @@ pub(super) async fn take(
                 .into_iter()
                 .chain(names)
                 .collect();
-            let rows = pooled.connection().rows(&sql, &values).await;
-            rows.map_err(WebError::Internal)
+            rows(&mut pooled.connection(), &sql, &values).await
         }
         #[cfg(feature = "mysql")]
         Pooled::MySql(mut connection) => {
@@ -463,10 +254,7 @@ pub(super) async fn take(
                 names.len() + 1
             );
             let values: Vec<_> = names.chain([count]).collect();
-            let rows = Transaction::from(&mut *transaction)
-                .rows(&sql, &values)
-                .await;
-            let mut rows = rows.map_err(WebError::Internal)?;
+            let mut rows = rows(&mut (&mut *transaction).into(), &sql, &values).await?;
             for row in &mut rows {
                 let sql = "UPDATE zingy_jobs
                            SET due_at = {now} + @P1, taken_by = @P2, attempts = attempts + 1
@@ -550,8 +338,7 @@ pub(super) async fn unknown(db: &Database, names: &[&str]) -> Result<Vec<Row>, W
     );
     let names: Vec<_> = names.iter().map(|name| Text(name)).collect();
     let mut pooled = Pooled::get(db).await?;
-    let rows = pooled.connection().rows(&sql, &names).await;
-    rows.map_err(WebError::Internal)
+    rows(&mut pooled.connection(), &sql, &names).await
 }
 
 /// The last ones that failed, the latest first.
@@ -568,8 +355,7 @@ pub(super) async fn failed(db: &Database) -> Result<Vec<Row>, WebError> {
     );
     Box::pin(async {
         let mut pooled = Pooled::get(db).await?;
-        let rows = pooled.connection().rows(&sql, &[]).await;
-        rows.map_err(WebError::Internal)
+        rows(&mut pooled.connection(), &sql, &[]).await
     })
     .await
 }

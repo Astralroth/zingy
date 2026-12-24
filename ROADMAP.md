@@ -8,8 +8,8 @@ Zingy is public, and its applications will be able to use SQL Server, MySQL or P
 
 ## Today
 
-- The library: components, typed htmx attributes, forms declared once, live updates, sign-in
-  pieces, security headers, migrations for the three databases and tools to test an application,
+- The library: components, typed htmx attributes, forms declared once, live updates, accounts
+  and sessions, security headers, migrations and work in the background for the three databases, and tools to test an application,
   without WebAssembly.
 - The demo: requests, customers, users with three roles, emails, attached files, calendar, board
   and summary, with its data in memory, in SQL Server or in PostgreSQL.
@@ -50,8 +50,9 @@ So that a second application doesn't begin by copying the demo.
 - [x] A site with the guide, an example of each component and the API, in `site/`.
 - [x] Put the site on the internet, in GitHub Pages.
 - [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
-- [ ] Move from the demo to the library what every application repeats: accounts and sessions,
-      emails and Excel files, each one optional.
+- [x] Accounts and sessions in the library, for the three databases.
+- [ ] Move from the demo to the library what every application repeats: emails and Excel files,
+      each one optional.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.

@@ -8,6 +8,7 @@
 //! - [`Site`]: the layout shared by every page.
 //! - `Migrations`: the tables of your application, with the feature of its database.
 //! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
+//! - `Accounts`: who can sign in, their sessions and their pages, with the feature `accounts`.
 //! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
@@ -28,6 +29,17 @@ struct Readme;
 ))]
 compile_error!("the feature `jobs` of zingy also needs `postgres`, `mysql` or `sqlserver`");
 
+#[cfg(all(
+    feature = "accounts",
+    not(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))
+))]
+compile_error!("the feature `accounts` of zingy also needs `postgres`, `mysql` or `sqlserver`");
+
+#[cfg(all(
+    feature = "accounts",
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+pub mod accounts;
 mod assets;
 pub mod auth;
 mod client;
@@ -49,6 +61,11 @@ mod migrations;
 mod security;
 mod site;
 #[cfg(all(
+    any(feature = "accounts", feature = "jobs"),
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+mod statements;
+#[cfg(all(
     test,
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
@@ -56,6 +73,11 @@ mod test_database;
 #[cfg(feature = "testing")]
 pub mod testing;
 
+#[cfg(all(
+    feature = "accounts",
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+pub use accounts::{Account, Accounts};
 pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use database::Database;

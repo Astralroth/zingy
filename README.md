@@ -90,6 +90,15 @@ DATABASE_URL=postgres://user:password@127.0.0.1/tasks cargo run -p examples --bi
 DATABASE_URL=mysql://user:password@127.0.0.1/tasks cargo run -p examples --bin mysql
 ```
 
+Two parts of Zingy keep something in those three databases, in tables of their own: `Accounts` (who can
+sign in, their sessions and their pages) with the feature `accounts`, and `Jobs` (work in the
+background that survives a restart) with the feature `jobs`. [An example](examples/src/bin/accounts.rs)
+has people who sign in, with roles:
+
+```sh
+DATABASE_URL=postgres://user:password@127.0.0.1/tasks cargo run -p examples --bin accounts
+```
+
 In PowerShell, set the variable first: `$env:DATABASE_URL = 'postgres://…'`. SQL Server has its own
 variables, which its file explains. After each push to `main`, GitHub runs the three.
 
@@ -132,7 +141,7 @@ If the build runs out of memory, limit it with `cargo build -j 2`.
 When there are no accounts, the demo prints a link to create the first one. It only works
 once and changes every time the application starts.
 
-`zingy::auth` has the building blocks: Argon2id passwords, session cookies and a limit on
+The demo began before `Accounts`, and keeps its own tables. `zingy::auth` has the building blocks: Argon2id passwords, session cookies and a limit on
 attempts. `demo/src/account.rs` puts them together. Sessions last 12 hours, and the database
 only keeps a digest of each one. In their account, each person can close the ones they have open
 elsewhere.

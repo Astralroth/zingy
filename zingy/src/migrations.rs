@@ -90,7 +90,7 @@ impl Migrations {
     }
 
     /// The ones of a part of Zingy, apart from those of the application.
-    // Until the first part that keeps something.
+    // Without any part that keeps something, nobody uses it.
     #[allow(dead_code)]
     pub(crate) fn of_zingy(owner: &'static str, list: &[(&'static str, Sql)]) -> Self {
         Self {

@@ -85,7 +85,7 @@ jobs:
           DB_PASSWORD: Only-for-tests-1
           DB_TRUST_CERT: "true"
       - name: PostgreSQL
-        run: cargo test --locked -p examples --bin postgres -- --ignored
+        run: cargo test --locked -p examples --bin postgres --bin accounts -- --ignored
         env:
           DATABASE_URL: postgres://postgres:Only-for-tests-1@127.0.0.1/postgres
       - name: MySQL

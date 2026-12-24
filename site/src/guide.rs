@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 9] = [
+pub const CHAPTERS: [Chapter; 11] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -51,6 +51,18 @@ pub const CHAPTERS: [Chapter; 9] = [
         url: "/docs/databases",
         summary: "The same application in SQL Server, PostgreSQL and MySQL.",
         content: databases,
+    },
+    Chapter {
+        title: "Accounts",
+        url: "/docs/accounts",
+        summary: "People who sign in, their sessions and what each role can do.",
+        content: accounts,
+    },
+    Chapter {
+        title: "Work in the background",
+        url: "/docs/jobs",
+        summary: "Emails, reports and what is repeated, even if the application restarts.",
+        content: jobs,
     },
     Chapter {
         title: "Tests",
@@ -292,6 +304,67 @@ fn databases() -> Html {
     }
 }
 
+fn accounts() -> Html {
+    let example = include_str!("../../examples/src/bin/accounts.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Accounts`] keeps in your database who can sign in, and has the pages for it. Turn on the \
+            feature `accounts`, and `postgres`, `mysql` or `sqlserver`. These are parts of an application \
+            that you can run:"))
+        (part("async fn main("))
+        (text("`prepare` creates its tables. While there are no accounts, `setup_link` gives a link to create \
+            the first one, which has the role `admin`. It is for you: show it only in the console."))
+        h2 { "Your site, for each person" }
+        (part("fn accounts("))
+        (text("The pages to sign in use your [`Site`], without its menu. `adapt` adds what only some people \
+            can see."))
+        h2 { "Which pages need a session" }
+        (part("fn routes("))
+        (text("`protect` lets a request through only if whoever makes it has signed in, and `only`, only with \
+            those roles. The roles are texts of yours. In those pages, an [`Account`] as an argument is \
+            whoever is asking, and `site` has their name and the button to sign out:"))
+        (part("async fn home("))
+        (Alert::new("The routes that you add after calling protect aren't protected.", Tone::Warning))
+        h2 { "Adding people" }
+        (text("You decide how. `create` adds someone without a password, and `password_link` gives the link to \
+            choose it, which is also the way back for whoever has forgotten theirs:"))
+        (part("async fn add_person("))
+        (text("`update` changes the name, the email, the role or whether they can sign in. It doesn't leave \
+            the application without anybody who manages it, and [`Saved`] says what happened."))
+        h2 { "Its pages" }
+        (Table::new(["Address", "What it does"])
+            .row([html! { code { "/login" } " " code { "/logout" } }, html! { "Sign in and out" }])
+            .row([html! { code { "/setup" } }, html! { "Create the first account, with its link" }])
+            .row([html! { code { "/password" } }, html! { "Choose a password, with its link" }])
+            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }]))
+        p {}
+        (text("Their texts are in [`AccountTexts`], to have them in your language."))
+        h2 { "Your own data about them" }
+        (text("Make a table of yours that refers to `zingy_accounts (id)`, a `BIGINT`, and call `prepare` \
+            before your migrations. Accounts are deactivated, not deleted, so that what they did still \
+            has an author."))
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/accounts.rs" } { "The whole example" } "." }
+    }
+}
+
+fn jobs() -> Html {
+    html! {
+        (text("[`Jobs`] does what doesn't have to be ready when the page answers, such as sending an email. Each \
+            job is kept in your database until it is done, so closing the application doesn't lose it. \
+            Turn on the feature `jobs`, and `postgres`, `mysql` or `sqlserver`."))
+        (code::rust("let jobs = Jobs::new(db.clone())\n    .on(\"welcome\", send)\n    .every(\"clean\", Duration::from_secs(60 * 60), clean);\njobs.prepare().await?;\nlet running = jobs.start();\nzingy::serve(routes(jobs), \"127.0.0.1:3000\").await?;\n// The ones being done finish, and the others wait in the database.\nrunning.stop().await;"))
+        (text("`on` says which function does the jobs with that name, and `every` repeats one. To add a job, \
+            give what the function needs:"))
+        (code::rust("jobs.add(\"welcome\", &Welcome { email }).await?;\njobs.add(\"welcome\", &Welcome { email }).after(Duration::from_secs(60 * 60)).await?;"))
+        h2 { "When it fails" }
+        (text("It is tried again after 10 seconds, 1 minute, 10 minutes, 1 hour and 6 hours. After that it is \
+            kept as failed: `failed` lists them, and `retry` and `discard` decide what to do with each one."))
+        h2 { "It can be done twice" }
+        (text("If the application closes in the middle, the job is done again from the start. Write each one so \
+            that doing it twice does no harm: \"set the state to paid\" instead of \"add 10 to the balance\"."))
+    }
+}
+
 fn tests() -> Html {
     let test = code::item(include_str!("tests.rs"), "async fn adds_a_contact(");
     html! {
@@ -351,8 +424,9 @@ fn security() -> Html {
             li { "The reason of an error goes to the log, never to the browser." }
         }
         h2 { "People who sign in" }
-        (text("The module `auth` has the pieces: passwords with Argon2id, random tokens, session cookies and \
-            a limit on attempts. Where accounts and sessions are kept is up to you."))
+        p { "The chapter " a href="/docs/accounts" { "Accounts" } " has them ready, with their pages." }
+        (text("If you prefer to keep them your own way, the module `auth` has the pieces: passwords with \
+            Argon2id, random tokens, session cookies and a limit on attempts."))
         ul {
             @for name in ["hash_password", "verify_password", "random_token", "token_digest"] {
                 @if crate::api::find(name).is_some() { li { a href={ "/api/" (slug(name)) } { code { "auth::" (name) } } } }

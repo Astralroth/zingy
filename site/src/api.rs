@@ -39,7 +39,7 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 44] = sources![
+const SOURCES: [(&str, &str); 48] = sources![
     "lib",
     "site",
     "hx",
@@ -52,6 +52,10 @@ const SOURCES: [(&str, &str); 44] = sources![
     "database",
     "migrations",
     "testing",
+    "accounts",
+    "accounts/pages",
+    "jobs",
+    "statements",
     "components/amounts",
     "components/autocomplete",
     "components/basics",
@@ -100,6 +104,12 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
             let needs = match *file {
                 "database" | "migrations" => {
                     Some("Needs the feature `postgres`, `mysql` or `sqlserver`.")
+                }
+                "accounts" | "accounts/pages" => {
+                    Some("Needs the feature `accounts`, and `postgres`, `mysql` or `sqlserver`.")
+                }
+                "jobs" | "statements" => {
+                    Some("Needs the feature `jobs`, and `postgres`, `mysql` or `sqlserver`.")
                 }
                 "testing" => Some("Needs the feature `testing`, only in `[dev-dependencies]`."),
                 _ => None,

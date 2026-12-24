@@ -20,6 +20,8 @@ all-features = true
 postgres = ["dep:sqlx", "sqlx/postgres"]
 mysql = ["dep:sqlx", "sqlx/mysql"]
 sqlserver = ["dep:mssql-rs"]
+# Accounts and sessions, kept in one of those databases.
+accounts = []
 # Work in the background, kept in one of those databases.
 jobs = ["dep:serde"]
 # To test your application: only for `[dev-dependencies]`.
