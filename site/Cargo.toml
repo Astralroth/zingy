@@ -15,3 +15,6 @@ tower.workspace = true
 tracing = "0.1"
 tracing-subscriber = "0.3"
 zingy = { path = "../zingy" }
+
+[dev-dependencies]
+zingy = { path = "../zingy", features = ["testing"] }

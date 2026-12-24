@@ -30,6 +30,8 @@ mod live;
 mod log;
 mod security;
 mod site;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]

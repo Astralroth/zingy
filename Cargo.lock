@@ -665,7 +665,6 @@ dependencies = [
  "serde",
  "sqlx",
  "tokio",
- "tower",
  "zingy",
 ]
 
@@ -3349,6 +3348,7 @@ dependencies = [
  "axum",
  "futures-util",
  "getrandom 0.4.4",
+ "httpdate",
  "maud",
  "mssql-rs",
  "serde",
