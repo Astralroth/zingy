@@ -100,11 +100,15 @@ has people who sign in, with roles:
 DATABASE_URL=postgres://user:password@127.0.0.1/tasks cargo run -p examples --bin accounts
 ```
 
-`Mailer`, with the feature `mail`, sends emails through your mail server and needs no database.
-[Its example](examples/src/bin/emails.rs) sends one, to check the settings.
-
 In PowerShell, set the variable first: `$env:DATABASE_URL = 'postgres://…'`. SQL Server has its own
 variables, which its file explains. After each push to `main`, GitHub runs the three.
+
+`Mailer`, with the feature `mail`, sends emails through your mail server and needs no database.
+[Its example](examples/src/bin/emails.rs) sends one, to check the settings:
+
+```sh
+SMTP_HOST=smtp.example.com SMTP_FROM=tasks@example.com cargo run -p examples --bin emails -- ana@example.com
+```
 
 ## Testing your application
 

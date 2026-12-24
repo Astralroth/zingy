@@ -18,13 +18,13 @@ the report is published and mentions you, unless you prefer otherwise.
 
 ## Versions
 
-There are no releases yet. Corrections go to `main`.
+Corrections go to `main` and to the next version on crates.io.
 
 ## What Zingy covers
 
 The library blocks write requests from other sites, sends a policy that forbids inline scripts
-and styles, and escapes texts through Maud. The demo adds accounts, roles and a limit on
-sign-in attempts. A way around any of these is a security problem.
+and styles, and escapes texts through Maud. Its `Accounts`, and the demo with its own, add roles
+and a limit on sign-in attempts. A way around any of these is a security problem.
 
 These are known limits, not reports:
 

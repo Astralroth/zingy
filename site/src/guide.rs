@@ -353,7 +353,7 @@ fn accounts() -> Html {
         h2 { "Sending the links by email" }
         (text("With `emails`, whoever has forgotten their password asks for a link in `/forgot`, without waiting \
             for anybody. It needs the features `mail` and `jobs`:"))
-        (code::rust("let jobs = Jobs::new(db.clone());\nlet accounts = accounts(db).emails(&jobs, Mailer::new(&settings)?);\njobs.prepare().await?;\nlet running = jobs.start();"))
+        (code::rust("let jobs = Jobs::new(db.clone());\nlet accounts = accounts(db).emails(&jobs, Mailer::new(&settings)?);\njobs.prepare().await?;\nlet running = jobs.start();\n// … serve your application, and at the end:\nrunning.stop().await;"))
         p {
             (inline("Call `emails` before `start`. When you add someone, `send_password_link` sends theirs, instead of \
                 showing the one of `password_link`. "))
@@ -402,7 +402,8 @@ fn emails() -> Html {
     let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
     html! {
         (text("[`Mailer`] sends emails through your mail server: the one of your company or of your provider. Turn \
-            on the feature `mail`. These are parts of an example that sends one, to check the settings:"))
+            on the feature `mail`. On Linux, it needs the headers of OpenSSL: `libssl-dev` and `pkg-config` in \
+            Debian and Ubuntu. These are parts of an example that sends one, to check the settings:"))
         (part("async fn main("))
         (part("fn welcome("))
         (text("An [`Email`] always has a text. With `html`, it also has format, for the programs that show it. There \
@@ -423,7 +424,8 @@ fn emails() -> Html {
         (code::rust("let jobs = Jobs::new(db).on(\"email\", mailer.job());\n\n// And in a page:\njobs.add(\"email\", &welcome(&person.email, &person.name, address)).await?;"))
         p { "The chapter " a href="/docs/jobs" { "Work in the background" } " has the rest. Rarely, an email can arrive twice." }
         h2 { "Testing them" }
-        (text("Never with the real server. In a test, a small one of your own shows what would have been sent:"))
+        (text("Never with the real server. In a test, a small one of your own shows what would have been sent. It \
+            needs `tokio` with the feature `io-util`, in `[dev-dependencies]`:"))
         (part("async fn sends_it("))
         (part("async fn mail_server("))
         h2 { "What not to put in them" }
