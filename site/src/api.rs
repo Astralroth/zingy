@@ -9,6 +9,8 @@ pub struct Entry {
     pub name: String,
     /// `auth::` for what is in that module.
     pub path: &'static str,
+    /// The feature of Zingy that it needs, if any.
+    pub needs: Option<&'static str>,
     pub docs: String,
     /// How it is written, if it says something: an `enum`, a function or public fields.
     pub definition: Option<String>,
@@ -37,7 +39,7 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 40] = sources![
+const SOURCES: [(&str, &str); 48] = sources![
     "lib",
     "site",
     "hx",
@@ -46,6 +48,14 @@ const SOURCES: [(&str, &str); 40] = sources![
     "auth",
     "client",
     "log",
+    "fields",
+    "database",
+    "migrations",
+    "testing",
+    "accounts",
+    "accounts/pages",
+    "jobs",
+    "statements",
     "components/amounts",
     "components/autocomplete",
     "components/basics",
@@ -85,12 +95,28 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut all: Vec<_> = SOURCES
         .iter()
         .flat_map(|(file, source)| {
-            let functions = matches!(*file, "lib" | "auth");
-            read(
-                source,
-                if *file == "auth" { "auth::" } else { "" },
-                functions,
-            )
+            let functions = matches!(*file, "lib" | "auth" | "fields");
+            let path = match *file {
+                "auth" => "auth::",
+                "testing" => "testing::",
+                _ => "",
+            };
+            let needs = match *file {
+                "database" | "migrations" => {
+                    Some("Needs the feature `postgres`, `mysql` or `sqlserver`.")
+                }
+                "accounts" | "accounts/pages" => {
+                    Some("Needs the feature `accounts`, and `postgres`, `mysql` or `sqlserver`.")
+                }
+                "jobs" | "statements" => {
+                    Some("Needs the feature `jobs`, and `postgres`, `mysql` or `sqlserver`.")
+                }
+                "testing" => Some("Needs the feature `testing`, only in `[dev-dependencies]`."),
+                _ => None,
+            };
+            let mut entries = read(source, path, functions);
+            entries.iter_mut().for_each(|entry| entry.needs = needs);
+            entries
         })
         .collect();
     all.sort_by_key(|entry| entry.name.to_lowercase());
@@ -150,13 +176,17 @@ fn read(source: &str, path: &'static str, functions: bool) -> Vec<Entry> {
                 entries.push(Entry {
                     name: name.into(),
                     path,
+                    needs: None,
                     docs: docs.join("\n"),
                     definition,
                     methods: Vec::new(),
                 });
             }
         } else if let Some(rest) = line.strip_prefix("impl") {
-            let name = rest
+            // Without the generics of `impl<'a>`.
+            let generics = rest.strip_prefix('<').and_then(|r| r.split_once("> "));
+            let name = generics
+                .map_or(rest, |(_, after)| after)
                 .trim_start()
                 .split([' ', '<'])
                 .next()
@@ -239,19 +269,50 @@ pub fn docs(text: &str) -> Html {
     // The code goes between lines of backticks.
     for (i, piece) in text.split("```").enumerate() {
         if i % 2 == 1 {
-            blocks.push(code::rust(piece.trim_start_matches("rust").trim()));
+            // The first line says the kind of code. The ones that start with `#` are hidden, as
+            // in Rustdoc.
+            let lines = piece.lines().skip(1).filter(|line| {
+                let line = line.trim_start();
+                line != "#" && !line.starts_with("# ")
+            });
+            blocks.push(code::rust(lines.collect::<Vec<_>>().join("\n").trim()));
             continue;
         }
         for paragraph in piece.split("\n\n").map(str::trim).filter(|p| !p.is_empty()) {
-            blocks.push(match paragraph.strip_prefix("- ") {
-                Some(items) => html! {
-                    ul { @for item in items.split("\n- ") { li { (inline(item)) } } }
+            let paragraph = without_bold(paragraph);
+            // A list can follow the sentence that presents it.
+            let (before, items) = match paragraph.strip_prefix("- ") {
+                Some(items) => ("", Some(items)),
+                None => match paragraph.split_once("\n- ") {
+                    Some((before, items)) => (before, Some(items)),
+                    None => (paragraph.as_str(), None),
                 },
-                None => html! { p { (inline(paragraph)) } },
+            };
+            blocks.push(html! {
+                @if let Some(title) = before.strip_prefix("# ") {
+                    p { strong { (title) } }
+                } @else if !before.is_empty() {
+                    p { (inline(before)) }
+                }
+                @if let Some(items) = items {
+                    ul { @for item in items.split("\n- ") { li { (inline(item)) } } }
+                }
             });
         }
     }
     html! { @for block in blocks { (block) } }
+}
+
+/// Without the `**` of what stands out, but with the ones that are inside `code`.
+fn without_bold(text: &str) -> String {
+    let pieces = text.split('`').enumerate();
+    let pieces: Vec<_> = pieces
+        .map(|(i, piece)| match i % 2 {
+            0 => piece.replace("**", ""),
+            _ => piece.into(),
+        })
+        .collect();
+    pieces.join("`")
 }
 
 /// `code`, and [`Name`] or [`Name`](path) as a link to its reference.
@@ -291,6 +352,7 @@ pub fn reference(entry: &Entry, with_docs: bool) -> Html {
         section.api {
             h2 id=(slug(&entry.name)) { code { (entry.path) (entry.name) } }
             @if with_docs { (docs(&entry.docs)) }
+            @if let Some(needs) = entry.needs { p { (inline(needs)) } }
             @if let Some(definition) = &entry.definition { (code::rust(definition)) }
             @if !entry.methods.is_empty() {
                 dl {
@@ -334,6 +396,17 @@ mod tests {
         assert_eq!(found[0].methods[1].docs, "Turns it on.");
         assert!(found[1].definition.as_ref().unwrap().contains("Off,\n}"));
         assert_eq!(read(source, "", true).len(), 3);
+    }
+
+    #[test]
+    fn shows_documentation_as_rustdoc() {
+        let text = "Some **bold** and `**`:\n- one\n- two\n\n# Panics\n\n```no_run\n# hidden\n#[derive]\n```";
+        let html = docs(text).into_string();
+        assert!(html.starts_with("<p>Some bold and <code>**</code>:</p><ul><li>one</li>"));
+        assert!(html.contains("<p><strong>Panics</strong></p>"));
+        assert!(!html.contains("no_run") && !html.contains("hidden") && html.contains("derive"));
+        let source = "pub struct Ask<'a> {}\nimpl<'a> Ask<'a> {\n    pub fn send(self) {}\n}\n";
+        assert_eq!(read(source, "", false)[0].methods.len(), 1);
     }
 
     #[test]

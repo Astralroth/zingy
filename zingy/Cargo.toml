@@ -1,6 +1,6 @@
 [package]
 name = "zingy"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license.workspace = true
 description = "Server-rendered web components with Axum, Maud and htmx, without WebAssembly"
@@ -12,17 +12,38 @@ categories = ["web-programming", "web-programming::http-server"]
 # The only one it is checked with. Older ones may work.
 rust-version = "1.100"
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+# Where the parts that keep something keep it. Without any, Zingy doesn't know about databases.
+postgres = ["dep:sqlx", "sqlx/postgres"]
+mysql = ["dep:sqlx", "sqlx/mysql"]
+sqlserver = ["dep:mssql-rs"]
+# Accounts and sessions, kept in one of those databases.
+accounts = []
+# Work in the background, kept in one of those databases.
+jobs = ["dep:serde"]
+# To test your application: only for `[dev-dependencies]`.
+testing = ["dep:httpdate", "dep:tower"]
+
 [dependencies]
 argon2 = "0.6"
 axum.workspace = true
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
+httpdate = { version = "1", optional = true }
 maud.workspace = true
+mssql-rs = { version = "0.5", optional = true }
+serde = { workspace = true, optional = true }
 serde_json = "1"
 sha2 = "0.11"
+sqlx = { version = "0.9", optional = true, default-features = false, features = ["runtime-tokio", "tls-native-tls"] }
 tokio = { workspace = true, features = ["time"] }
+tower = { workspace = true, optional = true }
 tracing = "0.1"
 
 [dev-dependencies]
+axum = { workspace = true, features = ["multipart"] }
 serde.workspace = true
 tower.workspace = true

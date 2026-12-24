@@ -5,7 +5,7 @@ use std::time::Duration;
 use zingy::WebError;
 
 #[derive(Clone)]
-pub struct Tasks(MySqlPool);
+pub struct Tasks(pub MySqlPool);
 
 impl Tasks {
     /// Opens the database of `DATABASE_URL`, and creates the table if it isn't there.

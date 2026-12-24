@@ -4,7 +4,7 @@ use mssql_rs::{AuthMethod, Config, EncryptionLevel, Pool, Row, TdsManager};
 use zingy::WebError;
 
 #[derive(Clone)]
-pub struct Tasks(Pool);
+pub struct Tasks(pub Pool);
 
 impl Tasks {
     /// Opens the database that `.env` says, and creates the table if it isn't there.

@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 8] = [
+pub const CHAPTERS: [Chapter; 11] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -51,6 +51,24 @@ pub const CHAPTERS: [Chapter; 8] = [
         url: "/docs/databases",
         summary: "The same application in SQL Server, PostgreSQL and MySQL.",
         content: databases,
+    },
+    Chapter {
+        title: "Accounts",
+        url: "/docs/accounts",
+        summary: "People who sign in, their sessions and what each role can do.",
+        content: accounts,
+    },
+    Chapter {
+        title: "Work in the background",
+        url: "/docs/jobs",
+        summary: "Emails, reports and what is repeated, even if the application restarts.",
+        content: jobs,
+    },
+    Chapter {
+        title: "Tests",
+        url: "/docs/tests",
+        summary: "Your application, asked as a browser would, without a network.",
+        content: tests,
     },
     Chapter {
         title: "Colors and languages",
@@ -134,10 +152,15 @@ fn start() -> Html {
         (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
         (text("Create an empty database, and write how to reach it in the file `.env` of the project. The \
             table creates itself, and the queries are together in `src/tasks.rs`."))
+        h2 { "With people who sign in" }
+        (text("Add `--accounts`, which also needs the database:"))
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("Open the link that it writes in the terminal, and create the first account. It is an \
+            administrator, and has the page `/people` to add the others. Everybody shares the tasks."))
         h2 { "What it has created" }
         (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
-            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.1\"",
+            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.2\"",
             "Cargo.toml",
         ))
         (text("And this is the whole application, in `src/main.rs`. `page` answers with the whole page, and \
@@ -185,6 +208,14 @@ fn changes() -> Html {
             typed and the error next to its field:"))
         (snippet("fn customer_form("))
         (snippet("async fn create_customer("))
+        h3 { "Declared once" }
+        (text("With [`Fields`], a function declares the form. From there come the form to fill in, what was \
+            sent with its type, and the same form with its errors. The rules are those of each component, \
+            and [`FormTexts`] has what it says when one isn't met."))
+        (snippet("struct Contact"))
+        (snippet("fn contact_fields("))
+        (snippet("fn contact_form("))
+        (snippet("pub async fn add_contact("))
         h2 { "Saying what happened" }
         (text("[`Actions`] travels with the answer. `toast` shows a message for a few seconds, and `event` \
             tells the rest of the page that something changed."))
@@ -248,14 +279,15 @@ fn databases() -> Html {
         ]
     };
     html! {
-        (text("Zingy doesn't connect to any database, so it doesn't choose one for you: use the Rust \
-            library you prefer.\n\nThis is the same list of tasks in three of them. The page, the form \
+        (text("Zingy works without a database and with any one: you make the connection and write the queries, \
+            with the Rust library you prefer. It is not an ORM.\n\nThis is the same list of tasks in three of them. The page, the form \
             and the answers don't change, only the queries:"))
         (queries())
         h2 { "Begin with one" }
         (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
         (text("It can also be `mysql` or `sqlserver`. It creates the project with its queries in \
             `src/tasks.rs`, and what to fill in to reach the database in `.env`."))
+        p { "With " code { "--accounts" } ", it also has people who sign in: see " a href="/docs/accounts" { "Accounts" } "." }
         h2 { "The whole examples" }
         (Table::new(["Database", "Library", "Example"])
             .row(example("SQL Server", "mssql-rs", "sqlserver.rs"))
@@ -263,9 +295,104 @@ fn databases() -> Html {
             .row(example("MySQL", "sqlx", "mysql.rs")))
         p {}
         (text("GitHub runs the three against their real databases after each change."))
+        h2 { "Tables that create themselves" }
+        (text("For these three, [`Migrations`] applies the changes to your tables in order and once each. Turn \
+            on the feature of yours, `postgres`, `mysql` or `sqlserver`, give [`Database`] the pool that you \
+            already have and run them when the application starts, before serving:"))
+        (code::rust("const MIGRATIONS: &[(&str, &str)] = &[\n    (\"001_tasks\", include_str!(\"../migrations/001_tasks.sql\")),\n    (\"002_done\", include_str!(\"../migrations/002_done.sql\")),\n];\n\nasync fn prepare(pool: sqlx::PgPool) -> Result<(), WebError> {\n    Migrations::new(MIGRATIONS).run(&Database::from(pool)).await\n}"))
+        (text("Never edit one that has already run: add another at the end of the list. If several copies of the \
+            application start at once, one applies them and the others wait.\n\nEach one goes in a \
+            transaction. MySQL saves everything so far on each `CREATE`, `ALTER` or `DROP`, so there give \
+            each of those statements its own migration."))
         h2 { "When it fails" }
         (text("Return a [`WebError`]. With `Internal`, the reason goes to the log of the server and whoever \
             is looking only knows that something failed. `Busy` is for when it doesn't answer in time."))
+    }
+}
+
+fn accounts() -> Html {
+    let example = include_str!("../../examples/src/bin/accounts.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Accounts`] keeps in your database who can sign in, and has the pages for it. Turn on the \
+            feature `accounts`, and `postgres`, `mysql` or `sqlserver`."))
+        h2 { "Begin with them" }
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("It creates a project that already has them, with a page in `src/people.rs` where administrators \
+            add people, give them their links and deactivate them. In `.env`, `ADDRESS` is where people open the \
+            application, for the links to choose a password."))
+        h2 { "In your application" }
+        (text("These are parts of an example that you can run:"))
+        (part("async fn main("))
+        (text("`prepare` creates its tables. While there are no accounts, `setup_link` gives a link to create \
+            the first one, which has the role `admin`. It is for you: show it only in the console."))
+        h2 { "Your site, for each person" }
+        (part("fn accounts("))
+        (text("The pages to sign in use your [`Site`], without its menu. `adapt` adds what only some people \
+            can see."))
+        h2 { "Which pages need a session" }
+        (part("fn routes("))
+        (text("`protect` lets a request through only if whoever makes it has signed in, and `only`, only with \
+            those roles. The roles are texts of yours. In those pages, an [`Account`] as an argument is \
+            whoever is asking, and `site` has their name and the button to sign out:"))
+        (part("async fn home("))
+        (Alert::new("The routes that you add after calling protect aren't protected.", Tone::Warning))
+        h2 { "Adding people" }
+        (text("You decide how. `create` adds someone without a password, and `password_link` gives the link to \
+            choose it, which is also the way back for whoever has forgotten theirs:"))
+        (part("async fn add_person("))
+        (text("`update` changes the name, the email, the role or whether they can sign in. It doesn't leave \
+            the application without anybody who manages it, and [`Saved`] says what happened."))
+        h2 { "Its pages" }
+        (Table::new(["Address", "What it does"])
+            .row([html! { code { "/login" } " " code { "/logout" } }, html! { "Sign in and out" }])
+            .row([html! { code { "/setup" } }, html! { "Create the first account, with its link" }])
+            .row([html! { code { "/password" } }, html! { "Choose a password, with its link" }])
+            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }]))
+        p {}
+        (text("Their texts are in [`AccountTexts`], to have them in your language."))
+        h2 { "Your own data about them" }
+        (text("Make a table of yours that refers to `zingy_accounts (id)`, a `BIGINT`, and call `prepare` \
+            before your migrations. Accounts are deactivated, not deleted, so that what they did still \
+            has an author."))
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/accounts.rs" } { "The whole example" } "." }
+    }
+}
+
+fn jobs() -> Html {
+    html! {
+        (text("[`Jobs`] does what doesn't have to be ready when the page answers, such as sending an email. Each \
+            job is kept in your database until it is done, so closing the application doesn't lose it. \
+            Turn on the feature `jobs`, and `postgres`, `mysql` or `sqlserver`."))
+        (code::rust("let jobs = Jobs::new(db.clone())\n    .on(\"welcome\", send)\n    .every(\"clean\", Duration::from_secs(60 * 60), clean);\njobs.prepare().await?;\nlet running = jobs.start();\nzingy::serve(routes(jobs), \"127.0.0.1:3000\").await?;\n// The ones being done finish, and the others wait in the database.\nrunning.stop().await;"))
+        (text("`on` says which function does the jobs with that name, and `every` repeats one. To add a job, \
+            give what the function needs:"))
+        (code::rust("jobs.add(\"welcome\", &Welcome { email }).await?;\njobs.add(\"welcome\", &Welcome { email }).after(Duration::from_secs(60 * 60)).await?;"))
+        h2 { "When it fails" }
+        (text("It is tried again after 10 seconds, 1 minute, 10 minutes, 1 hour and 6 hours. After that it is \
+            kept as failed: `failed` lists them, and `retry` and `discard` decide what to do with each one."))
+        h2 { "It can be done twice" }
+        (text("If the application closes in the middle, the job is done again from the start. Write each one so \
+            that doing it twice does no harm: \"set the state to paid\" instead of \"add 10 to the balance\"."))
+    }
+}
+
+fn tests() -> Html {
+    let test = code::item(include_str!("tests.rs"), "async fn adds_a_contact(");
+    html! {
+        (text("[`TestApp`] asks your application as a browser would, without a network or a port. Turn on the \
+            feature `testing` of Zingy only in `[dev-dependencies]`."))
+        (text("Give it the same routes that you give to [`serve`]. This one checks the form of contacts:"))
+        (code::rust(&test.expect("it is in tests.rs")))
+        p { "The form is the one of " a href="/docs/changes" { "Changing part of a page" } "." }
+        h2 { "Asking" }
+        (text("`get`, `post`, `put` and `delete` begin a request, and `.await` sends it. `form` adds fields, \
+            `file` a file and `hx` asks as htmx does. Cookies are kept, and `another_person` is someone else \
+            using the application at once."))
+        h2 { "Checking" }
+        (text("The answer has checks for the status, the text, the HTML, the toast, the events and where it \
+            sends the browser, since redirects aren't followed. When one fails, the message has the request, \
+            the status and the body."))
     }
 }
 
@@ -309,8 +436,9 @@ fn security() -> Html {
             li { "The reason of an error goes to the log, never to the browser." }
         }
         h2 { "People who sign in" }
-        (text("The module `auth` has the pieces: passwords with Argon2id, random tokens, session cookies and \
-            a limit on attempts. Where accounts and sessions are kept is up to you."))
+        p { "The chapter " a href="/docs/accounts" { "Accounts" } " has them ready, with their pages." }
+        (text("If you prefer to keep them your own way, the module `auth` has the pieces: passwords with \
+            Argon2id, random tokens, session cookies and a limit on attempts."))
         ul {
             @for name in ["hash_password", "verify_password", "random_token", "token_digest"] {
                 @if crate::api::find(name).is_some() { li { a href={ "/api/" (slug(name)) } { code { "auth::" (name) } } } }

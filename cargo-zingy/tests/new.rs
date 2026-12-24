@@ -35,6 +35,9 @@ fn creates_an_application_once() {
         &["new"],
         &["old", "b"],
         &["new", "b", "--database", "oracle"],
+        &["new", "b", "--accounts"],
+        &["new", "b", "--database", "--accounts"],
+        &["new", "b", "--database=mysql", "--accounts=yes"],
     ] {
         assert!(!run(&folder, args).status.success(), "{args:?}");
     }
@@ -46,6 +49,21 @@ fn creates_an_application_once() {
     assert!(read("src/main.rs").contains("mod tasks;") && read("src/tasks.rs").contains("PgPool"));
     assert!(read(".env").contains("/kept'"));
     // The password never goes to Git.
+    assert!(read(".gitignore").lines().any(|line| line == "/.env"));
+    assert!(!folder.join("kept/src/people.rs").exists() && !read(".env").contains("ADDRESS"));
+
+    let args = ["new", "--accounts", "--database=mysql", "shared"];
+    let created = run(&folder, &args);
+    assert!(created.status.success(), "{created:?}");
+    let said = String::from_utf8_lossy(&created.stdout);
+    assert!(said.contains("The tables create themselves") && said.contains("open the link"));
+    let read = |file: &str| fs::read_to_string(folder.join("shared").join(file)).unwrap();
+    assert!(read("src/main.rs").contains("mod people;") && read("src/main.rs").contains("Shared"));
+    assert!(read("src/people.rs").contains("pub async fn page("));
+    assert!(read("src/tasks.rs").contains("pub struct Tasks(pub MySqlPool)"));
+    assert!(read("Cargo.toml").contains("features = [\"accounts\", \"mysql\"]"));
+    assert!(read(".env").contains("/shared'") && read(".env").contains("\nADDRESS='"));
+    assert_eq!(read(".env"), read(".env.example"));
     assert!(read(".gitignore").lines().any(|line| line == "/.env"));
     fs::remove_dir_all(folder).unwrap();
 }

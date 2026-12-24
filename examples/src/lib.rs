@@ -3,14 +3,12 @@
 
 use axum::{
     Form, Router,
-    body::{Body, to_bytes},
     extract::{Path, State},
-    http::{Request, StatusCode},
+    http::StatusCode,
     response::{IntoResponse, Response},
     routing::{delete, get},
 };
-use tower::ServiceExt;
-use zingy::prelude::*;
+use zingy::{prelude::*, testing::TestApp};
 
 /// The number of a task and its text.
 pub type Task = (i32, String);
@@ -92,37 +90,23 @@ async fn finish<T: Tasks>(State(tasks): State<T>, Path(id): Path<i32>) -> Result
 
 /// What the test of each database does: use the page as a browser would.
 pub async fn check(tasks: impl Tasks) {
-    let send = async |method: &str, url: &str, body: &str| {
-        let request = Request::builder()
-            .method(method)
-            .uri(url)
-            .header("content-type", "application/x-www-form-urlencoded")
-            .body(Body::from(body.to_owned()))
-            .unwrap();
-        let answer = routes(tasks.clone()).oneshot(request).await.unwrap();
-        let status = answer.status();
-        let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-        (status, String::from_utf8(body.to_vec()).unwrap())
-    };
+    let app = TestApp::new(routes(tasks.clone()));
     let before = tasks.list().await.unwrap().len();
-    let (status, html) = send("GET", "/", "").await;
-    assert!(status == StatusCode::OK && html.contains("New task"));
-    let (status, _) = send("POST", "/", "text=+").await;
-    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let page = app.get("/").await;
+    page.assert_status(200).assert_text("New task");
+    let answer = app.post("/").form([("text", " ")]).hx().await;
+    answer.assert_status(422);
 
-    // '; <b>Ñandú</b> 🦤 %
-    let text = "text=%27%3B+%3Cb%3E%C3%91and%C3%BA%3C%2Fb%3E+%F0%9F%A6%A4+%25";
-    let (status, html) = send("POST", "/", text).await;
-    assert_eq!(status, StatusCode::OK);
-    assert!(html.contains("&lt;b&gt;Ñandú&lt;/b&gt; 🦤 %"), "{html}");
+    let text = "'; <b>Ñandú</b> 🦤 %";
+    let answer = app.post("/").form([("text", text)]).hx().await;
+    answer.assert_status(200).assert_text("<b>Ñandú</b> 🦤 %");
     let all = tasks.list().await.unwrap();
-    let (id, text) = all.last().unwrap();
-    assert_eq!(
-        (all.len(), text.as_str()),
-        (before + 1, "'; <b>Ñandú</b> 🦤 %")
-    );
+    let (id, saved) = all.last().unwrap();
+    assert_eq!((all.len(), saved.as_str()), (before + 1, text));
 
-    let (status, html) = send("DELETE", &format!("/{id}"), "").await;
-    assert!(status == StatusCode::OK && !html.contains(&format!("\"/{id}\"")));
+    let answer = app.delete(&format!("/{id}")).hx().await;
+    answer
+        .assert_status(200)
+        .assert_no_html(&format!("\"/{id}\""));
     assert_eq!(tasks.list().await.unwrap().len(), before);
 }

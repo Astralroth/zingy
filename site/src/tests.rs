@@ -1,25 +1,7 @@
 use super::*;
-use axum::{
-    body::{Body, to_bytes},
-    http::{Request, StatusCode},
-};
+use axum::routing::post;
 use std::collections::{BTreeSet, VecDeque};
-use tower::ServiceExt;
-
-async fn send(method: &str, url: &str, htmx: bool, body: &str) -> (StatusCode, String) {
-    let mut request = Request::builder()
-        .method(method)
-        .uri(url)
-        .header("content-type", "application/x-www-form-urlencoded");
-    if htmx {
-        request = request.header("hx-request", "true");
-    }
-    let request = request.body(Body::from(body.to_owned())).unwrap();
-    let answer = zingy::mount(routes()).oneshot(request).await.unwrap();
-    let status = answer.status();
-    let body = to_bytes(answer.into_body(), usize::MAX).await.unwrap();
-    (status, String::from_utf8_lossy(&body).into_owned())
-}
+use zingy::testing::TestApp;
 
 /// The examples may go to pages that only a real application has.
 fn without_examples(html: &str) -> String {
@@ -38,19 +20,19 @@ fn without_examples(html: &str) -> String {
 /// Follows every link of the site, from the first page.
 #[tokio::test]
 async fn no_link_is_broken() {
+    let app = TestApp::new(routes());
     let mut seen = BTreeSet::from(["/".to_string()]);
     let mut pending = VecDeque::from(["/".to_string()]);
     while let Some(url) = pending.pop_front() {
-        let (status, html) = send("GET", &url, false, "").await;
-        assert_eq!(status, StatusCode::OK, "{url}");
-        assert!(!html.contains("style=\""), "{url}");
+        let page = app.get(&url).await;
+        page.assert_status(200).assert_no_html("style=\"");
         // The first page shows examples without a frame of their own.
         if url == "/" {
             for expected in ["/docs/start", "/components", "/api"] {
-                assert!(html.contains(&format!("href=\"{expected}\"")));
+                page.assert_html(&format!("href=\"{expected}\""));
             }
         }
-        for link in without_examples(&html).split("href=\"/").skip(1) {
+        for link in without_examples(page.body()).split("href=\"/").skip(1) {
             let link = link.split(['"', '#', '?']).next().unwrap();
             let link = format!("/{link}");
             let example = url == "/" && link.starts_with("/meetings");
@@ -75,26 +57,45 @@ async fn no_link_is_broken() {
     );
 }
 
+/// Without an email nothing is added. With one, a message says so.
+#[tokio::test]
+async fn adds_a_contact() {
+    let routes = Router::new().route("/contacts", post(snippets::add_contact));
+    let app = TestApp::new(routes);
+
+    let wrong = app.post("/contacts").form([("name", "Ana")]).hx().await;
+    wrong.assert_status(422).assert_text("Enter a valid email");
+
+    let sent = [("name", "Ana"), ("email", "ana@example.com")];
+    let added = app.post("/contacts").form(sent).hx().await;
+    let message = "Ana was added, with ana@example.com.";
+    added
+        .assert_status(200)
+        .assert_toast(Tone::Success, message);
+}
+
 #[tokio::test]
 async fn finds_by_name() {
-    let (_, html) = send("GET", "/find?q=key+figures", true, "").await;
-    assert!(html.contains("/components/key-figures"), "{html}");
-    let (_, html) = send("GET", "/find?q=live", true, "").await;
-    assert!(html.contains("/docs/live") && html.contains("/api/live"));
-    assert!(!send("GET", "/find?q=", true, "").await.1.contains("/docs"));
+    let app = TestApp::new(routes());
+    let find = async |q: &str| app.get("/find").form([("q", q)]).hx().await;
+    let found = find("key figures").await;
+    found.assert_html("/components/key-figures");
+    let found = find("live").await;
+    found.assert_html("/docs/live").assert_html("/api/live");
+    find("").await.assert_no_html("/docs");
 }
 
 #[tokio::test]
 async fn answers_the_examples() {
-    let (status, html) = send("POST", "/tasks", true, "text=%3Cb%3E").await;
-    assert!(status == StatusCode::OK && html.contains("&lt;b&gt;"));
-    for (method, url, body) in [
-        ("POST", "/tasks", "text=+"),
-        ("PUT", "/items/7/name", "name="),
-        ("POST", "/messages", "name=Ana&text="),
+    let app = TestApp::new(routes());
+    let added = app.post("/tasks").form([("text", "<b>")]).hx().await;
+    added.assert_status(200).assert_text("<b>");
+    for request in [
+        app.post("/tasks").form([("text", " ")]),
+        app.put("/items/7/name").form([("name", "")]),
+        app.post("/messages").form([("name", "Ana"), ("text", "")]),
     ] {
-        let (status, _) = send(method, url, true, body).await;
-        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{url}");
+        request.hx().await.assert_status(422);
     }
     for url in [
         "/notices",
@@ -107,23 +108,21 @@ async fn answers_the_examples() {
         "/pictures/lamp.svg",
         "/votes",
     ] {
-        assert_eq!(send("GET", url, true, "").await.0, StatusCode::OK, "{url}");
+        app.get(url).hx().await.assert_status(200);
     }
-    assert_eq!(
-        send("GET", "/calendar?month=2027-13", true, "").await.0,
-        StatusCode::NOT_FOUND
-    );
+    let wrong = app.get("/calendar?month=2027-13").hx().await;
+    wrong.assert_status(404);
     // What is replaced comes back, so that it can be replaced again.
     for (url, id) in [
         ("/pages?page=2", "pages"),
         ("/calendar?month=2027-01", "calendar"),
     ] {
-        let (_, html) = send("GET", url, true, "").await;
-        assert!(html.contains(&format!("id=\"{id}\"")), "{url}");
+        let answer = app.get(url).hx().await;
+        answer.assert_html(&format!("id=\"{id}\""));
     }
     // What isn't there: a page for people, and a message for the examples.
-    let (status, html) = send("GET", "/invoices", false, "").await;
-    assert!(status == StatusCode::NOT_FOUND && html.contains("There is nothing here"));
+    let page = app.get("/invoices").await;
+    page.assert_status(404).assert_text("There is nothing here");
 }
 
 #[tokio::test]

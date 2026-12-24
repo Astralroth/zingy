@@ -162,6 +162,20 @@ impl Site {
         self
     }
 
+    /// The same one for whoever hasn't signed in: without what only the others can use.
+    #[cfg(feature = "accounts")]
+    // Without a database, nobody uses it.
+    #[allow(dead_code)]
+    pub(crate) fn for_visitors(&self) -> Self {
+        Self {
+            links: Vec::new(),
+            account: None,
+            live: None,
+            search: None,
+            ..self.clone()
+        }
+    }
+
     /// Whole page. `active` is the menu URL marked as current.
     pub fn page(&self, title: &str, active: &str, content: Html) -> Html {
         let v = VERSION.as_str();

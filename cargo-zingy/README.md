@@ -26,6 +26,17 @@ OpenSSL: `libssl-dev` and `pkg-config` in Debian and Ubuntu.
 
 It is tested with PostgreSQL 18, MySQL 8.4 and SQL Server 2022.
 
+## With people who sign in
+
+```sh
+cargo zingy new tasks --database postgres --accounts
+```
+
+It also needs the database, to keep the accounts. The first time, it writes a link in the terminal
+to create yours, which is an administrator. In the page *People*, administrators add the others,
+give them a link to choose their password and decide who can sign in. Everybody who signs in shares
+the tasks. `ADDRESS`, in `.env`, is where people open the application, for those links.
+
 ## How it does it
 
 It creates the project with `cargo new`, so the name follows the same rules, and it never writes in
