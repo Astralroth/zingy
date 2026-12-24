@@ -91,15 +91,61 @@ pub fn mount(routes: Router) -> Router {
         .layer(middleware::from_fn(log::requests))
 }
 
-/// Serves requests until Ctrl+C is pressed.
+/// Serves requests until Ctrl+C is pressed or, on Linux, until the system asks it to close, as
+/// systemd and Docker do. The requests being answered finish first.
 pub async fn serve(routes: Router, address: &str) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!("Listening on http://{}", listener.local_addr()?);
     let app = mount(routes).into_make_service_with_connect_info::<std::net::SocketAddr>();
     axum::serve(listener, app)
         .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
+            asked_to_close().await;
             live::close();
         })
         .await
+}
+
+/// Waits for Ctrl+C, or for the signal that systemd and Docker send.
+pub(crate) async fn asked_to_close() {
+    let ctrl_c = async {
+        if tokio::signal::ctrl_c().await.is_err() {
+            // It can't be known: only the other one is left.
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        if let Ok(mut terminate) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                () = ctrl_c => {}
+                _ = terminate.recv() => {}
+            }
+            return;
+        }
+    }
+    ctrl_c.await;
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::{process::Command, time::Duration};
+
+    #[tokio::test]
+    async fn closes_when_the_system_asks() {
+        let closing = tokio::spawn(super::asked_to_close());
+        // Until it listens, the signal would end the tests.
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        assert!(!closing.is_finished());
+        let id = std::process::id().to_string();
+        assert!(
+            Command::new("kill")
+                .args(["-TERM", &id])
+                .status()
+                .unwrap()
+                .success()
+        );
+        let closed = tokio::time::timeout(Duration::from_secs(10), closing).await;
+        closed.expect("it doesn't close").unwrap();
+    }
 }

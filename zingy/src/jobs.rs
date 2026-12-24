@@ -452,13 +452,14 @@ impl Running {
     /// Takes no more jobs, and waits until the ones being done finish. The others are left for
     /// other copies, or for the next time that the application starts.
     ///
-    /// If one takes too long, another Ctrl+C stops waiting, and it will be done again. To wait
+    /// If one takes too long, asking again, as with another Ctrl+C, stops waiting: it will be
+    /// done again. To wait
     /// only for some time: `tokio::time::timeout(limit, running.stop())`.
     pub async fn stop(mut self) {
         self.stop.send_replace(true);
         tokio::select! {
             _ = &mut self.task => {}
-            Ok(()) = tokio::signal::ctrl_c() => {
+            () = crate::asked_to_close() => {
                 tracing::warn!("closing without waiting for the jobs: they will be done again");
             }
         }
