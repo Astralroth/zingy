@@ -28,8 +28,15 @@ mod error;
 mod hx;
 mod live;
 mod log;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod migrations;
 mod security;
 mod site;
+#[cfg(all(
+    test,
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+mod test_database;
 
 pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
@@ -38,6 +45,8 @@ pub use error::WebError;
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use live::Live;
 pub use log::Actor;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+pub use migrations::Migrations;
 pub use site::{ErrorTexts, Site};
 
 use axum::{Router, middleware};
