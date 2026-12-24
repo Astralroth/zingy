@@ -9,6 +9,7 @@
 //! - `Migrations`: the tables of your application, with the feature of its database.
 //! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
 //! - `Accounts`: who can sign in, their sessions and their pages, with the feature `accounts`.
+//! - `Mailer`: emails through your mail server, with the feature `mail`.
 //! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
@@ -56,6 +57,8 @@ mod hx;
 pub mod jobs;
 mod live;
 mod log;
+#[cfg(feature = "mail")]
+pub mod mail;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod migrations;
 mod security;
@@ -91,6 +94,8 @@ pub use hx::{Actions, HtmxRequest, Hx};
 pub use jobs::Jobs;
 pub use live::Live;
 pub use log::Actor;
+#[cfg(feature = "mail")]
+pub use mail::{Email, Mailer};
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use migrations::Migrations;
 pub use site::{ErrorTexts, Site};

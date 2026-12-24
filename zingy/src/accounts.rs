@@ -240,6 +240,27 @@ impl Accounts {
         self.set(|settings| settings.manager = role.into())
     }
 
+    /// Sends the links to choose a password by email, and adds the page for whoever has forgotten
+    /// theirs. Call it after the rest of the settings, and before [`Jobs::start`](crate::Jobs).
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    pub fn emails(self, jobs: &crate::Jobs, mailer: crate::Mailer) -> Self {
+        let _ = (jobs, mailer);
+        todo!()
+    }
+
+    /// Whether [`Self::emails`] was called.
+    pub fn sends_emails(&self) -> bool {
+        false
+    }
+
+    /// Sends a [`Self::password_link`] to the email of the account, in the background. It is
+    /// [`WebError::NotFound`] if the account isn't there, or isn't active.
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    pub async fn send_password_link(&self, id: i64) -> Result<(), WebError> {
+        let _ = id;
+        todo!()
+    }
+
     /// Creates its tables, or updates them. Call it when the application starts.
     pub async fn prepare(&self) -> Result<(), WebError> {
         check("role", &self.0.manager, 50)?;
