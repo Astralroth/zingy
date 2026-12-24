@@ -66,6 +66,16 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: cargo build --locked -p examples --tests
+      - name: The parts of the library that keep something
+        run: |
+          for database in sql_server postgres mysql; do
+            cargo test --locked -p zingy --all-features --lib -- --ignored $database
+          done
+        env:
+          TEST_DB_HOST: localhost
+          TEST_DB_PASSWORD: Only-for-tests-1
+          TEST_PG_PASSWORD: Only-for-tests-1
+          TEST_MYSQL_PASSWORD: Only-for-tests-1
       - name: SQL Server
         run: cargo test --locked -p examples --bin sqlserver -- --ignored
         env:
