@@ -1,7 +1,7 @@
 # Starting a project
 
 To try things out, or for an application that has little to do with the demo. If it needs
-people to sign in, a database or emails, it is quicker to copy the demo and remove what is
+people to sign in, or emails, it is quicker to copy the demo and remove what is
 left over.
 
 ```sh
@@ -19,6 +19,15 @@ It is a list of tasks in a hundred lines:
 - With an error, `add` answers 422 and the form, with the message next to the field.
 - `zingy::serve` adds the styles, the scripts, the protection against requests from other sites
   and the log. To see the log, start `tracing_subscriber`, as the demo does.
+
+## With a database
+
+```sh
+cargo zingy new tasks --database postgres    # or mysql, or sqlserver
+```
+
+Create an empty database and write how to reach it in `.env`, which Git ignores. The table creates
+itself. The page is the same, and the queries are in `src/tasks.rs`.
 
 ## Without the command
 

@@ -129,8 +129,13 @@ fn start() -> Html {
         (text("Go to `http://localhost:3000` and add a task. Only the list changes.\n\n\
             Try to add an empty one. The server answers 422 with the same form and its error, and it \
             replaces the one on screen."))
+        h2 { "With a database" }
+        (text("To keep the tasks, say which one. It can be `postgres`, `mysql` or `sqlserver`:"))
+        (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
+        (text("Create an empty database, and write how to reach it in the file `.env` of the project. The \
+            table creates itself, and the queries are together in `src/tasks.rs`."))
         h2 { "What it has created" }
-        (text("A usual Rust project. This is what it uses:"))
+        (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
             "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.1\"",
             "Cargo.toml",
@@ -247,6 +252,10 @@ fn databases() -> Html {
             library you prefer.\n\nThis is the same list of tasks in three of them. The page, the form \
             and the answers don't change, only the queries:"))
         (queries())
+        h2 { "Begin with one" }
+        (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
+        (text("It can also be `mysql` or `sqlserver`. It creates the project with its queries in \
+            `src/tasks.rs`, and what to fill in to reach the database in `.env`."))
         h2 { "The whole examples" }
         (Table::new(["Database", "Library", "Example"])
             .row(example("SQL Server", "mssql-rs", "sqlserver.rs"))
