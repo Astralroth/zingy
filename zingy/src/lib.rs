@@ -6,6 +6,8 @@
 //! - [`Actions`]: toasts and events the server sends to the browser.
 //! - [`Live`]: what someone changes, also in the pages that other people have open.
 //! - [`Site`]: the layout shared by every page.
+//! - `Migrations`: the tables of your application, with the feature of its database.
+//! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
 
@@ -30,8 +32,15 @@ mod fields;
 mod hx;
 mod live;
 mod log;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod migrations;
 mod security;
 mod site;
+#[cfg(all(
+    test,
+    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
+))]
+mod test_database;
 #[cfg(feature = "testing")]
 pub mod testing;
 
@@ -43,6 +52,8 @@ pub use fields::{Choice, Fields, FormTexts, Input, valid_email};
 pub use hx::{Actions, HtmxRequest, Hx};
 pub use live::Live;
 pub use log::Actor;
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+pub use migrations::Migrations;
 pub use site::{ErrorTexts, Site};
 
 use axum::{Router, middleware};
