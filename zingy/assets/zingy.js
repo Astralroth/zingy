@@ -243,9 +243,18 @@
   // If what had the focus was replaced, the keyboard goes on from what replaced it
   // instead of going back to the start of the page.
   const hadFocus = new WeakMap();
+  // The button of a form is disabled while it is sent, and then the browser takes its focus away.
+  const senders = new WeakMap();
+  document.addEventListener("htmx:beforeRequest", (e) => senders.set(e.detail.xhr, document.activeElement));
+  const lostBy = (xhr) => {
+    const sender = senders.get(xhr);
+    return document.activeElement === document.body && sender?.matches("form [type=submit]") ? sender : null;
+  };
+  document.addEventListener("htmx:afterRequest", (e) => lostBy(e.detail.xhr)?.focus({ preventScroll: true }));
   document.addEventListener("htmx:beforeSwap", (e) => {
     const { target, xhr } = e.detail;
-    if (document.activeElement === document.body || !target.contains(document.activeElement)) return;
+    const focused = lostBy(xhr) ?? document.activeElement;
+    if (focused === document.body || !target.contains(focused)) return;
     const { parentElement: list, previousElementSibling: last } = target;
     // LoadMore: from the first of the new ones.
     const added = () => (last ? last.nextElementSibling : list.firstElementChild);
@@ -263,10 +272,14 @@
   });
 
   // A list that reloaded on its own while someone was searching in it: the result is for the
-  // new one. htmx:beforeSwap is too late, because it is fired on the old one.
-  document.addEventListener("htmx:beforeOnLoad", (e) => {
-    const { target } = e.detail;
-    if (target?.id && !target.isConnected) e.detail.target = document.getElementById(target.id) ?? target;
+  // new one. The events of htmx after the answer aren't heard here if what asked was in the old
+  // one, such as the link of another page. What the old one asked for itself is of no use now.
+  document.addEventListener("htmx:beforeRequest", ({ detail }) => {
+    detail.xhr.addEventListener("readystatechange", () => {
+      const { xhr, elt, target } = detail;
+      if (xhr.readyState !== XMLHttpRequest.DONE || elt === target || !target?.id || target.isConnected) return;
+      detail.target = document.getElementById(target.id) ?? target;
+    });
   });
 
   // Next to its button, or above if it doesn't fit below.

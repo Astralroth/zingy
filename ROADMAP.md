@@ -33,7 +33,7 @@ What is already written, tested where it will be used.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
 - [ ] A screen reader and Windows high contrast, starting with forms, tables, menus and dialogs.
-- [ ] Browser tests for what the scripts do, which today is only checked by hand.
+- [x] Browser tests for what the scripts do, in `browser/`. Only with Chromium so far.
 
 **Done when** the demo runs on a server, someone else has used it for a week and every push is
 checked without anybody remembering to.

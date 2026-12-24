@@ -6,6 +6,8 @@ To upgrade, write `zingy = "0.3"` in `Cargo.toml`. Nothing has been removed or h
 
 - Emails through your mail server, with `Mailer` and the feature `mail`. `Mailer::job` sends them with `Jobs`, which tries again if the server fails.
 - `Accounts::emails` sends the links to choose a password by email, and adds the page `/forgot` for whoever has forgotten theirs. Without it, `Accounts` works as before.
+- After sending a form with its button, the keyboard goes on from there instead of going back to the start of the page.
+- A link pressed in a list, such as the one of another page, also works if the list reloads by itself at that moment.
 
 ## 0.2.0
 

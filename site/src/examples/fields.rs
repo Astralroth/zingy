@@ -46,8 +46,11 @@ pub fn code_field() -> Html {
 
 pub fn password_strength() -> Html {
     html! {
-        (Field::new("password", "New password").kind("password").autocomplete("off"))
-        (PasswordStrength::new("password"))
+        // It reads the field of its same form.
+        form {
+            (Field::new("password", "New password").kind("password").autocomplete("off"))
+            (PasswordStrength::new("password"))
+        }
     }
 }
 
