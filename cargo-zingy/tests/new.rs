@@ -1,0 +1,42 @@
+//! The program as it is used.
+
+use std::{fs, path::PathBuf, process::Command, process::Output};
+
+fn run(folder: &PathBuf, args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_cargo-zingy"))
+        .args(args)
+        .current_dir(folder)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn creates_an_application_once() {
+    let folder = std::env::temp_dir().join(format!("cargo-zingy-{}", std::process::id()));
+    fs::create_dir_all(&folder).unwrap();
+
+    let created = run(&folder, &["zingy", "new", "my-shop"]);
+    assert!(created.status.success(), "{created:?}");
+    assert!(String::from_utf8_lossy(&created.stdout).contains("cd my-shop"));
+    let read = |file: &str| fs::read_to_string(folder.join("my-shop").join(file)).unwrap();
+    assert!(read("Cargo.toml").contains("name = \"my-shop\""));
+    assert!(read("Cargo.toml").contains("zingy = "));
+    assert!(read("src/main.rs").contains("My shop"));
+
+    // What is already there stays as it is.
+    fs::write(folder.join("my-shop/src/main.rs"), "mine").unwrap();
+    assert!(!run(&folder, &["new", "my-shop"]).status.success());
+    assert_eq!(read("src/main.rs"), "mine");
+
+    // Names that Cargo doesn't accept, and words that aren't there, leave nothing behind.
+    for args in [
+        &["new", "1a"][..],
+        &["new", "--lib"],
+        &["new"],
+        &["old", "b"],
+    ] {
+        assert!(!run(&folder, args).status.success(), "{args:?}");
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 1);
+    fs::remove_dir_all(folder).unwrap();
+}

@@ -1,0 +1,13 @@
+[package]
+name = "cargo-zingy"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+description = "Creates web applications made with Zingy: cargo zingy new"
+homepage = "https://astralroth.github.io/zingy/"
+repository = "https://github.com/Astralroth/zingy"
+readme = "README.md"
+keywords = ["zingy", "htmx", "axum", "maud", "template"]
+categories = ["command-line-utilities", "development-tools::cargo-plugins", "web-programming"]
+# The one of zingy, which is what it creates applications for.
+rust-version = "1.100"

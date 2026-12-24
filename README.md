@@ -23,6 +23,7 @@ To use it in your application, `cargo add zingy`: [its page](https://crates.io/c
 to begin, and [docs.rs](https://docs.rs/zingy) has the reference. In this repository:
 
 - `zingy/`: the library.
+- `cargo-zingy/`: the command that creates a project.
 - `site/`: the site that presents Zingy, with its guide, an example of each component and the API.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: where to try everything together: an application to handle requests and customers, with its data in memory, in

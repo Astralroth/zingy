@@ -58,6 +58,17 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
       - run: cargo test --locked --workspace
+      - name: A new project, with this version of the library
+        run: |
+          program="$PWD/target/debug/cargo-zingy"
+          cd "$RUNNER_TEMP"
+          "$program" zingy new my-shop
+          cd my-shop
+          printf '\n[patch.crates-io]\nzingy = { path = "%s/zingy" }\n' "$GITHUB_WORKSPACE" >> Cargo.toml
+          cargo build
+          ./target/debug/my-shop &
+          curl --silent --show-error --fail --retry 10 --retry-connrefused http://127.0.0.1:3000 | grep "My shop"
+          kill $!
       - name: The same, in SQL Server
         run: cargo test --locked -p demo -- --ignored sql_server
         env:
