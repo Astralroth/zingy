@@ -4,7 +4,7 @@ To try things out, or for an application that has little to do with the demo. If
 people to sign in, a database or emails, it is quicker to copy the demo and remove what is
 left over.
 
-1. Create it next to this folder:
+1. Create it:
 
    ```sh
    cargo new tasks
@@ -18,7 +18,7 @@ left over.
    maud = { version = "0.28", features = ["axum"] }
    serde = { version = "1", features = ["derive"] }
    tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-   zingy = { path = "../zingy/zingy" }
+   zingy = "0.1"
    ```
 
 3. Replace its `src/main.rs` with

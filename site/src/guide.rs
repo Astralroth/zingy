@@ -114,7 +114,7 @@ fn introduction() -> Html {
         (text("Internal tools, administration, shops, portals: pages with forms, lists and figures, where \
             the data is on the server anyway.\n\nIt doesn't fit an application that must work without \
             a connection, or one where everything moves at every moment, such as a drawing editor or a game."))
-        (Alert::new("Zingy is young. It isn't on crates.io yet, and what is public may still change from one version to the next.", Tone::Warning))
+        (Alert::new("Zingy is young: what is public may still change between versions 0.x.", Tone::Warning))
     }
 }
 
@@ -128,7 +128,7 @@ fn start() -> Html {
         (code::plain("cargo new tasks\ncd tasks", "Terminal"))
         (text("Add what it uses:"))
         (code::plain(
-            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = { git = \"https://github.com/Astralroth/zingy\" }",
+            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.1\"",
             "Cargo.toml",
         ))
         h2 { "Write it" }

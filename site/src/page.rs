@@ -27,6 +27,7 @@ pub fn footer() -> Html {
             p { "This site is made with Zingy. What you read about each component comes from its source." }
             p {
                 a href=(REPOSITORY) { "GitHub" } " · "
+                a href="https://crates.io/crates/zingy" { "crates.io" } " · "
                 a href={ (REPOSITORY) "/blob/main/ROADMAP.md" } { "What comes next" } " · "
                 a href={ (REPOSITORY) "/blob/main/CONTRIBUTING.md" } { "Take part" } " · "
                 "MIT or Apache 2.0"

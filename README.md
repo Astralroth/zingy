@@ -2,6 +2,7 @@
 
 [![Check](https://github.com/Astralroth/zingy/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Astralroth/zingy/actions/workflows/check.yml)
 [![Databases](https://github.com/Astralroth/zingy/actions/workflows/databases.yml/badge.svg?branch=main)](https://github.com/Astralroth/zingy/actions/workflows/databases.yml)
+[![crates.io](https://img.shields.io/crates/v/zingy)](https://crates.io/crates/zingy)
 
 Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and with
 [the database you want](#works-with-your-database).
@@ -15,6 +16,9 @@ Server-rendered web components with Axum, Maud and htmx. No WebAssembly, and wit
 ![Key figures and an organization chart](docs/images/components.png)
 
 </details>
+
+To use it in your application, `cargo add zingy`: [its page](https://crates.io/crates/zingy) says how
+to begin, and [docs.rs](https://docs.rs/zingy) has the reference. In this repository:
 
 - `zingy/`: the library.
 - `site/`: the site that presents Zingy, with its guide, an example of each component and the API.

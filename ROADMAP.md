@@ -4,7 +4,7 @@ What comes next, in order. There are no dates: each stage is finished when every
 "Done when" is true. New components are no longer the priority: there are over a hundred, and
 what is missing is proof that they work everywhere and an easy way for others to use them.
 
-Zingy will be public, and its applications will be able to use SQL Server, MySQL or PostgreSQL.
+Zingy is public, and its applications will be able to use SQL Server, MySQL or PostgreSQL.
 
 ## Today
 
@@ -77,7 +77,7 @@ So that a second application doesn't begin by copying the demo.
 
 - [ ] Go through every public name, and remove or join the components nobody uses.
 - [ ] Promise that a 1.x version never breaks what already works.
-- [ ] Publish it on crates.io.
+- [x] Publish it on crates.io.
 - [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version.
 
 **Done when** two applications have been in use for months and updating them takes minutes.
