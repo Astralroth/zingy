@@ -55,14 +55,26 @@ const DATABASES: [Database; 3] = [
 /// The same page for the three. Each one only changes its queries.
 const WITH_DATABASE: &str = include_str!("../template/database/main.rs");
 
+/// With people who sign in, and the page to manage them.
+const WITH_ACCOUNTS: &str = include_str!("../template/accounts/main.rs");
+const PEOPLE: &str = include_str!("../template/accounts/people.rs");
+
+const ZINGY: &str = "zingy = \"0.2\"";
+
+const ADDRESS: &str = "
+# Where people open it, for the links to choose a password.
+ADDRESS='http://localhost:3000'
+";
+
 const HELP: &str = "\
 Creates web applications made with Zingy.
 
   cargo zingy new <folder>
   cargo zingy new <folder> --database <postgres|mysql|sqlserver>
+  cargo zingy new <folder> --database <postgres|mysql|sqlserver> --accounts
 
 The folder is also the name of the application, such as `tasks`. Without a database, what it
-keeps is gone when it closes.
+keeps is gone when it closes. With --accounts, people have to sign in.
 Guide: https://astralroth.github.io/zingy/docs/start";
 
 fn main() -> ExitCode {
@@ -82,7 +94,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         ["new", ref rest @ ..] => {
-            match wanted(rest).and_then(|(folder, database)| create(folder, database)) {
+            match wanted(rest).and_then(create) {
                 Ok(true) => ExitCode::SUCCESS,
                 // Cargo has already said why.
                 Ok(false) => ExitCode::FAILURE,
@@ -99,11 +111,23 @@ fn main() -> ExitCode {
     }
 }
 
-/// The folder and the database, in any order.
-fn wanted<'a>(args: &[&'a str]) -> io::Result<(&'a str, Option<&'static Database>)> {
-    let (mut folder, mut database) = (None, None);
+/// What was asked for.
+#[derive(Clone, Copy)]
+struct Wanted<'a> {
+    folder: &'a str,
+    database: Option<&'static Database>,
+    accounts: bool,
+}
+
+/// Reads it, in any order.
+fn wanted<'a>(args: &[&'a str]) -> io::Result<Wanted<'a>> {
+    let (mut folder, mut database, mut accounts) = (None, None, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {
+        if *arg == "--accounts" {
+            accounts = true;
+            continue;
+        }
         let name = match arg.strip_prefix("--database") {
             Some("") => args.next().copied().unwrap_or_default(),
             Some(value) if value.starts_with('=') => &value[1..],
@@ -123,11 +147,25 @@ fn wanted<'a>(args: &[&'a str]) -> io::Result<(&'a str, Option<&'static Database
     }
     let folder =
         folder.ok_or_else(|| io::Error::other(format!("the folder is missing\n\n{HELP}")))?;
-    Ok((folder, database))
+    if accounts && database.is_none() {
+        return Err(io::Error::other(
+            "--accounts also needs --database, to keep them",
+        ));
+    }
+    Ok(Wanted {
+        folder,
+        database,
+        accounts,
+    })
 }
 
 /// `false` if Cargo refused, such as when the folder already exists.
-fn create(folder: &str, database: Option<&Database>) -> io::Result<bool> {
+fn create(wanted: Wanted) -> io::Result<bool> {
+    let Wanted {
+        folder,
+        database,
+        accounts,
+    } = wanted;
     // Cargo says which one it is, to use the same.
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let status = Command::new(cargo)
@@ -140,12 +178,15 @@ fn create(folder: &str, database: Option<&Database>) -> io::Result<bool> {
     let path = Path::new(folder);
     let manifest = path.join("Cargo.toml");
     let content = fs::read_to_string(&manifest)?;
-    fs::write(manifest, with_dependencies(&content, database))?;
+    fs::write(manifest, with_dependencies(&content, wanted))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    fs::write(path.join("src/main.rs"), application(&name, database))?;
+    fs::write(path.join("src/main.rs"), application(&name, wanted))?;
     if let Some(database) = database {
         fs::write(path.join("src/tasks.rs"), lines(database.queries))?;
-        let settings = settings(&name, database);
+        let settings = settings(&name, database, accounts);
+        if accounts {
+            fs::write(path.join("src/people.rs"), lines(PEOPLE))?;
+        }
         fs::write(path.join(".env"), &settings)?;
         // The one to share, because the other holds the password.
         fs::write(path.join(".env.example"), settings)?;
@@ -161,39 +202,56 @@ fn create(folder: &str, database: Option<&Database>) -> io::Result<bool> {
     println!("Created {folder}, a list of tasks to begin with. Next:\n");
     if let Some(database) = database {
         let (title, name) = (database.title, database_name(&name));
+        let creates = match accounts {
+            true => "The tables create themselves",
+            false => "The table creates itself",
+        };
         println!("  1. Create an empty database in {title}, such as {name}.");
-        println!(
-            "  2. Write how to reach it in {quote}{folder}/.env{quote}. The table creates itself."
-        );
+        println!("  2. Write how to reach it in {quote}{folder}/.env{quote}. {creates}.");
         println!("  3. Start it:\n");
     }
     println!("  cd {quote}{folder}{quote}\n  cargo run\n");
-    println!("And open http://localhost:3000. The first time takes a few minutes.");
+    let open = match accounts {
+        true => "the link that it writes, to create the first account",
+        false => "http://localhost:3000",
+    };
+    println!("And open {open}. The first time takes a few minutes.");
     Ok(true)
 }
 
 /// `cargo new` ends the file with an empty `[dependencies]`.
-fn with_dependencies(manifest: &str, database: Option<&Database>) -> String {
+fn with_dependencies(manifest: &str, wanted: Wanted) -> String {
     let manifest = manifest.trim_end();
     let title = match manifest.ends_with("[dependencies]") {
         true => "",
         false => "\n[dependencies]\n",
     };
     let mut all: Vec<&str> = DEPENDENCIES.lines().collect();
-    if let Some(database) = database {
+    let zingy;
+    if let Some(database) = wanted.database {
         all.extend([
             database.dependency,
             "dotenvy = \"0.15\"",
             "tracing = \"0.1\"",
             "tracing-subscriber = \"0.3\"",
         ]);
+        if wanted.accounts {
+            let version = ZINGY.trim_start_matches("zingy = ");
+            zingy = format!(
+                "zingy = {{ version = {version}, features = [\"accounts\", \"{}\"] }}",
+                database.name
+            );
+            all.retain(|line| *line != ZINGY);
+            all.push(&zingy);
+        }
         all.sort();
     }
     format!("{manifest}\n{title}{}\n", all.join("\n"))
 }
 
-fn application(name: &str, database: Option<&Database>) -> String {
-    let code = match database {
+fn application(name: &str, wanted: Wanted) -> String {
+    let code = match wanted.database {
+        Some(_) if wanted.accounts => lines(WITH_ACCOUNTS),
         Some(_) => lines(WITH_DATABASE),
         None => {
             // Its first lines say how to run it in the repository of Zingy.
@@ -209,9 +267,10 @@ fn application(name: &str, database: Option<&Database>) -> String {
     code.replace("Site::new(\"Tasks\")", &site)
 }
 
-fn settings(name: &str, database: &Database) -> String {
+fn settings(name: &str, database: &Database, accounts: bool) -> String {
     let name = database_name(name);
-    lines(database.settings)
+    let address = if accounts { ADDRESS } else { "" };
+    (lines(database.settings) + address)
         .replace("/tasks'", &format!("/{name}'"))
         .replace("DB_NAME='tasks'", &format!("DB_NAME='{name}'"))
 }
@@ -243,17 +302,28 @@ fn title(name: &str) -> String {
 mod tests {
     use super::*;
 
+    fn with(database: Option<&'static Database>, accounts: bool) -> Wanted<'static> {
+        Wanted {
+            folder: "my-shop",
+            database,
+            accounts,
+        }
+    }
+
     #[test]
     fn adds_what_it_uses() {
-        let new = with_dependencies("[package]\nname = \"a\"\n\n[dependencies]\n", None);
+        let new = with_dependencies(
+            "[package]\nname = \"a\"\n\n[dependencies]\n",
+            with(None, false),
+        );
         assert_eq!(new.matches("[dependencies]\naxum").count(), 1);
-        let new = with_dependencies("[package]\nname = \"a\"\n", None);
+        let new = with_dependencies("[package]\nname = \"a\"\n", with(None, false));
         assert_eq!(new.matches("[dependencies]\naxum").count(), 1);
     }
 
     #[test]
     fn puts_the_name_in_the_page() {
-        let code = application("my-shop", None);
+        let code = application("my-shop", with(None, false));
         assert!(code.starts_with("//! A list") && code.contains("\n\nuse axum::{"));
         assert!(code.contains("Site::new(\"My shop\").page(\"Tasks\""));
     }
@@ -277,27 +347,53 @@ mod tests {
     #[test]
     fn each_database_has_its_own_files() {
         for database in &DATABASES {
-            let code = application("my-shop", Some(database));
+            let code = application("my-shop", with(Some(database), false));
             assert!(code.contains("Site::new(\"My shop\")"));
-            let settings = settings("my-shop", database);
+            let settings = settings("my-shop", database, false);
             assert_eq!(settings.matches("my_shop'").count(), 1, "{settings}");
-            let new = with_dependencies("[package]\n\n[dependencies]\n", Some(database));
+            let new =
+                with_dependencies("[package]\n\n[dependencies]\n", with(Some(database), false));
             assert!(new.contains(database.dependency) && new.contains("\ndotenvy = "));
         }
     }
 
     #[test]
+    fn accounts_have_their_files() {
+        for database in &DATABASES {
+            let wanted = with(Some(database), true);
+            let code = application("my-shop", wanted);
+            assert!(code.contains("Site::new(\"My shop\")") && code.contains("mod people;"));
+            assert!(super::settings("my-shop", database, true).contains("\nADDRESS='"));
+            let new = with_dependencies("[package]\n\n[dependencies]\n", wanted);
+            let zingy = format!("features = [\"accounts\", \"{}\"]", database.name);
+            assert!(new.contains(&zingy), "{new}");
+            assert_eq!(new.matches("\nzingy = ").count(), 1, "{new}");
+        }
+        assert!(DEPENDENCIES.lines().any(|line| line == ZINGY));
+        // The tasks are the same with and without people.
+        let same = |code: &str| {
+            let code = lines(code);
+            let start = code.find("#[derive(serde::Deserialize)]").unwrap();
+            code[start..code.find("async fn page(").unwrap()].to_owned()
+        };
+        assert_eq!(same(WITH_ACCOUNTS), same(WITH_DATABASE));
+    }
+
+    #[test]
     fn understands_what_is_asked() {
         let read = |args: &[&'static str]| {
-            let (folder, database) = wanted(args).ok()?;
-            Some((folder, database.map(|database| database.name)))
+            let wanted = wanted(args).ok()?;
+            assert_eq!(wanted.accounts, args.contains(&"--accounts"));
+            Some((wanted.folder, wanted.database.map(|database| database.name)))
         };
         assert_eq!(read(&["a"]), Some(("a", None)));
         let expected = Some(("a", Some("mysql")));
         assert_eq!(read(&["a", "--database", "mysql"]), expected);
         assert_eq!(read(&["--database=mysql", "a"]), expected);
+        assert_eq!(read(&["--accounts", "a", "--database=mysql"]), expected);
         for wrong in [
             &["a", "b"][..],
+            &["a", "--accounts"],
             &["a", "--database"],
             &["a", "--database=oracle"],
             &["a", "--databases=mysql"],

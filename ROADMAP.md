@@ -44,7 +44,7 @@ So that a second application doesn't begin by copying the demo.
 
 - [x] A command that creates a project: `cargo zingy new`.
 - [x] In that command, the database you choose.
-- [ ] In that command, sign-in.
+- [x] In that command, sign-in.
 - [x] PostgreSQL in the demo, besides SQL Server, with the same tests.
 - [x] The same small application in SQL Server, PostgreSQL and MySQL, in `examples/`.
 - [x] A site with the guide, an example of each component and the API, in `site/`.

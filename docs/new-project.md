@@ -1,8 +1,7 @@
 # Starting a project
 
-To try things out, or for an application that has little to do with the demo. If it needs
-people to sign in, or emails, it is quicker to copy the demo and remove what is
-left over.
+To try things out, or for an application that has little to do with the demo. If it needs emails or
+attached files, it is quicker to copy the demo and remove what is left over.
 
 ```sh
 cargo install cargo-zingy    # only the first time
@@ -28,6 +27,17 @@ cargo zingy new tasks --database postgres    # or mysql, or sqlserver
 
 Create an empty database and write how to reach it in `.env`, which Git ignores. The table creates
 itself. The page is the same, and the queries are in `src/tasks.rs`.
+
+## With people who sign in
+
+```sh
+cargo zingy new tasks --database postgres --accounts
+```
+
+It needs a database, to keep the accounts. When it starts, it writes a link to create the first one,
+which is an administrator. The page to add the others is in `src/people.rs`, and what each role can
+open, in `routes`, in `src/main.rs`. Before others use it, write in `ADDRESS`, in `.env`, where they
+open it: the links to choose a password begin with it.
 
 ## Without the command
 

@@ -25,6 +25,7 @@ To begin an application of your own, ready to run:
 cargo install cargo-zingy
 cargo zingy new tasks                        # everything in memory
 cargo zingy new tasks --database postgres    # or mysql, or sqlserver
+cargo zingy new tasks --database postgres --accounts    # and people who sign in
 ```
 
 In one that you already have, `cargo add zingy`. [docs.rs](https://docs.rs/zingy) has the reference. In

@@ -152,6 +152,11 @@ fn start() -> Html {
         (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
         (text("Create an empty database, and write how to reach it in the file `.env` of the project. The \
             table creates itself, and the queries are together in `src/tasks.rs`."))
+        h2 { "With people who sign in" }
+        (text("Add `--accounts`, which also needs the database:"))
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("Open the link that it writes in the terminal, and create the first account. It is an \
+            administrator, and has the page `/people` to add the others. Everybody shares the tasks."))
         h2 { "What it has created" }
         (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
@@ -282,6 +287,7 @@ fn databases() -> Html {
         (code::plain("cargo zingy new tasks --database postgres", "Terminal"))
         (text("It can also be `mysql` or `sqlserver`. It creates the project with its queries in \
             `src/tasks.rs`, and what to fill in to reach the database in `.env`."))
+        p { "With " code { "--accounts" } ", it also has people who sign in: see " a href="/docs/accounts" { "Accounts" } "." }
         h2 { "The whole examples" }
         (Table::new(["Database", "Library", "Example"])
             .row(example("SQL Server", "mssql-rs", "sqlserver.rs"))
@@ -309,8 +315,14 @@ fn accounts() -> Html {
     let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
     html! {
         (text("[`Accounts`] keeps in your database who can sign in, and has the pages for it. Turn on the \
-            feature `accounts`, and `postgres`, `mysql` or `sqlserver`. These are parts of an application \
-            that you can run:"))
+            feature `accounts`, and `postgres`, `mysql` or `sqlserver`."))
+        h2 { "Begin with them" }
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("It creates a project that already has them, with a page in `src/people.rs` where administrators \
+            add people, give them their links and deactivate them. In `.env`, `ADDRESS` is where people open the \
+            application, for the links to choose a password."))
+        h2 { "In your application" }
+        (text("These are parts of an example that you can run:"))
         (part("async fn main("))
         (text("`prepare` creates its tables. While there are no accounts, `setup_link` gives a link to create \
             the first one, which has the role `admin`. It is for you: show it only in the console."))

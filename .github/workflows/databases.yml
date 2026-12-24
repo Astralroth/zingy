@@ -119,3 +119,38 @@ jobs:
           DB_USER: sa
           DB_PASSWORD: Only-for-tests-1
           DB_TRUST_CERT: "true"
+      - name: The same, with accounts
+        run: |
+          # Its own database: the example with accounts has already left some in the other.
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE DATABASE people_postgres"
+          export CARGO_TARGET_DIR="$PWD/target"
+          cd "$RUNNER_TEMP"
+          for database in sqlserver postgres mysql; do
+            "$CARGO_TARGET_DIR/debug/cargo-zingy" zingy new "people-$database" --database $database --accounts
+            cd "people-$database"
+            printf '\n[patch.crates-io]\nzingy = { path = "%s/zingy" }\n' "$GITHUB_WORKSPACE" >> Cargo.toml
+            sed -i 's#:password@#:Only-for-tests-1@#; s#/people_mysql#/tasks#' .env
+            cargo build
+            "$CARGO_TARGET_DIR/debug/people-$database" > log &
+            site=http://127.0.0.1:3000
+            curl --silent --show-error --fail --retry 10 --retry-connrefused $site/login | grep --quiet "There are no accounts"
+            test "$(curl --silent --output /dev/null --write-out '%{http_code}' $site/)" = 303
+            token=$(sed -n 's/.*setup?token=//p' log)
+            curl --silent --show-error --fail --output /dev/null --dump-header headers $site/setup \
+              --data "token=$token&name=Ana&email=ana@example.com" \
+              --data "password=correct+horse+battery&repeat=correct+horse+battery"
+            cookie=$(sed -n 's/^set-cookie: \([^;]*\).*/\1/p' headers)
+            curl --silent --show-error --fail --header "Cookie: $cookie" --data "text=Feed+%C3%91and%C3%BA" $site/ > page
+            grep --quiet "Done: Feed Ñandú" page
+            curl --silent --show-error --fail --header "Cookie: $cookie" $site/people > page
+            grep --quiet "ana@example.com" page
+            kill $!
+            wait $! || true
+            cd ..
+          done
+        env:
+          DB_HOST: 127.0.0.1
+          DB_NAME: tempdb
+          DB_USER: sa
+          DB_PASSWORD: Only-for-tests-1
+          DB_TRUST_CERT: "true"
