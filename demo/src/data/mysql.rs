@@ -931,10 +931,11 @@ impl Store {
             .map_err(|e| e.to_string())?
         {
             let kill = sqlx::raw_sql(AssertSqlSafe(format!("KILL {id}")));
-            match kill.execute(&mut client).await {
-                // It closed on its own in the meantime.
-                Err(error) if number(&error) == Some(1094) => {}
-                result => drop(result.map_err(|e| e.to_string())?),
+            // 1094: it closed on its own in the meantime.
+            if let Err(error) = kill.execute(&mut client).await
+                && number(&error) != Some(1094)
+            {
+                return Err(error.to_string());
             }
         }
         Ok(())
