@@ -374,8 +374,9 @@ impl ThemeButton {
     }
 }
 
-/// Date, with or without time, shown in the format of whoever is looking, or in the language of
-/// [`set_language`](crate::set_language). The time is shown in their time zone.
+/// Date, with or without time, shown in the format of whoever is looking. The time
+/// is shown in their time zone. If the application has chosen its language with
+/// [`set_language`](crate::set_language), it is in that one.
 #[derive(Clone, Debug)]
 pub struct LocalTime {
     utc: String,

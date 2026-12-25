@@ -89,8 +89,8 @@ fn shape(tone: Tone) -> Html {
     }
 }
 
-/// Time left until a moment, such as "2 hr 05 min", in the language of whoever is looking,
-/// or the one of [`set_language`](crate::set_language).
+/// Time left until a moment, such as "2 hr 05 min", in the language of whoever is looking.
+/// If the application has chosen its own with [`set_language`](crate::set_language), in that one.
 /// The date is seen on hover. It goes by the clock of their computer.
 #[derive(Clone, Debug)]
 pub struct Countdown {

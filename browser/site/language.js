@@ -23,7 +23,7 @@ test("the dates are in the language of the application", async ({ page }) => {
 test("the time left and how long ago are in the language of the application", async ({ page }) => {
   await inSpanish(page);
   await page.clock.install({ time: "2029-12-30T20:59:00Z" });
-  await expect((await example(page, "countdown")).getByRole("timer").first()).toContainText(/día/);
+  await expect((await example(page, "countdown")).getByRole("timer").first()).toContainText(/^\d+ d \d+ h$/);
   await page.clock.setFixedTime("2026-12-22T18:04:05Z");
   await expect((await example(page, "conversation")).locator("time").first()).toHaveText("hace 3 horas");
 });
