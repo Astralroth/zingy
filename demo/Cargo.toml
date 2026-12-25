@@ -15,12 +15,12 @@ mssql-rs = "0.5"
 rust_xlsxwriter = { version = "0.107.0", features = ["chrono"] }
 serde.workspace = true
 serde_urlencoded = "0.7"
-sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "tls-native-tls", "chrono"] }
+sqlx = { version = "0.9", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "tls-native-tls", "chrono"] }
 tokio.workspace = true
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
-zingy = { path = "../zingy", features = ["jobs", "mail", "postgres", "sqlserver"] }
+zingy = { path = "../zingy", features = ["jobs", "mail", "mysql", "postgres", "sqlserver"] }
 
 [dev-dependencies]
 tower.workspace = true

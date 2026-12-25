@@ -34,11 +34,6 @@ const SAMPLE: &str = "002_sample_customers";
 const MIGRATIONS_LOCK: i64 = 7_249_610_233;
 
 impl Settings {
-    /// Whether the server is on this computer.
-    fn is_here(&self) -> bool {
-        ["localhost", "127.0.0.1", "::1"].contains(&self.host.as_str())
-    }
-
     fn options(&self, database: &str) -> PgConnectOptions {
         let (user, password) = self.login.as_ref().map_or(("", ""), |(u, p)| (u, p));
         PgConnectOptions::new_without_pgpass()
