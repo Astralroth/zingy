@@ -163,6 +163,20 @@ fn read(source: &str, path: &'static str, functions: bool) -> Vec<Entry> {
             docs.push(doc.strip_prefix(' ').unwrap_or(doc));
             continue;
         } else if text.starts_with("#[") {
+            let mut attribute = text.to_owned();
+            while !attribute.ends_with(']')
+                && let Some(line) = lines.next()
+            {
+                attribute.push_str(line.trim_start());
+            }
+            // The code of an example that needs a feature starts here, with another one for when
+            // the feature is off.
+            let doc = attribute.split_once("doc = \"").map(|(_, doc)| doc);
+            if !attribute.starts_with("#[cfg_attr(not(")
+                && doc.is_some_and(|doc| doc.starts_with("```"))
+            {
+                docs.push("```");
+            }
             continue;
         } else if let Some(kind) = kind {
             let function = kind.ends_with("fn ");
@@ -420,6 +434,19 @@ mod tests {
             )
         );
         assert!(html.ends_with("<code>[a]</code>."));
+    }
+
+    /// Otherwise, the page shows the code as text, and the text as code.
+    #[test]
+    fn closes_the_code_of_every_example() {
+        for entry in ENTRIES.iter() {
+            let methods = entry.methods.iter().map(|method| &method.docs);
+            for docs in methods.chain([&entry.docs]) {
+                assert_eq!(docs.matches("```").count() % 2, 0, "{}: {docs}", entry.name);
+            }
+        }
+        let accounts = docs(&find("Accounts").unwrap().docs).into_string();
+        assert!(!accounts.contains("# use zingy"), "{accounts}");
     }
 
     /// If a file is added, it must be here too.
