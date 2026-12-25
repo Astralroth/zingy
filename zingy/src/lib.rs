@@ -12,6 +12,7 @@
 //! - `Mailer`: emails through your mail server, with the feature `mail`.
 //! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
+//! - [`set_language`]: everything that Zingy says, in Spanish.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
 
 /// Builds the examples of the guide.
@@ -55,6 +56,7 @@ mod hx;
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub mod jobs;
+mod language;
 mod live;
 mod log;
 #[cfg(feature = "mail")]
@@ -92,6 +94,7 @@ pub use hx::{Actions, HtmxRequest, Hx};
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub use jobs::Jobs;
+pub use language::{Language, set_language};
 pub use live::Live;
 pub use log::Actor;
 #[cfg(feature = "mail")]

@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// Field to choose among many options, which the server searches while typing.
@@ -27,7 +28,7 @@ impl Autocomplete {
             text: String::new(),
             id: None,
             several: None,
-            remove: "Remove".into(),
+            remove: say("Remove", "Quitar").into(),
             error: None,
         }
     }
@@ -116,7 +117,7 @@ impl Options {
     pub fn new() -> Self {
         Self {
             options: Vec::new(),
-            empty: "No matches".into(),
+            empty: say("No matches", "Sin resultados").into(),
         }
     }
     pub fn option(mut self, value: impl ToString, text: impl Into<String>) -> Self {

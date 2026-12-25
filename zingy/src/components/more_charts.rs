@@ -4,6 +4,7 @@
 use super::charts::{COLORS, StackedBars, largest, legend, sum};
 use super::line_chart::round_half;
 use super::{Details, Table};
+use crate::language::{decimal, say};
 use maud::{Html, ToHtml, html};
 use std::{borrow::Cow, collections::HashMap};
 
@@ -30,7 +31,7 @@ impl StackedColumns {
     ) -> Self {
         Self {
             data: StackedBars::new(label, series),
-            other: "Other".into(),
+            other: say("Other", "Otros").into(),
         }
     }
     /// Adds one on the right, with a number for each series. The ones missing count as 0.
@@ -174,11 +175,11 @@ impl Funnel {
             label: label.into(),
             steps: Vec::new(),
             texts: [
-                "See the numbers",
-                "Step",
-                "How many",
-                "From the previous one",
-                "From the first one",
+                say("See the numbers", "Ver los números"),
+                say("Step", "Paso"),
+                say("How many", "Cantidad"),
+                say("From the previous one", "Respecto al anterior"),
+                say("From the first one", "Respecto al primero"),
             ]
             .map(Into::into),
         }
@@ -310,8 +311,14 @@ impl ScatterChart {
             label: label.into(),
             axes: [x.into(), y.into()],
             groups: Vec::new(),
-            other: "Other".into(),
-            texts: ["See the numbers", "Name", "Group", "Points"].map(Into::into),
+            other: say("Other", "Otros").into(),
+            texts: [
+                say("See the numbers", "Ver los números"),
+                say("Name", "Nombre"),
+                say("Group", "Grupo"),
+                say("Points", "Puntos"),
+            ]
+            .map(Into::into),
         }
     }
     /// The points added after this are of this group. Each group has its color and its
@@ -535,9 +542,9 @@ pub(super) fn number(value: f64) -> String {
     if value == 0.0 {
         "0".into()
     } else if (1e-4..1e10).contains(&value.abs()) {
-        value.to_string()
+        decimal(value.to_string())
     } else {
-        format!("{value:e}")
+        decimal(format!("{value:e}"))
     }
 }
 

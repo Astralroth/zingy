@@ -1,4 +1,5 @@
 use super::{Avatar, Tone};
+use crate::language::say;
 use maud::{Html, html};
 
 /// Circles with the initials of several people, one over another. Each name appears on
@@ -88,7 +89,8 @@ fn shape(tone: Tone) -> Html {
     }
 }
 
-/// Time left until a moment, such as "2 hr 05 min", in the language of whoever is looking.
+/// Time left until a moment, such as "2 hr 05 min", in the language of whoever is looking,
+/// or the one of [`set_language`](crate::set_language).
 /// The date is seen on hover. It goes by the clock of their computer.
 #[derive(Clone, Debug)]
 pub struct Countdown {
@@ -102,7 +104,7 @@ impl Countdown {
     pub fn new(utc: impl Into<String>) -> Self {
         Self {
             utc: utc.into(),
-            over: "Time is up".into(),
+            over: say("Time is up", "Se acabó el tiempo").into(),
             event: None,
         }
     }

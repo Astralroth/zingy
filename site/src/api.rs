@@ -39,12 +39,13 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 49] = sources![
+const SOURCES: [(&str, &str); 50] = sources![
     "lib",
     "site",
     "hx",
     "live",
     "error",
+    "language",
     "auth",
     "client",
     "log",
@@ -96,7 +97,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut all: Vec<_> = SOURCES
         .iter()
         .flat_map(|(file, source)| {
-            let functions = matches!(*file, "lib" | "auth" | "fields");
+            let functions = matches!(*file, "lib" | "auth" | "fields" | "language");
             let path = match *file {
                 "auth" => "auth::",
                 "testing" => "testing::",

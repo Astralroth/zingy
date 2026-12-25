@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 use std::collections::HashSet;
 
@@ -39,7 +40,11 @@ impl MaskedField {
             name: name.into(),
             id: None,
             label: label.into(),
-            hint: format!("Such as {}", example.collect::<String>()),
+            hint: format!(
+                "{} {}",
+                say("Such as", "Por ejemplo,"),
+                example.collect::<String>()
+            ),
             pattern: Some(pattern),
             value: String::new(),
             required: false,
@@ -52,7 +57,7 @@ impl MaskedField {
     pub fn chilean_rut(name: impl Into<String>, label: impl Into<String>) -> Self {
         Self {
             pattern: None,
-            hint: "Such as 12.345.678-5".into(),
+            hint: say("Such as 12.345.678-5", "Por ejemplo, 12.345.678-5").into(),
             ..Self::new(name, label, "")
         }
     }
@@ -211,11 +216,15 @@ impl TagsField {
             values: Vec::new(),
             maximum: None,
             suggestions: Vec::new(),
-            hint: "Separate them with commas.".into(),
+            hint: say("Separate them with commas.", "Sepáralas con comas.").into(),
             texts: [
-                "Remove".into(),
-                "“{tag}” is already there.".into(),
-                "There can't be more than {max}.".into(),
+                say("Remove", "Quitar").into(),
+                say("“{tag}” is already there.", "“{tag}” ya está.").into(),
+                say(
+                    "There can't be more than {max}.",
+                    "No puede haber más de {max}.",
+                )
+                .into(),
             ],
             error: None,
         }
@@ -346,10 +355,18 @@ impl SignatureField {
             typed: String::new(),
             max_size: Self::MAX_SIZE,
             texts: [
-                "Draw it with the mouse, a finger or a pen.".into(),
-                "Clear".into(),
-                "Or type your full name".into(),
-                "This drawing is too large to be sent. Clear it and draw a simpler one.".into(),
+                say(
+                    "Draw it with the mouse, a finger or a pen.",
+                    "Firma con el mouse, un dedo o un lápiz.",
+                )
+                .into(),
+                say("Clear", "Borrar").into(),
+                say("Or type your full name", "O escribe tu nombre completo").into(),
+                say(
+                    "This drawing is too large to be sent. Clear it and draw a simpler one.",
+                    "Este dibujo es demasiado grande para enviarlo. Bórralo y haz uno más simple.",
+                )
+                .into(),
             ],
             error: None,
         }

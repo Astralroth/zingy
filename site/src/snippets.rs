@@ -167,14 +167,14 @@ fn own_look() -> Site {
     Site::new("Orders").stylesheet("/app.css")
 }
 
-fn in_spanish() -> Site {
-    Site::new("Pedidos")
-        .lang("es")
-        .menu_text("Menú")
-        .skip_text("Ir al contenido")
-        .cancel_text("Cancelar")
+fn in_french() -> Site {
+    Site::new("Commandes")
+        .lang("fr")
+        .menu_text("Menu")
+        .skip_text("Aller au contenu")
+        .cancel_text("Annuler")
         .error_texts(ErrorTexts {
-            offline: "No se puede conectar con el servidor.".into(),
+            offline: "Le serveur ne répond pas.".into(),
             ..ErrorTexts::default()
         })
 }

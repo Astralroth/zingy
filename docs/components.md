@@ -855,7 +855,8 @@ fn order() -> Html {
 }
 ```
 
-`LocalTime` receives UTC, and shows it in the time zone and format of whoever is looking. With
+`LocalTime` receives UTC, and shows it in the time zone and format of whoever is looking, or in
+Spanish if it is the [language](#language) of the application. With
 `relative`, it says how long ago it was during the first week.
 
 ## Appearance
@@ -866,3 +867,28 @@ dark values. `ThemeButton` lets people choose; otherwise, the page follows the s
 The CSP forbids inline scripts and styles, so `style="…"` does nothing: add a class, and serve
 its style sheet from your application with `Site::stylesheet("/app.css")`. It can also give other
 values to those variables.
+
+## Language
+
+Zingy speaks English unless you choose Spanish, for the whole application. Do it first of all in
+`main`: what was created before keeps its texts.
+
+```rust
+use zingy::{Language, prelude::*};
+
+fn main() {
+    zingy::set_language(Language::Spanish);
+    let table = Table::new(["Nombre", "Área"]).to_html().into_string();
+    assert!(table.contains("Sin datos"));
+    // What you write always wins.
+    let table = Table::new(["Nombre"]).empty_text("Todavía no hay clientes.");
+    assert!(table.to_html().into_string().contains("Todavía no hay clientes."));
+}
+```
+
+- It changes the texts of every component, `Site`, `ErrorTexts`, `FormTexts`, `WebError`, and the
+  pages and emails of `Accounts`. The log stays in English.
+- Dates and how long is left are in Spanish for everybody. In English they are in the language of
+  whoever is looking.
+- The separators of a `MoneyField` are always those of the browser. So are its own words, such as the
+  button to choose a file.
