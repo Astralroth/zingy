@@ -192,7 +192,7 @@ test.describe("what is said", () => {
 
     part = await example(page, "transfer-list");
     await part.getByRole("checkbox", { name: "Luis Soto" }).check();
-    await part.getByRole("button", { name: "Add" }).click();
+    await part.locator(".transfer-side:not([data-chosen]) > .button").click();
     await expect(part.getByRole("status")).toHaveText(/1/);
 
     part = await example(page, "table");

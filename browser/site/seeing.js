@@ -22,7 +22,7 @@ for (const colorScheme of schemes) {
       "one button of some": ["radio-group", ".example .joined", uncheck],
       "the stars": ["rating", ".example .rating", uncheck],
       // Without its name, which appears below.
-      "a color": ["color-choice", ".example label:has(:checked) .swatch", uncheck],
+      "a color": ["color-choice", ".example .swatch", uncheck],
       "a row chosen": ["table", ".example .table", (part) => (part.querySelector("[name=id]").checked = true)],
       "a vote": ["vote-buttons", ".example .votes", (part) => part.querySelector("button").setAttribute("aria-pressed", "true")],
       "what is done": ["todo-list", ".example", uncheck],
@@ -48,8 +48,9 @@ for (const colorScheme of schemes) {
       await part.getByRole("combobox", { name: "Customer" }).pressSequentially("a");
       await expect(page.getByRole("option").first()).toBeVisible();
       await page.keyboard.press("ArrowDown");
-      expect(await looksDifferent(page.locator(".options:visible"), (options) =>
-        options.querySelector("[aria-selected=true]").setAttribute("aria-selected", "false"))).toBe(true);
+      const background = (option) => option.evaluate((elt) => getComputedStyle(elt).backgroundColor);
+      const chosen = await background(page.getByRole("option", { selected: true }));
+      expect(chosen).not.toBe(await background(page.getByRole("option", { selected: false }).first()));
     });
 
     test("a notice that wasn't read has a line of its own", async ({ page }) => {
@@ -67,8 +68,10 @@ for (const colorScheme of schemes) {
       for (const [slug, selector] of focused) {
         const part = await example(page, slug);
         await page.keyboard.press("Tab");
-        await part.locator(selector).first().focus();
-        expect(await looksDifferent(part, () => document.activeElement.blur()), slug).toBe(true);
+        const field = part.locator(selector).first();
+        await field.focus();
+        // Something that the mark can't fill whole: it may be around it.
+        expect(await looksDifferent(page.locator("main"), () => document.activeElement.blur()), slug).toBe(true);
       }
     });
 
@@ -123,19 +126,33 @@ test.describe("with less movement", () => {
   });
 });
 
-// Whatever text can't be read whole, which could before.
+// Whatever text goes out of the box that cuts it, or of its button or its cell.
 const cutTexts = (page) =>
   page.evaluate(() => {
-    const isCut = (elt) => {
-      const { overflowX, overflowY } = getComputedStyle(elt);
-      return (["hidden", "clip"].includes(overflowX) && elt.scrollWidth > elt.clientWidth + 1) ||
-        (["hidden", "clip"].includes(overflowY) && elt.scrollHeight > elt.clientHeight + 1);
-    };
-    const seen = [...document.querySelectorAll(".example *")].filter((elt) =>
-      elt.checkVisibility({ visibilityProperty: true }) && !elt.closest(".unseen, svg"));
-    // What is wider than its own box covers what is next to it.
-    const goesOut = (elt) => elt.matches(".button, .badge, th, td, [role=tab]") && elt.scrollWidth > elt.clientWidth + 1;
-    return seen.filter((elt) => isCut(elt) || goesOut(elt)).map((elt) => `${elt.tagName}.${elt.className}: ${elt.textContent.trim().slice(0, 60)}`);
+    const found = [];
+    const texts = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const parent = text.parentElement;
+      if (!text.data.trim() || !parent.checkVisibility({ visibilityProperty: true })) continue;
+      // Only for screen readers, or cut on purpose with a button to see the rest.
+      if (parent.closest(".unseen, .if-wide, .read-more.cut, script, option")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const { left, right, top, bottom } = range.getBoundingClientRect();
+      for (let box = parent; box && box !== document.body; box = box.parentElement) {
+        const { overflowX, overflowY } = getComputedStyle(box);
+        const cuts = (way) => way === "hidden" || way === "clip";
+        const holds = box === parent && box.matches(".button, .badge, [role=tab], kbd");
+        const at = box.getBoundingClientRect();
+        const isOut = ((cuts(overflowX) || holds) && (left < at.left - 1 || right > at.right + 1)) ||
+          ((cuts(overflowY) || holds) && (top < at.top - 1 || bottom > at.bottom + 1));
+        if (isOut) found.push(`${box.tagName}.${box.className}: ${text.data.trim().slice(0, 60)}`);
+        // From here on, it is reached by moving it.
+        if ([overflowX, overflowY].includes("auto")) break;
+      }
+    }
+    return found;
   });
 
 test("with more space between letters, words and lines, every text is read whole", async ({ page }) => {

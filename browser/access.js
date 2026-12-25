@@ -29,6 +29,13 @@ export const problemsIn = async (page, where = "") => {
   // Half way through a change, the colors are neither one nor the other.
   await page.evaluate(() => Promise.allSettled(document.getAnimations()
     .filter((one) => one.effect.getComputedTiming().iterations !== Infinity).map((one) => one.finished)));
+  // On a wide screen, the menu at the side is a closed `details` whose content is seen anyway. axe
+  // believes that nobody can reach it, and wouldn't look inside: `keyboard.js` checks that Tab does.
+  await page.evaluate(() => {
+    for (const details of document.querySelectorAll(".side-nav > details")) {
+      if (!details.querySelector("summary").checkVisibility()) details.open = true;
+    }
+  });
   const { violations } = await new AxeBuilder({ page }).withTags(rules).analyze();
   const found = violations.flatMap(({ id, nodes }) =>
     nodes.map(({ target, failureSummary }) => `${id}: ${target.join(" ")}: ${failureSummary.replace(/\s+/g, " ")}`));

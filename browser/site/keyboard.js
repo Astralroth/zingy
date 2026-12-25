@@ -1,6 +1,6 @@
 // Everything can be reached with Tab, and it is seen where the focus is.
 import { componentPages, expect, open, test } from "../test.js";
-import { stopsIn } from "../access.js";
+import { spokenIn, stopsIn } from "../access.js";
 
 const parts = 3;
 for (let part = 0; part < parts; part++) {
@@ -29,7 +29,8 @@ for (let part = 0; part < parts; part++) {
         const elt = document.activeElement;
         if (!elt.closest(".example")) return null;
         // Some fields are transparent, over what is drawn in their place.
-        let marked = false;
+        // And the button of a date to open its calendar has the outline of the browser.
+        let marked = elt.matches("[type=date], [type=time], [type=datetime-local]") && !elt.matches(":focus-visible");
         for (let at = elt; at && !at.matches(".example"); at = at.parentElement) {
           const { outlineStyle, outlineWidth, opacity } = getComputedStyle(at);
           if (opacity !== "0" && outlineStyle !== "none" && parseFloat(outlineWidth) >= 2) marked = true;
@@ -43,3 +44,13 @@ for (let part = 0; part < parts; part++) {
     expect(problems).toEqual([]);
   });
 }
+
+test("the keyboard reaches the menu at the side, and screen readers too", async ({ page }) => {
+  await open(page, "/components/menu");
+  // Closed for the browser, although its content is seen.
+  await expect(page.locator(".side-nav > details")).not.toHaveAttribute("open");
+  await page.getByRole("main").focus();
+  await page.keyboard.press("Tab");
+  await expect(page.locator(".side-nav a").first()).toBeFocused();
+  expect(await spokenIn(page)).toContainEqual({ role: "link", name: "SplitButton" });
+});
