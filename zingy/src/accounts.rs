@@ -26,7 +26,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use maud::html;
-use std::{pin::Pin, sync::Arc, time::Duration};
+use std::{collections::HashSet, pin::Pin, sync::Arc, time::Duration};
 
 /// How long the links to choose a password work.
 const LINK: Duration = Duration::from_secs(24 * 60 * 60);
@@ -526,6 +526,24 @@ impl Accounts {
 
     fn link(&self, token: &str) -> String {
         format!("{}/password?token={token}", self.0.address)
+    }
+
+    /// The ids of the accounts that have a [`SecondStep`], such as to show it in a list.
+    pub async fn second_steps(&self) -> Result<HashSet<i64>, WebError> {
+        second_step::store::all(&self.0.db).await
+    }
+
+    /// Takes the [`SecondStep`] away from someone who has lost their app and their recovery
+    /// codes, closes their sessions and writes it in the log. Then their password is enough to
+    /// sign in, so make sure first that it is them who ask for it. `false` if they had none.
+    ///
+    /// If the account isn't there, it is [`WebError::NotFound`].
+    pub async fn remove_second_step(&self, id: i64) -> Result<bool, WebError> {
+        let removed = second_step::store::remove(&self.0.db, id).await?;
+        if removed {
+            tracing::warn!("the application removed the second step of account:{id}");
+        }
+        Ok(removed)
     }
 
     /// Opens a session without a password, and returns the `Set-Cookie` header for their

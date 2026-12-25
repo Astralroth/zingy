@@ -1,6 +1,6 @@
 //! The second step to sign in: the code of an authenticator app. See [`SecondStep`].
 
-mod store;
+pub(super) mod store;
 #[cfg(test)]
 mod tests;
 mod totp;
@@ -24,7 +24,7 @@ use axum::{
     routing::{get, post},
 };
 use maud::{Html, ToHtml, html};
-use std::{collections::HashSet, time::Duration};
+use std::time::Duration;
 use totp::{Key, Secret};
 
 /// Where each person sets theirs up.
@@ -315,24 +315,6 @@ async fn require(
 }
 
 impl Accounts {
-    /// The ids of the accounts with a second step, such as to show it in a list.
-    pub async fn second_steps(&self) -> Result<HashSet<i64>, WebError> {
-        store::all(&self.0.db).await
-    }
-
-    /// Takes the second step away from someone who has lost their app and their recovery codes,
-    /// closes their sessions and writes it in the log. Their password is then enough to sign in,
-    /// so make sure first that it is them who ask for it. `false` if they had none.
-    ///
-    /// If the account isn't there, it is [`WebError::NotFound`].
-    pub async fn remove_second_step(&self, id: i64) -> Result<bool, WebError> {
-        let removed = store::remove(&self.0.db, id).await?;
-        if removed {
-            tracing::warn!("the application removed the second step of account:{id}");
-        }
-        Ok(removed)
-    }
-
     fn step(&self) -> Result<&SecondStep, WebError> {
         self.0.second_step.as_ref().ok_or(WebError::NotFound)
     }

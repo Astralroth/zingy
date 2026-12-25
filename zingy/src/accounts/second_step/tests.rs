@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 
 #[test]
 fn reads_codes_as_people_write_them() {
@@ -416,7 +417,7 @@ mod with_a_database {
         for round in 0..5 {
             // The ones that lose count as wrong.
             for copy in [&one, &two] {
-                copy.0.limits.code.clear(&format!("{} unknown", ana.id));
+                copy.0.limits.code.clear(&format!("{} 127.0.0.1", ana.id));
             }
             let apps = [new_app(&one), new_app(&one), new_app(&two), new_app(&two)];
             for app in &apps {
@@ -485,7 +486,7 @@ mod with_a_database {
     async fn limits_the_codes(db: &Database) {
         let accounts = optional(db);
         let app = new_app(&accounts);
-        let (ana, secret, codes) = with_step(&accounts, "ana@example.com", "editor").await;
+        let (_, secret, codes) = with_step(&accounts, "ana@example.com", "editor").await;
         for n in 0..10 {
             // Signing in again doesn't give more.
             if n % 4 == 0 {
@@ -500,16 +501,26 @@ mod with_a_database {
         }
         assert!(!is_in(&app).await);
 
-        // From many addresses, only the codes of the app: the owner has the others.
-        let accounts = optional(db);
-        let app = new_app(&accounts);
-        waits(&app, "ana@example.com").await;
-        for _ in 0..30 {
-            assert!(accounts.0.limits.code_account.allow(&ana.id.to_string()));
+        // Someone else who knows the password uses up the codes of the app, from many addresses.
+        // The owner has the others.
+        let thief = app.another_person();
+        waits(&thief, "ana@example.com").await;
+        let from = async |app: &TestApp, address: &str, code: &str| {
+            let request = app.post("/login/code").hx();
+            let request = request.header("x-forwarded-for", address);
+            request.form([("code", code)]).await
+        };
+        let mut blocked = 0;
+        for n in 1..=30 {
+            let answer = from(&thief, &format!("203.0.113.{n}"), "12345").await;
+            blocked += usize::from(answer.status() == 429);
         }
-        let answer = send_code(&app, &right).await;
+        // One of the first ten was `right`, which counts too.
+        assert_eq!(blocked, 1);
+        let answer = from(&app, "198.51.100.7", &right).await;
         answer.assert_status(429).assert_text("Use a recovery code");
-        send_code(&app, &codes[0]).await.assert_status(200);
+        let entered = from(&app, "198.51.100.7", &codes[0]).await;
+        entered.assert_status(200);
         assert!(is_in(&app).await);
         clean(db).await;
     }

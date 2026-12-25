@@ -45,7 +45,7 @@ pub(super) async fn now(db: &Database) -> Result<i64, WebError> {
 }
 
 /// The ids of the accounts that have one.
-pub(super) async fn all(db: &Database) -> Result<HashSet<i64>, WebError> {
+pub(in crate::accounts) async fn all(db: &Database) -> Result<HashSet<i64>, WebError> {
     let rows = rows(db, "SELECT account_id FROM zingy_second_steps", &[]).await?;
     let ids: Result<_, _> = rows.iter().map(|row| row.number("account_id")).collect();
     ids.map_err(WebError::Internal)
@@ -106,7 +106,7 @@ pub(super) async fn turn_off(
 
 /// The same for whoever manages the accounts, also with one that isn't active. `false` if it had
 /// none.
-pub(super) async fn remove(db: &Database, account: i64) -> Result<bool, WebError> {
+pub(in crate::accounts) async fn remove(db: &Database, account: i64) -> Result<bool, WebError> {
     again(|| {
         Box::pin(async move {
             let mut transaction = Open::begin(db).await?;

@@ -39,7 +39,7 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 49] = sources![
+const SOURCES: [(&str, &str); 50] = sources![
     "lib",
     "site",
     "hx",
@@ -54,6 +54,7 @@ const SOURCES: [(&str, &str); 49] = sources![
     "testing",
     "accounts",
     "accounts/pages",
+    "accounts/second_step",
     "jobs",
     "statements",
     "mail",
@@ -106,7 +107,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 "database" | "migrations" => {
                     Some("Needs the feature `postgres`, `mysql` or `sqlserver`.")
                 }
-                "accounts" | "accounts/pages" => {
+                "accounts" | "accounts/pages" | "accounts/second_step" => {
                     Some("Needs the feature `accounts`, and `postgres`, `mysql` or `sqlserver`.")
                 }
                 "jobs" | "statements" => {
