@@ -861,8 +861,9 @@ Spanish if it is the [language](#language) of the application. With
 
 ## Appearance
 
-The colors are variables at the start of `zingy/assets/zingy.css`, each with its light and
-dark values. `ThemeButton` lets people choose; otherwise, the page follows the system.
+The colors, the typeface and the spacing are variables. `zingy/examples/theme.css` has them all,
+ready to copy: serve it from your application and add it with `Site::stylesheet("/theme.css")`.
+`ThemeButton` lets people choose light or dark; otherwise, the page follows the system.
 
 The CSP forbids inline scripts and styles, so `style="…"` does nothing: add a class, and serve
 its style sheet from your application with `Site::stylesheet("/app.css")`. It can also give other

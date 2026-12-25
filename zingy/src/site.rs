@@ -128,7 +128,8 @@ impl Site {
     }
 
     /// Address of a style sheet of your own. It goes after the one of Zingy, so it can change
-    /// its colors: they are variables, such as `--primary`. It can be called several times.
+    /// its colors, typeface and spacing: they are variables, such as `--primary`, and
+    /// `examples/theme.css` has them all. It can be called several times.
     pub fn stylesheet(mut self, url: impl Into<String>) -> Self {
         self.styles.push(url.into());
         self
