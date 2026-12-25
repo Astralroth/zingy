@@ -66,7 +66,7 @@ To make a copy without stopping Zingy, from a computer with the tools of MySQL 8
 
 ```sh
 mysqldump --host=127.0.0.1 --user=root --password --single-transaction --hex-blob \
-  --set-gtid-purged=OFF --max-allowed-packet=64M --result-file=zingy.sql zingy
+  --set-gtid-purged=OFF --result-file=zingy.sql zingy
 ```
 
 It ends with `Dump completed`: without that line, it isn't whole. To restore it, in a database
@@ -75,12 +75,12 @@ that is new and empty:
 ```sh
 mysql --host=127.0.0.1 --user=root --password \
   --execute="CREATE DATABASE zingy_copy CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci"
-mysql --host=127.0.0.1 --user=root --password --max-allowed-packet=64M zingy_copy < zingy.sql
+mysql --host=127.0.0.1 --user=root --password zingy_copy < zingy.sql
 ```
 
 Then start Zingy with `DB_NAME=zingy_copy` and look at it. `--single-transaction` is what gives a
-copy of one moment while people work, and `--max-allowed-packet` what lets the largest files
-through. In the copy they take twice their size.
+copy of one moment while people work. Files take twice their size in the copy, so the server
+where you restore it needs a `max_allowed_packet` of 24 MB or more.
 
 ## Live updates
 

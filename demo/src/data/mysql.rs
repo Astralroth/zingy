@@ -1,7 +1,7 @@
 //! Data kept in MySQL, through `sqlx`.
 //!
-//! MariaDB isn't supported: it lacks the collations of the tables, `VALUES ROW(…)`, `AS new` in
-//! an `INSERT` and the errors `3024` and `max_execution_time` for what takes too long.
+//! MariaDB isn't supported. It would need its own way to write `VALUES ROW(…)`, `AS new` in an
+//! `INSERT`, `FOR SHARE`, `FOR UPDATE OF` and `max_execution_time`, and its own collations.
 
 mod requests;
 
@@ -119,6 +119,7 @@ pub struct Store(MySqlPool);
 
 impl Store {
     pub async fn connect(settings: &Settings) -> Result<Self, String> {
+        check_server(settings).await?;
         let options = settings.mysql().database(&settings.database);
         let missing = match MySqlConnection::connect_with(&options).await {
             Ok(connection) => {
@@ -144,7 +145,6 @@ impl Store {
             .connect_with(options)
             .await
             .map_err(|e| format!("can't connect: {e}"))?;
-        check_packet(&pool).await?;
         let store = Self(pool);
         Migrations::new(MIGRATIONS)
             .run(&store.for_zingy())
@@ -735,11 +735,23 @@ async fn prepare(client: &mut MySqlConnection) -> sqlx::Result<()> {
 }
 
 /// Better now than when someone adds a file: MySQL would only close the connection.
-async fn check_packet(pool: &MySqlPool) -> Result<(), String> {
-    let packet: u64 = sqlx::query_scalar("SELECT @@max_allowed_packet")
-        .fetch_one(pool)
+async fn check_server(settings: &Settings) -> Result<(), String> {
+    let error = |e: sqlx::Error| format!("can't connect: {e}");
+    let mut client = MySqlConnection::connect_with(&settings.mysql())
         .await
-        .map_err(|e| format!("can't read the settings of the server: {e}"))?;
+        .map_err(error)?;
+    let (version, packet): (String, u64) = sqlx::query_as("SELECT VERSION(), @@max_allowed_packet")
+        .fetch_one(&mut client)
+        .await
+        .map_err(error)?;
+    let _ = client.close().await;
+    check_settings(&version, packet)
+}
+
+fn check_settings(version: &str, packet: u64) -> Result<(), String> {
+    if version.contains("MariaDB") {
+        return Err(format!("this needs MySQL, and the server is {version}"));
+    }
     if packet < LARGEST_PACKET {
         return Err(format!(
             "files of 10 MB don't fit in the server: its max_allowed_packet is {packet}, and it \
@@ -938,5 +950,19 @@ impl Store {
         let drop = sqlx::raw_sql(AssertSqlSafe(sql)).execute(&mut client);
         drop.await.map_err(|e| e.to_string())?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn refuses_servers_that_would_fail_later() {
+        assert!(check_settings("8.4.7", 64 << 20).is_ok());
+        let small = check_settings("8.4.7", 4 << 20).unwrap_err();
+        assert!(small.contains("max_allowed_packet"));
+        let other = check_settings("11.8.10-MariaDB-ubu2404", 64 << 20).unwrap_err();
+        assert!(other.contains("needs MySQL"));
     }
 }
