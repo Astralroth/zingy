@@ -1,12 +1,32 @@
 # HTTPS in front of Zingy, with Caddy (https://caddyserver.com).
 # It must run on the same computer as Zingy.
+#
+# 1. Copy it to /etc/caddy/Caddyfile, in place of the one that Caddy brings, and change
+#    customers.example.com. In Windows, it can be in any folder.
+# 2. Check it and apply it:
+#      sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+# If Zingy is stopped, Caddy logs the whole address and the previous page: without this,
+# password links would be there too.
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ""
+				request>headers>Referer delete
+			}
+		}
+	}
+}
 
 # Recommended: one public name for everyone. Caddy gets and renews the
 # certificate on its own; ports 80 and 443 must be reachable from the internet.
 # On the internal network, make your DNS answer with the server's internal address:
 # the same certificate works and nobody gets a warning.
 customers.example.com {
-	encode
+	# The ones of Caddy 2.6, which Ubuntu 24.04 has, must be named.
+	encode zstd gzip
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:3000
 }
@@ -15,6 +35,6 @@ customers.example.com {
 # certificate itself, and every computer has to trust Caddy's root certificate.
 #customers.internal {
 #	tls internal
-#	encode
+#	encode zstd gzip
 #	reverse_proxy 127.0.0.1:3000
 #}
