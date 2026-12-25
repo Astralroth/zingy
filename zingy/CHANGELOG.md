@@ -1,5 +1,9 @@
 # Changes
 
+## Next
+
+- Excel files, with the feature `excel`: `Excel` makes one with typed columns (`Cell`) and answers with it as a download. What people write is never a formula, and there is a limit of rows.
+
 ## 0.3.0
 
 To upgrade, write `zingy = "0.3"` in `Cargo.toml`. Nothing has been removed or has changed its signature, but `AccountTexts` has new texts: end yours with `..Default::default()`.
