@@ -265,7 +265,8 @@ impl maud::ToHtml for Greeting {
 
 ## Other languages
 
-Built-in texts default to English. To change them:
+Zingy speaks English. For Spanish, call `zingy::set_language(zingy::Language::Spanish)` first of all
+in `main`. For another language, or other words, change them one by one:
 
 - What `Fields` says about what is wrong: `FormTexts`, with `Fields::texts`.
 - `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.
