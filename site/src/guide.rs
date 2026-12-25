@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 13] = [
+pub const CHAPTERS: [Chapter; 14] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
