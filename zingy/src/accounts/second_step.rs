@@ -587,11 +587,15 @@ impl Accounts {
         &self,
         f: &mut Fields,
         texts: &SecondStepTexts,
-        account: &Account,
+        (account, required): (&Account, bool),
         [secret, next]: [&str; 2],
     ) -> [String; 3] {
         let said = self.said();
         f.texts(said.form.clone());
+        if required {
+            // Here, so that it goes away with the form.
+            f.html(Alert::new(&texts.required, Tone::Warning).to_html());
+        }
         let next = f.hidden("next", next.to_owned());
         // Only this person has it, until they show that their app does too.
         let secret = f.hidden("secret", secret.to_owned());
@@ -746,7 +750,8 @@ async fn step_page(
         change_form(texts, &fields)
     } else if has_password(&accounts, &account).await? {
         let secrets = [&*Secret::new()?.text(), &*value(&asked, "next")];
-        let fields = Fields::new(|f| accounts.set_up_fields(f, texts, &account, secrets));
+        let fields =
+            Fields::new(|f| accounts.set_up_fields(f, texts, (&account, required), secrets));
         set_up_form(texts, &fields)
     } else {
         html! { p { (texts.no_password) } }
@@ -755,7 +760,6 @@ async fn step_page(
     if required {
         // Without the menu: nothing else can be opened yet.
         let content = html! {
-            (Alert::new(&texts.required, Tone::Warning))
             (card)
             (Button::new(&accounts.said().sign_out).hx(Hx::post("/logout")))
         };
@@ -770,13 +774,15 @@ async fn step_page(
 async fn turn_on(
     State(accounts): State<Accounts>,
     account: Account,
+    Extension(verified): Extension<Verified>,
     Form(sent): Form<Sent>,
 ) -> Result<Response, WebError> {
     let (db, step) = (&accounts.0.db, accounts.step()?);
     let texts = &step.texts;
+    let required = accounts.requires_step(&account, verified);
     let secret = Secret::read(&value(&sent, "secret")).ok_or(WebError::NotFound)?;
     let read = Fields::read(sent, |f| {
-        accounts.set_up_fields(f, texts, &account, ["", ""])
+        accounts.set_up_fields(f, texts, (&account, required), ["", ""])
     });
     let ([code, password, next], mut fields) = match read {
         Ok(read) => read,

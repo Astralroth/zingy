@@ -643,6 +643,7 @@ mod with_a_database {
         let (answer, secret) = set_up(db, &app, url).await;
         answer
             .assert_status(200)
+            .assert_no_text("needs a second step")
             .assert_html("href=\"/orders?view=all\"");
         app.get("/settings").await.assert_status(200);
         // From then on, it is like any other.
