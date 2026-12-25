@@ -1,4 +1,5 @@
 use super::{Steps, calendar::days_in};
+use crate::language::say;
 use maud::{Html, html};
 
 /// A long form in steps, one at a time, which is sent once at the end. It goes in an
@@ -23,7 +24,7 @@ impl Wizard {
     pub fn new() -> Self {
         Self {
             steps: Vec::new(),
-            texts: ["Back".into(), "Next".into()],
+            texts: [say("Back", "Atrás").into(), say("Next", "Siguiente").into()],
         }
     }
     pub fn step(mut self, title: impl Into<String>, fields: Html) -> Self {
@@ -190,10 +191,18 @@ impl PasswordStrength {
             field: field.into(),
             avoid: Vec::new(),
             texts: [
-                "Very easy to guess: try several words".into(),
-                "Easy to guess: add more words".into(),
-                "Hard to guess".into(),
-                "Very hard to guess".into(),
+                say(
+                    "Very easy to guess: try several words",
+                    "Muy fácil de adivinar: prueba con varias palabras",
+                )
+                .into(),
+                say(
+                    "Easy to guess: add more words",
+                    "Fácil de adivinar: agrega más palabras",
+                )
+                .into(),
+                say("Hard to guess", "Difícil de adivinar").into(),
+                say("Very hard to guess", "Muy difícil de adivinar").into(),
             ],
         }
     }

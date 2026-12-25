@@ -1,5 +1,5 @@
 use super::{Badge, Tone};
-use crate::Hx;
+use crate::{Hx, language::say};
 use maud::{Html, html};
 use std::collections::HashSet;
 
@@ -24,7 +24,15 @@ impl SortableList {
             label: label.into(),
             items: Vec::new(),
             save: None,
-            texts: ["Up", "Down", "{item}: {position} of {count}"].map(Into::into),
+            texts: [
+                say("Up", "Subir"),
+                say("Down", "Bajar"),
+                say(
+                    "{item}: {position} of {count}",
+                    "{item}: {position} de {count}",
+                ),
+            ]
+            .map(Into::into),
         }
     }
     pub fn item(mut self, id: impl ToString, text: impl Into<String>) -> Self {
@@ -131,7 +139,7 @@ impl ChoiceGrid {
             rows: Vec::new(),
             chosen: HashSet::new(),
             disabled: HashSet::new(),
-            all: "All".into(),
+            all: say("All", "Todo").into(),
             error: None,
         }
     }
@@ -251,10 +259,10 @@ impl TransferList {
             name: name.into(),
             label: label.into(),
             options: Vec::new(),
-            titles: ["Available", "Chosen"].map(Into::into),
-            buttons: ["Choose", "Remove"].map(Into::into),
-            search: "Search".into(),
-            moved: "{count} moved to {list}".into(),
+            titles: [say("Available", "Disponibles"), say("Chosen", "Elegidos")].map(Into::into),
+            buttons: [say("Choose", "Elegir"), say("Remove", "Quitar")].map(Into::into),
+            search: say("Search", "Buscar").into(),
+            moved: say("{count} moved to {list}", "Pasaron a {list}: {count}").into(),
             error: None,
         }
     }

@@ -2,6 +2,7 @@
 
 use super::{Button, Tone};
 use crate::Hx;
+use crate::language::say;
 use maud::{Html, html};
 
 /// Where this page is. The last one, without a link, is the page itself.
@@ -17,7 +18,7 @@ impl Breadcrumbs {
         Self {
             links: Vec::new(),
             current: current.into(),
-            label: "Breadcrumbs".into(),
+            label: say("Breadcrumbs", "Ruta de navegación").into(),
         }
     }
     /// Adds a page above this one, starting with the one furthest up.
@@ -186,9 +187,9 @@ impl Lazy {
             trigger: "load",
             lines: 0,
             texts: [
-                "Loading…".into(),
-                "It could not be loaded.".into(),
-                "Try again".into(),
+                say("Loading…", "Cargando…").into(),
+                say("It could not be loaded.", "No se pudo cargar.").into(),
+                say("Try again", "Reintentar").into(),
             ],
         }
     }

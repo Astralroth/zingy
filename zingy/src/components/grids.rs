@@ -2,6 +2,7 @@ use super::{
     Sparkline, Tone,
     more_charts::{number, percentage},
 };
+use crate::language::say;
 use maud::{Html, html};
 use std::collections::HashMap;
 
@@ -39,8 +40,8 @@ impl PivotTable {
             columns: Vec::new(),
             cells: HashMap::new(),
             shaded: false,
-            total: "Total".into(),
-            empty: "No data".into(),
+            total: say("Total", "Total").into(),
+            empty: say("No data", "Sin datos").into(),
         };
         for (row, column, amount) in entries {
             let (row, column) = (row.into(), column.into());
@@ -209,8 +210,8 @@ impl TreeTable {
             columns: columns.into_iter().map(Into::into).collect(),
             rows: Vec::new(),
             numeric: Vec::new(),
-            level: "level".into(),
-            empty: "No data".into(),
+            level: say("level", "nivel").into(),
+            empty: say("No data", "Sin datos").into(),
         }
     }
     pub fn row(mut self, row: TreeRow) -> Self {
@@ -329,7 +330,12 @@ impl KeyFigures {
         Self {
             period: period.into(),
             figures: Vec::new(),
-            texts: ["Better", "Worse", "No change"].map(Into::into),
+            texts: [
+                say("Better", "Mejor"),
+                say("Worse", "Peor"),
+                say("No change", "Sin cambios"),
+            ]
+            .map(Into::into),
         }
     }
     pub fn figure(mut self, figure: KeyFigure) -> Self {

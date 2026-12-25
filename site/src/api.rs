@@ -39,12 +39,13 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 50] = sources![
+const SOURCES: [(&str, &str); 51] = sources![
     "lib",
     "site",
     "hx",
     "live",
     "error",
+    "language",
     "auth",
     "client",
     "log",
@@ -97,7 +98,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut all: Vec<_> = SOURCES
         .iter()
         .flat_map(|(file, source)| {
-            let functions = matches!(*file, "lib" | "auth" | "fields");
+            let functions = matches!(*file, "lib" | "auth" | "fields" | "language");
             let path = match *file {
                 "auth" => "auth::",
                 "testing" => "testing::",
@@ -368,7 +369,8 @@ pub fn inline(text: &str) -> Html {
 pub fn reference(entry: &Entry, with_docs: bool) -> Html {
     html! {
         section.api {
-            h2 id=(slug(&entry.name)) { code { (entry.path) (entry.name) } }
+            // An example in the same page can have the plain name.
+            h2 id={ "api-" (slug(&entry.name)) } { code { (entry.path) (entry.name) } }
             @if with_docs { (docs(&entry.docs)) }
             @if let Some(needs) = entry.needs { p { (inline(needs)) } }
             @if let Some(definition) = &entry.definition { (code::rust(definition)) }

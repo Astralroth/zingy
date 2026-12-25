@@ -2,6 +2,8 @@
 
 ## Next
 
+- Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.
+- With high contrast, the charts keep the colors of the system even if the application has its own.
 - Excel files, with the feature `excel`: `Excel` makes one with typed columns (`Cell`) and answers with it as a download. What people write is never a formula, and there is a limit of rows.
 
 ## 0.3.0

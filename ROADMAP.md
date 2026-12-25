@@ -56,7 +56,7 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.
-- [ ] Colors, spacing and typeface that can be changed from one short file.
+- [x] Colors, spacing and typeface that can be changed from one short file.
 - [ ] A list of changes per version, and the oldest version of Rust that works.
 
 **Done when** a second real application is built on Zingy without copying files from the demo.
