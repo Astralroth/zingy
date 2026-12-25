@@ -61,7 +61,7 @@ fn checks_what_the_application_gives_it() {
 }
 
 #[cfg(feature = "testing")]
-mod with_a_database {
+pub(super) mod with_a_database {
     use super::*;
     use crate::{
         components::Tone,
@@ -70,8 +70,8 @@ mod with_a_database {
     };
     use axum::routing::{get, post};
 
-    const PASSWORD: &str = "correct horse battery";
-    const OTHER: &str = " another long one 🐎 ";
+    pub(in crate::accounts) const PASSWORD: &str = "correct horse battery";
+    pub(in crate::accounts) const OTHER: &str = " another long one 🐎 ";
 
     #[cfg(feature = "postgres")]
     #[tokio::test]
@@ -120,7 +120,7 @@ mod with_a_database {
     }
 
     /// A copy of the application, with its own limits.
-    fn copy(db: &Database) -> Accounts {
+    pub(in crate::accounts) fn copy(db: &Database) -> Accounts {
         let site = Site::new("Tasks").link("Private link", "/");
         Accounts::new(db.clone(), site, "https://tasks.example.com/").adapt(|site, me| {
             if me.role == "admin" {
@@ -131,7 +131,7 @@ mod with_a_database {
         })
     }
 
-    fn app(accounts: &Accounts) -> TestApp {
+    pub(in crate::accounts) fn app(accounts: &Accounts) -> TestApp {
         let own = Router::new()
             .route("/", get(async |me: Account| me.name))
             .route("/orders", get(async || "the orders"))
@@ -148,28 +148,32 @@ mod with_a_database {
     }
 
     /// Without the address, which is another in the tests.
-    fn path(link: &str) -> &str {
+    pub(in crate::accounts) fn path(link: &str) -> &str {
         link.strip_prefix("https://tasks.example.com").unwrap()
     }
 
-    fn token(link: &str) -> &str {
+    pub(in crate::accounts) fn token(link: &str) -> &str {
         link.split_once("token=").unwrap().1
     }
 
     /// An account with a password.
-    async fn someone(accounts: &Accounts, email: &str, role: &str) -> Account {
+    pub(in crate::accounts) async fn someone(
+        accounts: &Accounts,
+        email: &str,
+        role: &str,
+    ) -> Account {
         let account = accounts.create("Ana", email, role).await.unwrap().unwrap();
         let hash = hash_password(PASSWORD.into()).await.unwrap();
         let saved = store::set_password(&accounts.0.db, &account, &hash, None).await;
         saved.unwrap().unwrap()
     }
 
-    async fn enter(app: &TestApp, email: &str, password: &str) -> u16 {
+    pub(in crate::accounts) async fn enter(app: &TestApp, email: &str, password: &str) -> u16 {
         let form = [("email", email), ("password", password)];
         app.post("/login").hx().form(form).await.status()
     }
 
-    async fn is_in(app: &TestApp) -> bool {
+    pub(in crate::accounts) async fn is_in(app: &TestApp) -> bool {
         app.get("/orders").await.status() == 200
     }
 
@@ -248,7 +252,7 @@ mod with_a_database {
         }
     }
 
-    async fn clean(db: &Database) {
+    pub(in crate::accounts) async fn clean(db: &Database) {
         for table in ["zingy_sessions", "zingy_account_links", "zingy_accounts"] {
             run(db, &format!("DELETE FROM {table}")).await;
         }

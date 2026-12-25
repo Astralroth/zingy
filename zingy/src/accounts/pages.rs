@@ -1,6 +1,6 @@
 //! The pages to sign in and out, and the one of each account.
 
-use super::{Account, Accounts, encode, is_local, no_store, store};
+use super::{Account, Accounts, Verified, encode, is_local, no_store, second_step, store};
 use crate::{
     Actions, ClientIp, Fields, FormTexts, HtmxRequest, Hx, WebError,
     auth::{SessionToken, hash_password, redirect, verify_password},
@@ -167,7 +167,7 @@ impl Default for AccountTexts {
 }
 
 /// What a form sends, or what follows `?` in an address.
-type Sent = Vec<(String, String)>;
+pub(super) type Sent = Vec<(String, String)>;
 
 pub(super) fn routes<S: Clone + Send + Sync + 'static>(accounts: &Accounts) -> Router<S> {
     let own = Router::new()
@@ -176,6 +176,9 @@ pub(super) fn routes<S: Clone + Send + Sync + 'static>(accounts: &Accounts) -> R
     let mut public = Router::new();
     if accounts.sends_emails() {
         public = public.route("/forgot", get(forgot_page).post(forgot));
+    }
+    if accounts.0.second_step.is_some() {
+        public = public.merge(second_step::public_routes());
     }
     public
         .route("/login", get(login_page).post(login))
@@ -187,11 +190,12 @@ pub(super) fn routes<S: Clone + Send + Sync + 'static>(accounts: &Accounts) -> R
             no_store(r)
         }))
         .merge(accounts.protect(own))
+        .merge(second_step::own_routes(accounts))
         .with_state(accounts.clone())
 }
 
 /// Form that replaces itself with the answer.
-fn own_form(url: &str, save: &str, fields: &Fields) -> Html {
+pub(super) fn own_form(url: &str, save: &str, fields: &Fields) -> Html {
     let hx = Hx::post(url).target("this").swap("outerHTML");
     HxForm::new(hx, fields.to_html())
         .save_text(save)
@@ -199,28 +203,28 @@ fn own_form(url: &str, save: &str, fields: &Fields) -> Html {
         .to_html()
 }
 
-fn value(sent: &Sent, name: &str) -> String {
+pub(super) fn value(sent: &Sent, name: &str) -> String {
     let found = sent.iter().find(|(n, _)| n == name);
     found.map(|(_, value)| value.clone()).unwrap_or_default()
 }
 
 /// Tells password managers which account it is.
-fn whose(f: &mut Fields, email: &str) {
+pub(super) fn whose(f: &mut Fields, email: &str) {
     f.html(html! { input type="hidden" name="email" value=(email) autocomplete="username"; });
 }
 
 impl Accounts {
-    fn said(&self) -> &AccountTexts {
+    pub(super) fn said(&self) -> &AccountTexts {
         &self.0.texts
     }
 
     /// Page for people who haven't signed in: without the menu.
-    fn public_page(&self, title: &str, content: impl ToHtml) -> Html {
+    pub(super) fn public_page(&self, title: &str, content: impl ToHtml) -> Html {
         let site = self.0.site.for_visitors();
         site.page(title, "", html! { div.narrow { (content) } })
     }
 
-    fn password(&self, name: &str, label: &str, autocomplete: &'static str) -> Field {
+    pub(super) fn password(&self, name: &str, label: &str, autocomplete: &'static str) -> Field {
         let [show, hide] = &self.said().reveal;
         Field::new(name, label)
             .kind("password")
@@ -362,13 +366,14 @@ impl Accounts {
     }
 
     /// Opens a session and goes to that page. `None` if the account has just changed.
-    async fn enter(
+    pub(super) async fn enter(
         &self,
         headers: &HeaderMap,
         account: &Account,
         next: &str,
+        verified: Verified,
     ) -> Result<Option<Response>, WebError> {
-        let cookie = match self.start_session(account).await {
+        let cookie = match self.open_session(account, verified).await {
             Ok(cookie) => cookie,
             Err(WebError::Forbidden) => return Ok(None),
             Err(error) => return Err(error),
@@ -430,7 +435,7 @@ async fn login(
         .map_or("unknown account".into(), |a| a.actor().0);
     let correct = verify_password(password, hash.filter(|h| !h.is_empty())).await?;
     if let Some(account) = account.filter(|account| correct && account.active)
-        && let Some(entered) = accounts.enter(&headers, &account, &next).await?
+        && let Some(entered) = accounts.admit(&headers, &account, &next).await?
     {
         limits.clear(&key, &address);
         return Ok(entered);
@@ -532,7 +537,7 @@ async fn setup(
         .await?
         .ok_or(WebError::NotFound)?;
     tracing::info!("{} is the first account", account.actor().0);
-    let entered = accounts.enter(&headers, &account, "/").await?;
+    let entered = accounts.admit(&headers, &account, "/").await?;
     entered.ok_or(WebError::NotFound)
 }
 
@@ -580,7 +585,7 @@ async fn choose_password(
     tracing::info!("{} chose a password with a link", account.actor().0);
     let limits = &accounts.0.limits;
     limits.clear(&account.email.to_lowercase(), &client.key());
-    let entered = accounts.enter(&headers, &account, "/").await?;
+    let entered = accounts.admit(&headers, &account, "/").await?;
     Ok(entered.unwrap_or_else(old))
 }
 
@@ -597,6 +602,7 @@ async fn account_page(
 ) -> Result<Html, WebError> {
     let this = this_session(&headers)?;
     let others = store::count_others(&accounts.0.db, account.id, &this).await?;
+    let step = accounts.step_card(&account).await?;
     let fields = Fields::new(|f| accounts.change_fields(f, &account));
     let texts = accounts.said();
     let content = html! {
@@ -606,6 +612,7 @@ async fn account_page(
                 p { (texts.change_closes) }
                 (accounts.change_form(&fields))
             }).title(&texts.password))
+            (step)
             (Card::new(accounts.others_view(others)).title(&texts.other_sessions))
         }
     };
@@ -614,29 +621,42 @@ async fn account_page(
 }
 
 /// The cookie of a new session for this browser, after closing all of them.
-async fn again(
+pub(super) async fn again(
     accounts: &Accounts,
     account: &Account,
+    verified: Verified,
 ) -> Result<[(header::HeaderName, HeaderValue); 1], WebError> {
-    let cookie = accounts.start_session(account).await?;
+    let cookie = accounts.open_session(account, verified).await?;
     Ok([(header::SET_COOKIE, cookie)])
 }
 
 async fn close_others(
     State(accounts): State<Accounts>,
     account: Account,
+    Extension(verified): Extension<Verified>,
 ) -> Result<Response, WebError> {
     let closed = store::close_sessions(&accounts.0.db, &account).await?;
     let account = closed.ok_or(WebError::Forbidden)?;
     tracing::info!("{} closed their other sessions", account.actor().0);
-    let cookie = again(&accounts, &account).await?;
+    let cookie = again(&accounts, &account, verified).await?;
     let toast = Actions::new().toast(Tone::Success, &accounts.said().others_closed);
     Ok((cookie, toast, accounts.others_view(0)).into_response())
+}
+
+pub(super) async fn is_password(
+    accounts: &Accounts,
+    account: &Account,
+    password: String,
+) -> Result<bool, WebError> {
+    let found = store::find(&accounts.0.db, &account.email).await?;
+    let hash = found.map(|(_, hash)| hash).filter(|hash| !hash.is_empty());
+    verify_password(password, hash).await
 }
 
 async fn change_password(
     State(accounts): State<Accounts>,
     account: Account,
+    Extension(verified): Extension<Verified>,
     Form(sent): Form<Sent>,
 ) -> Result<Response, WebError> {
     let (db, texts) = (&accounts.0.db, accounts.said());
@@ -654,8 +674,7 @@ async fn change_password(
     if !limit.allow(&key) {
         return failed(StatusCode::TOO_MANY_REQUESTS, &texts.too_many);
     }
-    let hash = store::find(db, &account.email).await?.map(|(_, hash)| hash);
-    if !verify_password(current, hash.filter(|h| !h.is_empty())).await? {
+    if !is_password(&accounts, &account, current).await? {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, &texts.wrong_current);
     }
     let hash = hash_password(password).await?;
@@ -664,7 +683,7 @@ async fn change_password(
     };
     limit.clear(&key);
     tracing::info!("{} changed their password", account.actor().0);
-    let cookie = again(&accounts, &account).await?;
+    let cookie = again(&accounts, &account, verified).await?;
     let toast = Actions::new().toast(Tone::Success, &texts.password_changed);
     let fields = Fields::new(|f| accounts.change_fields(f, &account));
     Ok((cookie, toast, accounts.change_form(&fields)).into_response())

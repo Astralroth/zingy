@@ -4,7 +4,7 @@
 //! closes every session in the same statement that changes the password or deactivates the
 //! account: there is no moment in between, not even for a sign-in that had already started.
 
-use super::{Account, Saved};
+use super::{Account, Saved, Session, Verified};
 use crate::{
     Database, Migrations, WebError,
     migrations::Sql,
@@ -106,17 +106,100 @@ const LINKS: Sql = Sql {
     )",
 };
 
+/// The second step of each account: what its app and the server know, as `Key::close` writes it,
+/// and the moment of the last code that was used, so that none works twice.
+const SECOND_STEPS: Sql = Sql {
+    postgres: "CREATE TABLE zingy_second_steps (
+        account_id BIGINT PRIMARY KEY REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        secret     VARCHAR(200) NOT NULL,
+        last_step  BIGINT NOT NULL
+    )",
+    mysql: "CREATE TABLE zingy_second_steps (
+        account_id BIGINT PRIMARY KEY,
+        secret     VARCHAR(200) NOT NULL,
+        last_step  BIGINT NOT NULL,
+        FOREIGN KEY (account_id) REFERENCES zingy_accounts (id) ON DELETE CASCADE
+    ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+    sqlserver: "CREATE TABLE zingy_second_steps (
+        account_id BIGINT PRIMARY KEY REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        secret     NVARCHAR(200) COLLATE Latin1_General_BIN2 NOT NULL,
+        last_step  BIGINT NOT NULL
+    )",
+};
+
+/// The ones that are left, for whoever loses the app.
+const RECOVERY_CODES: Sql = Sql {
+    postgres: "CREATE TABLE zingy_recovery_codes (
+        account_id BIGINT NOT NULL REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        digest     VARCHAR(64) NOT NULL,
+        PRIMARY KEY (account_id, digest)
+    )",
+    mysql: "CREATE TABLE zingy_recovery_codes (
+        account_id BIGINT NOT NULL,
+        digest     VARCHAR(64) NOT NULL,
+        PRIMARY KEY (account_id, digest),
+        FOREIGN KEY (account_id) REFERENCES zingy_accounts (id) ON DELETE CASCADE
+    ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+    sqlserver: "CREATE TABLE zingy_recovery_codes (
+        account_id BIGINT NOT NULL REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        digest     NVARCHAR(64) COLLATE Latin1_General_BIN2 NOT NULL,
+        PRIMARY KEY (account_id, digest)
+    )",
+};
+
+/// Who has written the right password, and not the code yet.
+const SIGN_INS: Sql = Sql {
+    postgres: "CREATE TABLE zingy_sign_ins (
+        digest     VARCHAR(64) PRIMARY KEY,
+        account_id BIGINT NOT NULL REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        epoch      BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL
+    );
+    CREATE INDEX zingy_sign_ins_account ON zingy_sign_ins (account_id);
+    CREATE INDEX zingy_sign_ins_expires ON zingy_sign_ins (expires_at);",
+    mysql: "CREATE TABLE zingy_sign_ins (
+        digest     VARCHAR(64) PRIMARY KEY,
+        account_id BIGINT NOT NULL,
+        epoch      BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        INDEX zingy_sign_ins_account (account_id),
+        INDEX zingy_sign_ins_expires (expires_at),
+        FOREIGN KEY (account_id) REFERENCES zingy_accounts (id) ON DELETE CASCADE
+    ) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_bin",
+    sqlserver: "CREATE TABLE zingy_sign_ins (
+        digest     NVARCHAR(64) COLLATE Latin1_General_BIN2 PRIMARY KEY,
+        account_id BIGINT NOT NULL REFERENCES zingy_accounts (id) ON DELETE CASCADE,
+        epoch      BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL
+    );
+    CREATE INDEX zingy_sign_ins_account ON zingy_sign_ins (account_id);
+    CREATE INDEX zingy_sign_ins_expires ON zingy_sign_ins (expires_at);",
+};
+
+/// The sessions that were already there only have the password.
+const VERIFIED: Sql = Sql {
+    postgres: "ALTER TABLE zingy_sessions ADD COLUMN verified BIGINT NOT NULL DEFAULT 0",
+    mysql: "ALTER TABLE zingy_sessions ADD COLUMN verified BIGINT NOT NULL DEFAULT 0",
+    sqlserver: "ALTER TABLE zingy_sessions ADD verified BIGINT NOT NULL DEFAULT 0",
+};
+
+/// A change goes in a new one, at the end: these are already in the databases of others.
+pub(super) const MIGRATIONS: [(&str, Sql); 7] = [
+    ("001_accounts", ACCOUNTS),
+    ("002_sessions", SESSIONS),
+    ("003_links", LINKS),
+    ("004_second_steps", SECOND_STEPS),
+    ("005_recovery_codes", RECOVERY_CODES),
+    ("006_sign_ins", SIGN_INS),
+    ("007_verified", VERIFIED),
+];
+
 pub(super) async fn prepare(db: &Database) -> Result<(), WebError> {
-    let list = [
-        ("001_accounts", ACCOUNTS),
-        ("002_sessions", SESSIONS),
-        ("003_links", LINKS),
-    ];
-    Migrations::of_zingy("accounts", &list).run(db).await
+    Migrations::of_zingy("accounts", &MIGRATIONS).run(db).await
 }
 
 /// The columns of an [`Account`], of the table called `a`.
-const COLUMNS: &str = "a.id, a.name, a.email, a.role, a.active, a.version, a.epoch";
+pub(super) const COLUMNS: &str = "a.id, a.name, a.email, a.role, a.active, a.version, a.epoch";
 
 fn account(row: &Row) -> Result<Account, String> {
     Ok(Account {
@@ -130,7 +213,7 @@ fn account(row: &Row) -> Result<Account, String> {
     })
 }
 
-async fn rows(
+pub(super) async fn rows(
     db: &Database,
     sql: &str,
     values: &[crate::statements::Value<'_>],
@@ -150,7 +233,7 @@ async fn rows(
     .await
 }
 
-fn accounts(rows: &[Row]) -> Result<Vec<Account>, WebError> {
+pub(super) fn accounts(rows: &[Row]) -> Result<Vec<Account>, WebError> {
     let accounts: Result<_, _> = rows.iter().map(account).collect();
     accounts.map_err(WebError::Internal)
 }
@@ -380,7 +463,7 @@ pub(super) async fn close_sessions(
     Ok(next_epoch(account, change(db, sql, &values).await?))
 }
 
-fn next_epoch(account: &Account, changed: u64) -> Option<Account> {
+pub(super) fn next_epoch(account: &Account, changed: u64) -> Option<Account> {
     let epoch = account.epoch + 1;
     (changed > 0).then(|| Account {
         epoch,
@@ -474,14 +557,16 @@ pub(super) async fn create_session(
     db: &Database,
     digest: &str,
     account: &Account,
+    Verified(verified): Verified,
     duration: Duration,
 ) -> Result<bool, WebError> {
-    let sql = "INSERT INTO zingy_sessions (digest, account_id, epoch, expires_at)
-               SELECT @P1, id, epoch, {now} + @P2 FROM zingy_accounts
-               WHERE id = @P3 AND epoch = @P4 AND active = 1";
+    let sql = "INSERT INTO zingy_sessions (digest, account_id, epoch, expires_at, verified)
+               SELECT @P1, id, epoch, {now} + @P2, @P3 FROM zingy_accounts
+               WHERE id = @P4 AND epoch = @P5 AND active = 1";
     let values = [
         Text(digest),
         Number(millis(duration)),
+        Number(verified.into()),
         Number(account.id),
         Number(account.epoch),
     ];
@@ -497,15 +582,24 @@ pub(super) async fn create_session(
 /// Which sessions are open, of a table called `s`.
 const VALID: &str = "s.expires_at > {now} AND s.epoch = a.epoch AND a.active = 1";
 
-pub(super) async fn session_account(
-    db: &Database,
-    digest: &str,
-) -> Result<Option<Account>, WebError> {
+pub(super) async fn session(db: &Database, digest: &str) -> Result<Option<Session>, WebError> {
+    // The ids begin at 1.
     let sql = format!(
-        "SELECT {COLUMNS} FROM zingy_sessions s JOIN zingy_accounts a ON a.id = s.account_id
+        "SELECT {COLUMNS}, s.verified, COALESCE(t.account_id, 0) AS step
+         FROM zingy_sessions s JOIN zingy_accounts a ON a.id = s.account_id
+         LEFT JOIN zingy_second_steps t ON t.account_id = a.id
          WHERE s.digest = @P1 AND {VALID}"
     );
-    Ok(accounts(&rows(db, &sql, &[Text(digest)]).await?)?.pop())
+    let session = |row: &Row| {
+        Ok(Session {
+            account: account(row)?,
+            verified: Verified(row.number("verified")? != 0),
+            has_step: row.number("step")? != 0,
+        })
+    };
+    let rows = rows(db, &sql, &[Text(digest)]).await?;
+    let session: Result<_, String> = rows.first().map(session).transpose();
+    session.map_err(WebError::Internal)
 }
 
 pub(super) async fn count_others(
@@ -527,7 +621,7 @@ pub(super) async fn delete_session(db: &Database, digest: &str) -> Result<(), We
 }
 
 /// Tries a transaction again if the database undid it so that another could go on.
-async fn again<'a, T>(
+pub(super) async fn again<'a, T>(
     work: impl Fn() -> Pin<Box<dyn Future<Output = Result<T, WebError>> + Send + 'a>>,
 ) -> Result<T, WebError> {
     let mut tries = 0;
