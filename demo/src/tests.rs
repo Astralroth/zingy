@@ -1523,7 +1523,8 @@ async fn summarizes_and_exports_requests(app: &App) {
 
     // The file has what the list shows, and only what each person can see.
     let r = get("/requests/export?q=qq&view=pending", &viewer).await;
-    assert!(header(&r, "content-disposition").ends_with(".xlsx\""));
+    let name = format!("attachment; filename=\"requests-{today}.xlsx\"");
+    assert_eq!(header(&r, "content-disposition"), name);
     let file = to_bytes(r.into_body(), usize::MAX).await.unwrap();
     assert!(file.starts_with(b"PK") && file.len() > 5000);
     let (_, other) = new_user(app, "other.s@example.com", Role::Viewer).await;
