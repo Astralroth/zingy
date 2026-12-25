@@ -1,5 +1,5 @@
 use super::{Button, Details, Tone};
-use crate::Hx;
+use crate::{Hx, language::say};
 use maud::{Html, html};
 
 /// Tasks that are saved as they are ticked, each one at its own URL, with a field to add more.
@@ -27,8 +27,13 @@ impl TodoList {
             url: url.into(),
             items: Vec::new(),
             max: 200,
-            texts: ["{count} left", "All done.", "There are no tasks."].map(Into::into),
-            add: ["New task", "Add"].map(Into::into),
+            texts: [
+                say("{count} left", "Quedan: {count}"),
+                say("All done.", "Todo listo."),
+                say("There are no tasks.", "No hay tareas."),
+            ]
+            .map(Into::into),
+            add: [say("New task", "Nueva tarea"), say("Add", "Agregar")].map(Into::into),
         }
     }
     pub fn item(mut self, item: TodoItem) -> Self {
@@ -107,7 +112,7 @@ impl TodoItem {
             text: text.into(),
             url: url.into(),
             done: false,
-            delete: "Delete".into(),
+            delete: say("Delete", "Eliminar").into(),
         }
     }
     pub fn done(mut self, done: bool) -> Self {
@@ -156,10 +161,13 @@ impl FaqList {
         Self {
             questions: Vec::new(),
             texts: [
-                "Search the questions",
-                "Questions: {count}",
-                "No question has those words.",
-                "Link to this question",
+                say("Search the questions", "Buscar en las preguntas"),
+                say("Questions: {count}", "Preguntas: {count}"),
+                say(
+                    "No question has those words.",
+                    "Ninguna pregunta tiene esas palabras.",
+                ),
+                say("Link to this question", "Enlace a esta pregunta"),
             ]
             .map(Into::into),
         }
@@ -263,7 +271,10 @@ impl VoteButtons {
             id: id.into(),
             url: url.into(),
             question: Some(question.into()),
-            buttons: vec![(Vote::Yes, "Yes".into(), yes), (Vote::No, "No".into(), no)],
+            buttons: vec![
+                (Vote::Yes, say("Yes", "Sí").into(), yes),
+                (Vote::No, say("No", "No").into(), no),
+            ],
             chosen: None,
         }
     }

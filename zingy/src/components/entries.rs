@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// Rows with the same fields, such as the lines of an order, with buttons to add and remove
@@ -38,7 +39,11 @@ impl RepeatedFields {
             label: label.into(),
             minimum: 0,
             maximum: None,
-            texts: ["Row".into(), "Add".into(), "Remove".into()],
+            texts: [
+                say("Row", "Fila").into(),
+                say("Add", "Agregar").into(),
+                say("Remove", "Quitar").into(),
+            ],
             error: None,
         }
     }
@@ -167,7 +172,10 @@ impl DurationField {
             id: None,
             label: label.into(),
             value: None,
-            texts: ["hours".into(), "minutes".into()],
+            texts: [
+                say("hours", "horas").into(),
+                say("minutes", "minutos").into(),
+            ],
             error: None,
         }
     }

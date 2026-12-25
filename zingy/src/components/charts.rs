@@ -1,6 +1,7 @@
 //! Charts with the colors for series, and the tiny one that goes next to a figure.
 
 use super::{Details, Table};
+use crate::language::say;
 use maud::{Html, ToHtml, html};
 use std::{cmp::Reverse, f64::consts::TAU};
 
@@ -23,7 +24,7 @@ impl Donut {
         Self {
             label: label.into(),
             parts: Vec::new(),
-            other: "Other".into(),
+            other: say("Other", "Otros").into(),
         }
     }
     pub fn part(mut self, name: impl Into<String>, value: u64) -> Self {
@@ -163,7 +164,13 @@ impl Sparkline {
         Self {
             label: label.into(),
             values: values.into_iter().collect(),
-            texts: ["first", "last", "lowest", "highest"].map(Into::into),
+            texts: [
+                say("first", "primero"),
+                say("last", "último"),
+                say("lowest", "mínimo"),
+                say("highest", "máximo"),
+            ]
+            .map(Into::into),
         }
     }
     /// What goes before each number in the label.
@@ -233,7 +240,12 @@ impl StackedBars {
             label: label.into(),
             series: series.into_iter().map(Into::into).collect(),
             rows: Vec::new(),
-            texts: ["See the numbers", "Name", "Total"].map(Into::into),
+            texts: [
+                say("See the numbers", "Ver los números"),
+                say("Name", "Nombre"),
+                say("Total", "Total"),
+            ]
+            .map(Into::into),
         }
     }
     /// Adds a bar, with a number for each series. The ones missing count as 0.

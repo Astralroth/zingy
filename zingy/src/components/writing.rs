@@ -2,6 +2,7 @@ use super::{
     LinkedText, LocalTime,
     text::{address, outside_link},
 };
+use crate::language::{decimal, say};
 use maud::{Html, html};
 use std::collections::HashMap;
 
@@ -560,12 +561,12 @@ fn size(bytes: u64) -> String {
         size /= 1024.0;
         units.next();
         if units.len() == 0 {
-            return format!("{size:.1} TB");
+            return decimal(format!("{size:.1} TB"));
         }
     }
     match units.next() {
         Some("KB") => format!("{size:.0} KB"),
-        unit => format!("{size:.1} {}", unit.unwrap_or("TB")),
+        unit => decimal(format!("{size:.1} {}", unit.unwrap_or("TB"))),
     }
 }
 
@@ -584,7 +585,10 @@ impl ReadMore {
         Self {
             content,
             lines: 5,
-            texts: ["Read more".into(), "Show less".into()],
+            texts: [
+                say("Read more", "Leer más").into(),
+                say("Show less", "Leer menos").into(),
+            ],
         }
     }
     /// How much is seen, counted in lines of normal text. 5 if it isn't said.
