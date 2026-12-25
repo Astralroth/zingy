@@ -170,7 +170,13 @@ pub(crate) mod tests {
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let components = std::fs::read_dir(folder.join("components")).unwrap();
         let mut files: Vec<_> = components.map(|file| file.unwrap().path()).collect();
-        let more = ["site.rs", "error.rs", "fields.rs", "accounts/pages.rs"];
+        let more = [
+            "site.rs",
+            "error.rs",
+            "fields.rs",
+            "accounts/pages.rs",
+            "excel.rs",
+        ];
         files.extend(more.map(|file| folder.join(file)));
         assert!(files.len() > 30);
         let mut missing = Vec::new();

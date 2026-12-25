@@ -1,4 +1,4 @@
-use crate::WebError;
+use crate::{WebError, language::say};
 use axum::{
     http::{StatusCode, header},
     response::{IntoResponse, Response},
@@ -112,12 +112,15 @@ impl Excel {
             rows: Vec::new(),
             max_rows: MAX_ROWS,
             too_many: false,
-            too_many_text: "There are too many rows for one file. Go back and filter them first."
-                .into(),
-            texts: ["Yes".into(), "No".into()],
+            too_many_text: say(
+                "There are too many rows for one file. Go back and filter them first.",
+                "Hay demasiadas filas para un archivo. Vuelve atrás y fíltralas primero.",
+            )
+            .into(),
+            texts: [say("Yes", "Sí").into(), say("No", "No").into()],
         }
     }
-    /// The name of the sheet, instead of `Sheet1`. Only its first 31 characters are kept, without
+    /// The name of the sheet, instead of `Sheet1`, or `Hoja1` in Spanish. Only its first 31 characters are kept, without
     /// the ones that Excel doesn't accept there: `[ ] : * ? / \`.
     pub fn sheet(mut self, name: impl Into<String>) -> Self {
         self.sheet = name.into();
@@ -451,7 +454,7 @@ fn sheet_name(name: &str) -> String {
     let outside = |c: char| c.is_whitespace() || c == '\'';
     let name = cut(name.trim_matches(outside), SHEET_LENGTH).trim_end_matches(outside);
     match name {
-        "" => "Sheet1".into(),
+        "" => say("Sheet1", "Hoja1").into(),
         // Excel keeps this one for itself.
         _ if name.eq_ignore_ascii_case("history") => format!("{name}_"),
         _ => name.into(),
@@ -815,6 +818,24 @@ mod tests {
         assert_eq!(file.value("A2"), text("1492-10-12"));
         assert_eq!(file.value("B2"), text("1492-10-12"));
         assert_eq!(file.value("A3"), text("=1"));
+    }
+
+    #[tokio::test]
+    async fn speaks_spanish() {
+        let _spanish = crate::language::tests::in_spanish();
+        assert_eq!(sheet_name(""), "Hoja1");
+        let answers = || {
+            let file = Excel::new("a").column("A", 9);
+            file.rows([true, false].map(|yes| [Cell::yes_no(yes)]))
+        };
+        let mut file = Parts::of(answers()).await;
+        let text = |text: &str| ("s".to_owned(), text.to_owned());
+        assert_eq!(file.value("A2"), text("Sí"));
+        assert_eq!(file.value("A3"), text("No"));
+        let long = Excel::new("a").max_rows(0).column("A", 9);
+        let long = long.row([Cell::yes_no(true)]).download().await.unwrap();
+        let body = axum::body::to_bytes(long.into_body(), 1000).await.unwrap();
+        assert!(body.starts_with("Hay demasiadas filas".as_bytes()));
     }
 
     #[tokio::test]

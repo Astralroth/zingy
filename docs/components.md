@@ -886,8 +886,8 @@ fn main() {
 }
 ```
 
-- It changes the texts of every component, `Site`, `ErrorTexts`, `FormTexts`, `WebError`, and the
-  pages and emails of `Accounts`. The log stays in English.
+- It changes the texts of every component, `Site`, `ErrorTexts`, `FormTexts`, `WebError`, `Excel`, and
+  the pages and emails of `Accounts`. The log stays in English.
 - Dates and how long is left are in Spanish for everybody. In English they are in the language of
   whoever is looking.
 - The separators of a `MoneyField` are always those of the browser. So are its own words, such as the

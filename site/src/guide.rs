@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 13] = [
+pub const CHAPTERS: [Chapter; 14] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -529,6 +529,7 @@ fn language() -> Html {
             li { (inline("The texts of every component, also those that only screen readers say.")) }
             li { (inline("The page: `lang`, the menu, what is asked before losing changes and what appears when an action fails.")) }
             li { (inline("The errors of [`Fields`] and of [`WebError`], and the pages and the emails of [`Accounts`].")) }
+            li { (inline("In an [`Excel`] file, the name of the sheet, `Yes` and `No`, and what is said if there are too many rows.")) }
             li { "The names of the months and of the days, and the decimals of the numbers that a component writes: 1,5 MB." }
         }
         (text("What you write is yours, and stays as it is: the titles, the labels, and any text that you change \
