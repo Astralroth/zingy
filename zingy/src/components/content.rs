@@ -152,7 +152,7 @@ impl CodeBlock {
                 button.button.neutral type="button" data-copied=(copied) { (button) }
                 @if !marked.is_empty() { p.unseen { (highlighted) " " (marked) } }
                 // With the focus, the arrow keys move it sideways.
-                pre tabindex="0" role="region" aria-label=(name) {
+                pre tabindex="0" role="group" aria-label=(name) {
                     code {
                         @for (i, line) in lines.iter().enumerate() {
                             @if i > 0 { "\n" }
