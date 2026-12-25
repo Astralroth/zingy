@@ -1,8 +1,8 @@
 use crate::{
     account::SESSION,
     data::{
-        CustomerOrder, Database, Emails, Engine, NewRequest, Priority, Role, Settings, User,
-        UserSaved, WorkRequest,
+        CustomerOrder, Database, Emails, Engine, MAX_ATTACHMENTS, NewAttachment, NewRequest,
+        Priority, Role, Settings, User, UserSaved, WorkRequest,
     },
     outbox::Outbox,
 };
@@ -2261,6 +2261,8 @@ in_memory!(
     summarizes_and_exports_requests,
     crosses_requests_by_category_and_priority,
     agrees_with_other_databases,
+    keeps_what_it_is_given,
+    does_the_same_thing_once,
     follows_requests,
 );
 
@@ -2293,7 +2295,6 @@ async fn recovers_from_lost_connections(app: &App, settings: &Settings) {
     ten().await;
 }
 
-/// Two changes that wait for each other both end up done.
 /// What each database does in its own way.
 async fn agrees_with_other_databases(app: &App) {
     let (db, order) = (&app.db, CustomerOrder::default());
@@ -2343,6 +2344,149 @@ async fn agrees_with_other_databases(app: &App) {
         assert!(matches!(comment, Ok(()) | Err(WebError::NotFound)));
         assert!(db.request_entries(id).await.unwrap().is_empty());
     }
+}
+
+/// Texts as long as they can be, moments and files, the same in every database.
+async fn keeps_what_it_is_given(app: &App) {
+    let (db, order) = (&app.db, CustomerOrder::default());
+    // An emoji is one character, and not the same as any other.
+    let name = "🍕".repeat(80);
+    db.create_customer(&name, "emoji@example.com", true)
+        .await
+        .unwrap();
+    for (text, found) in [("🍕🍕", 1), ("🍺", 0)] {
+        let page = db.search_customers(text, order, 1).await.unwrap();
+        assert_eq!(page.rows.len(), found, "{text}");
+    }
+    let page = db.search_customers("emoji@", order, 1).await.unwrap();
+    assert_eq!(page.rows[0].name, name);
+    assert!(db.create_category(&"🍕".repeat(50)).await.unwrap());
+
+    // Saving the same again is not the same as not finding it.
+    let user = db.find_login(EMAIL).await.unwrap().unwrap().0;
+    for _ in 0..2 {
+        db.set_emails(user.id, Emails::ALL).await.unwrap();
+    }
+    let missing = db.set_emails(-1, Emails::ALL).await;
+    assert!(matches!(missing, Err(WebError::NotFound)));
+
+    let new = NewRequest {
+        title: "🍕".repeat(120),
+        description: "🍕".repeat(2000),
+        priority: Priority::Normal,
+        category_id: None,
+        due: None,
+    };
+    let id = db.create_request(user.id, &new).await.unwrap();
+    let request = db.get_request(id).await.unwrap();
+    assert_eq!(request.title, new.title);
+    assert_eq!(request.description, new.description);
+    db.comment_request(id, user.id, &new.description)
+        .await
+        .unwrap();
+    // In UTC, whatever the time zone of the server is.
+    let now = chrono::Utc::now();
+    let entries = db.request_entries(id).await.unwrap();
+    for text in [&request.created_at, &entries[0].created_at] {
+        let time: chrono::DateTime<chrono::Utc> = text.parse().unwrap();
+        assert!((now - time).num_seconds().abs() < 60, "{text}");
+    }
+    let hours = db.requests_by_hour(now.date_naive()).await.unwrap();
+    let hour = request.created_at[..13].to_owned();
+    assert!(
+        hours
+            .iter()
+            .any(|(h, _)| h.format("%FT%H").to_string() == hour)
+    );
+
+    // The largest file, with every byte.
+    let content: Vec<u8> = (0..10 * 1024 * 1024).map(|i| i as u8).collect();
+    let file = NewAttachment {
+        request_id: id,
+        user_id: user.id,
+        name: "🍕".repeat(200),
+        content: content.clone(),
+    };
+    assert!(db.add_attachment(file).await.unwrap());
+    let files = db.list_attachments(id).await.unwrap();
+    let (name, kept) = db.get_attachment(id, files[0].id).await.unwrap();
+    assert_eq!(name, "🍕".repeat(200));
+    assert!(kept == content);
+    assert!(db.delete_request(id, false).await.unwrap());
+}
+
+/// Several people doing the same at the same time: only what fits is done.
+async fn does_the_same_thing_once(app: &App) {
+    let me = app.db.find_login(EMAIL).await.unwrap().unwrap().0.id;
+    let new = NewRequest {
+        title: "At once".into(),
+        description: "x".into(),
+        priority: Priority::Normal,
+        category_id: None,
+        due: None,
+    };
+    let id = app.db.create_request(me, &new).await.unwrap();
+    let request = app.db.get_request(id).await.unwrap();
+    let customers: Vec<_> = (0..200)
+        .map(|i| (format!("Once {i}"), format!("once{i}@example.com")))
+        .collect();
+    let all = (0..8).map(|i| {
+        let (db, request, customers) = (app.db.clone(), request.clone(), customers.clone());
+        tokio::spawn(async move {
+            let user = db.create_user("Once", "once@example.com", Role::Viewer);
+            let user = user.await.unwrap().is_some();
+            let category = db.create_category("At once").await.unwrap();
+            let imported = db.import_customers(&customers).await.unwrap();
+            let saved = db.save_request(&request, me, "Changed").await.unwrap();
+            let file = NewAttachment {
+                request_id: id,
+                user_id: me,
+                name: format!("{i}.txt"),
+                content: vec![0],
+            };
+            assert!(db.add_attachment(file).await.unwrap());
+            (user, category, imported, saved)
+        })
+    });
+    let (mut users, mut categories, mut imported, mut saved) = (0, 0, 0, 0);
+    for one in all.collect::<Vec<_>>() {
+        let (user, category, customers, request) = one.await.unwrap();
+        users += usize::from(user);
+        categories += usize::from(category);
+        imported += customers;
+        saved += usize::from(request);
+    }
+    assert_eq!((users, categories, imported, saved), (1, 1, 200, 1));
+    let entries = app.db.request_entries(id).await.unwrap();
+    assert_eq!(entries.iter().filter(|e| e.text == "Changed").count(), 1);
+
+    // Up to the most files that a request can have.
+    let more = (0..20).map(|i| {
+        let db = app.db.clone();
+        tokio::spawn(async move {
+            let file = NewAttachment {
+                request_id: id,
+                user_id: me,
+                name: format!("more{i}.txt"),
+                content: vec![0],
+            };
+            db.add_attachment(file).await.unwrap()
+        })
+    });
+    let mut added = 0;
+    for one in more.collect::<Vec<_>>() {
+        added += usize::from(one.await.unwrap());
+    }
+    assert_eq!(added, MAX_ATTACHMENTS - 8);
+
+    // And only one deletes each file.
+    let files = app.db.list_attachments(id).await.unwrap();
+    let (a, b) = tokio::join!(
+        app.db.delete_attachment(id, files[0].id, me),
+        app.db.delete_attachment(id, files[0].id, me)
+    );
+    assert_eq!(usize::from(a.is_ok()) + usize::from(b.is_ok()), 1);
+    assert!(app.db.delete_request(id, false).await.unwrap());
 }
 
 /// The ones that were waiting when the application closed are sent when it starts again.
@@ -2397,6 +2541,7 @@ async fn keeps_emails_after_a_restart(app: &App, settings: &Settings) {
     assert!(emails.lock().unwrap().try_recv().is_err());
 }
 
+/// Two changes that wait for each other both end up done.
 async fn survives_deadlocks(app: &App) {
     let (one, _) = new_user(app, "lock1@example.com", Role::Viewer).await;
     let (two, _) = new_user(app, "lock2@example.com", Role::Viewer).await;
@@ -2685,6 +2830,24 @@ async fn postgres() {
     .await;
 }
 
+/// The same against MySQL on this computer, as `root` with `TEST_MYSQL_PASSWORD`.
+#[tokio::test]
+#[ignore = "needs MySQL"]
+async fn mysql() {
+    let password = std::env::var("TEST_MYSQL_PASSWORD").expect("TEST_MYSQL_PASSWORD");
+    let port = std::env::var("TEST_MYSQL_PORT").ok();
+    passes_everything(Settings {
+        engine: Engine::MySql,
+        host: "127.0.0.1".into(),
+        port: port.map(|port| port.parse().unwrap()),
+        database: format!("zingy_test_{}", std::process::id()),
+        trust_cert: false,
+        login: Some(("root".into(), password)),
+        sample_data: true,
+    })
+    .await;
+}
+
 async fn passes_everything(settings: Settings) {
     // Internal errors only reach the log.
     let log = tracing_subscriber::fmt().with_max_level(tracing::Level::ERROR);
@@ -2746,6 +2909,8 @@ async fn passes_everything(settings: Settings) {
         // After the one above, which looks for its request on the first page of the list.
         crosses_requests_by_category_and_priority(app).await;
         agrees_with_other_databases(app).await;
+        keeps_what_it_is_given(app).await;
+        does_the_same_thing_once(app).await;
         keeps_emails_after_a_restart(app, &shared).await;
         survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;
