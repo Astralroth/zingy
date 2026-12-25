@@ -36,7 +36,7 @@ this repository:
 - `site/`: the site that presents Zingy, with its guide, an example of each component and the API.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: where to try everything together: an application to handle requests and customers, with its data in memory, in
-  SQL Server or in PostgreSQL.
+  SQL Server, in PostgreSQL or in MySQL.
 - `examples/`: the same small application in SQL Server, PostgreSQL and MySQL, and others with accounts and emails.
 
 ```sh
@@ -110,6 +110,9 @@ variables, which its file explains. After each push to `main`, GitHub runs the t
 SMTP_HOST=smtp.example.com SMTP_FROM=tasks@example.com cargo run -p examples --bin emails -- ana@example.com
 ```
 
+Your colors, typeface and spacing go in one short file: copy [theme.css](zingy/examples/theme.css), or
+try two themes in [the guide](https://astralroth.github.io/zingy/docs/theme).
+
 Excel files need the feature `excel`. [Their example](examples/src/bin/excel.rs) needs no database:
 `cargo run -p examples --bin excel`.
 
@@ -120,18 +123,19 @@ as a browser would, without a network, and checks what they answer.
 
 ## Database of the demo
 
-The demo works with SQL Server, through Microsoft's `mssql-rs` driver, and with PostgreSQL, through
-`sqlx`, checked with version 18. Copy `.env.example` to `.env`, adjust it and
+The demo works with SQL Server, through Microsoft's `mssql-rs` driver, and with PostgreSQL and
+MySQL, through `sqlx`, checked with versions 18 and 8.4. MariaDB doesn't work. Copy `.env.example` to `.env`, adjust it and
 run `cargo run -p demo` from this folder. The tables are created on startup, from
-`demo/migrations/` for SQL Server and `demo/migrations/postgres/` for PostgreSQL.
+`demo/migrations/` for SQL Server, `demo/migrations/postgres/` for PostgreSQL and
+`demo/migrations/mysql/` for MySQL.
 
 | Variable | Use | Default |
 |---|---|---|
-| `DB_ENGINE` | `sqlserver` or `postgres` | `sqlserver` |
+| `DB_ENGINE` | `sqlserver`, `postgres` or `mysql` | `sqlserver` |
 | `DB_HOST` | `server` or, in SQL Server, also `server\Instance`, `.\Instance` (this computer, by shared memory; its name works too) or `(localdb)\Instance` | None: data in memory |
-| `DB_PORT` | TCP port. On this computer, setting it makes SQL Server use the network | `1433` or `5432` |
+| `DB_PORT` | TCP port. On this computer, setting it makes SQL Server use the network | `1433`, `5432` or `3306` |
 | `DB_NAME` | Database. Created automatically only on this computer (for SQL Server, with shared memory or LocalDB) | `zingy_demo` |
-| `DB_USER`, `DB_PASSWORD` | Login. PostgreSQL always needs it | In SQL Server, the Windows account |
+| `DB_USER`, `DB_PASSWORD` | Login. PostgreSQL and MySQL always need it | In SQL Server, the Windows account |
 | `SAMPLE_DATA` | `true` adds made-up customers to a new database | `false` |
 | `DB_TRUST_CERT` | `true` accepts an unverified certificate. Development only | `false` |
 
@@ -141,8 +145,10 @@ These run the same checks in a temporary database of each one:
   With `TEST_DB_PASSWORD`, they sign in as `sa` instead of with the Windows account.
 - `cargo test -p demo -- --ignored postgres`: on this computer, as `postgres` with
   `TEST_PG_PASSWORD`, and on port `TEST_PG_PORT` if it isn't 5432.
+- `cargo test -p demo -- --ignored mysql`: on this computer, as `root` with `TEST_MYSQL_PASSWORD`,
+  and on port `TEST_MYSQL_PORT` if it isn't 3306.
 
-After each push to `main`, GitHub runs every check on Linux, with both databases, and the tests on
+After each push to `main`, GitHub runs every check on Linux, with the three databases, and the tests on
 Windows too: `.github/workflows/check.yml`.
 
 If the build runs out of memory, limit it with `cargo build -j 2`.
