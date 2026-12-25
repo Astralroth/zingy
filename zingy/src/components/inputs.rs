@@ -1,4 +1,5 @@
 use super::{Button, Tone};
+use crate::language::say;
 use maud::{Html, html};
 use std::ops::RangeInclusive;
 
@@ -29,7 +30,7 @@ impl NumberField {
             range: None,
             step: 1,
             unit: None,
-            texts: ["Less".into(), "More".into()],
+            texts: [say("Less", "Menos").into(), say("More", "Más").into()],
             error: None,
         }
     }
@@ -172,7 +173,14 @@ impl Rating {
             name: name.into(),
             label: label.into(),
             value: 0,
-            texts: ["Very bad", "Bad", "Fair", "Good", "Very good"].map(Into::into),
+            texts: [
+                say("Very bad", "Muy malo"),
+                say("Bad", "Malo"),
+                say("Fair", "Regular"),
+                say("Good", "Bueno"),
+                say("Very good", "Muy bueno"),
+            ]
+            .map(Into::into),
             error: None,
         }
     }
@@ -227,7 +235,7 @@ impl DateRange {
             names: [from.into(), to.into()],
             label: label.into(),
             values: Default::default(),
-            texts: ["From".into(), "To".into()],
+            texts: [say("From", "Desde").into(), say("To", "Hasta").into()],
             error: None,
         }
     }
@@ -303,7 +311,7 @@ impl InlineEdit {
             name: name.into(),
             value: String::new(),
             label: label.into(),
-            save: "Save".into(),
+            save: say("Save", "Guardar").into(),
             max_length: None,
             rejected: None,
         }

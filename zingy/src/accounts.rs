@@ -309,7 +309,8 @@ impl Accounts {
         self.set(|settings| settings.adapt = Arc::new(change))
     }
 
-    /// What its pages and its emails say, such as in another language.
+    /// What its pages and its emails say, in words of your own. To change only the language,
+    /// there is [`set_language`](crate::set_language).
     pub fn texts(self, texts: AccountTexts) -> Self {
         self.set(|settings| {
             if let Some(emails) = &settings.emails {

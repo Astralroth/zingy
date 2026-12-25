@@ -115,6 +115,7 @@ pub(super) mod with_a_database {
         forgets_what_has_expired(&db).await;
         a_sign_in_loses_against_a_change(&db).await;
         without_emails_there_is_no_page_for_them(&db).await;
+        speaks_spanish(&db).await;
         #[cfg(all(feature = "mail", feature = "jobs"))]
         by_email::passes_everything(&db).await;
     }
@@ -145,6 +146,38 @@ pub(super) mod with_a_database {
         let nested = Router::new().nest("/admin", accounts.only(["admin"], nested));
         let own = own.merge(alone).merge(public).merge(nested);
         TestApp::new(own.merge(accounts.routes()))
+    }
+
+    async fn speaks_spanish(db: &Database) {
+        let _spanish = crate::language::tests::in_spanish();
+        let accounts = copy(db);
+        let app = app(&accounts);
+        someone(&accounts, "spanish@example.com", "editor").await;
+        app.get("/login").await.assert_html("lang=\"es\"");
+        let enter = async |password: &str| {
+            let form = [("email", "spanish@example.com"), ("password", password)];
+            app.post("/login").hx().form(form).await
+        };
+        let wrong = "Correo o contraseña incorrectos.";
+        enter("other").await.assert_text(wrong);
+        enter("").await.assert_text("Completa este campo.");
+        enter(PASSWORD).await.assert_status(200);
+        let page = app.get("/account").await;
+        for text in [
+            "Tu cuenta",
+            "Cerrar sesión",
+            "No tienes otras sesiones abiertas.",
+        ] {
+            page.assert_text(text);
+        }
+        for _ in 0..11 {
+            enter("other").await;
+        }
+        let blocked = "Demasiados intentos. Vuelve a intentarlo en 15 minutos.";
+        enter(PASSWORD)
+            .await
+            .assert_status(429)
+            .assert_text(blocked);
     }
 
     /// Without the address, which is another in the tests.

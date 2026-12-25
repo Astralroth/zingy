@@ -14,6 +14,7 @@ use crate::{
     ClientIp, Fields, Hx, WebError,
     auth::{cookie, random_token, redirect, set_cookie},
     components::{Alert, Button, Card, CodeBlock, CodeField, CopyText, Field, RadioGroup, Tone},
+    language::say,
 };
 use axum::{
     Extension, Form, Router,
@@ -117,7 +118,8 @@ impl SecondStep {
         self
     }
 
-    /// What its pages say, such as in another language.
+    /// What its pages say, in words of your own. To change only the language, there is
+    /// [`set_language`](crate::set_language).
     pub fn texts(mut self, texts: SecondStepTexts) -> Self {
         self.texts = texts;
         self
@@ -191,52 +193,134 @@ pub struct SecondStepTexts {
 impl Default for SecondStepTexts {
     fn default() -> Self {
         Self {
-            title: "Second step".into(),
-            about: "Besides your password, ask for a code of an app on your phone each time you \
-                    sign in. Then your password alone is no use to anyone else."
-                .into(),
-            set_up: "Set it up".into(),
-            is_on: "It is on: to sign in, you need a code of your app.".into(),
-            codes_left: "Recovery codes left: {count}.".into(),
-            change: "Change it".into(),
-            no_password: "Your account has no password here, so there is no second step to add."
-                .into(),
-            required: "Your account needs a second step to sign in. Set it up to go on.".into(),
-            scan: "Scan this picture with an authenticator app on your phone.".into(),
-            picture: "QR code for the app".into(),
-            same_device: "Open the app on this device".into(),
-            type_key: "Or type this key in the app:".into(),
-            code: "Code shown by the app".into(),
-            turn_on: "Turn it on".into(),
-            turned_on: "The second step is on. Your other sessions were closed.".into(),
-            codes: "Your recovery codes".into(),
-            codes_text:
+            title: say("Second step", "Segundo paso").into(),
+            about: say(
+                "Besides your password, ask for a code of an app on your phone each time \
+                 you sign in. Then your password alone is no use to anyone else.",
+                "Además de tu contraseña, pide un código de una aplicación de tu teléfono \
+                 cada vez que inicies sesión. Así tu contraseña sola no le sirve a nadie \
+                 más.",
+            )
+            .into(),
+            set_up: say("Set it up", "Configurar").into(),
+            is_on: say(
+                "It is on: to sign in, you need a code of your app.",
+                "Está activado: para iniciar sesión necesitas un código de tu aplicación.",
+            )
+            .into(),
+            codes_left: say(
+                "Recovery codes left: {count}.",
+                "Códigos de recuperación que te quedan: {count}.",
+            )
+            .into(),
+            change: say("Change it", "Cambiar").into(),
+            no_password: say(
+                "Your account has no password here, so there is no second step to add.",
+                "Tu cuenta no tiene contraseña aquí, así que no hay un segundo paso que \
+                 agregar.",
+            )
+            .into(),
+            required: say(
+                "Your account needs a second step to sign in. Set it up to go on.",
+                "Tu cuenta necesita un segundo paso para iniciar sesión. Configúralo para \
+                 continuar.",
+            )
+            .into(),
+            scan: say(
+                "Scan this picture with an authenticator app on your phone.",
+                "Escanea esta imagen con una aplicación de autenticación en tu teléfono.",
+            )
+            .into(),
+            picture: say("QR code for the app", "Código QR para la aplicación").into(),
+            same_device: say(
+                "Open the app on this device",
+                "Abrir la aplicación en este dispositivo",
+            )
+            .into(),
+            type_key: say(
+                "Or type this key in the app:",
+                "O escribe esta clave en la aplicación:",
+            )
+            .into(),
+            code: say("Code shown by the app", "Código que muestra la aplicación").into(),
+            turn_on: say("Turn it on", "Activar").into(),
+            turned_on: say(
+                "The second step is on. Your other sessions were closed.",
+                "El segundo paso está activado. Tus otras sesiones se cerraron.",
+            )
+            .into(),
+            codes: say("Your recovery codes", "Tus códigos de recuperación").into(),
+            codes_text: say(
                 "Keep them somewhere safe, away from your phone. If you lose the app, each \
-                         one lets you sign in once. They won't be shown again."
-                    .into(),
-            go_on: "I have kept them".into(),
-            what: "What do you want to do?".into(),
-            new_codes: "Get new recovery codes. The old ones will stop working".into(),
-            turn_off: "Turn off the second step, such as to use another phone".into(),
-            any_code: "Code of the app, or a recovery code".into(),
-            confirm: "Confirm".into(),
-            codes_replaced: "The previous recovery codes no longer work.".into(),
-            turned_off: "The second step is off. Your other sessions were closed.".into(),
-            enter_code: "Enter the code".into(),
-            enter_text: "Open your authenticator app and copy its code.".into(),
-            use_recovery: "Use a recovery code".into(),
-            recovery_code: "Recovery code".into(),
-            use_app: "Use the app".into(),
-            wrong_code:
+                 one lets you sign in once. They won't be shown again.",
+                "Guárdalos en un lugar seguro, lejos de tu teléfono. Si pierdes la \
+                 aplicación, cada uno te permite iniciar sesión una vez. No se volverán a \
+                 mostrar.",
+            )
+            .into(),
+            go_on: say("I have kept them", "Ya los guardé").into(),
+            what: say("What do you want to do?", "¿Qué quieres hacer?").into(),
+            new_codes: say(
+                "Get new recovery codes. The old ones will stop working",
+                "Obtener nuevos códigos de recuperación. Los anteriores dejarán de funcionar",
+            )
+            .into(),
+            turn_off: say(
+                "Turn off the second step, such as to use another phone",
+                "Desactivar el segundo paso, por ejemplo para usar otro teléfono",
+            )
+            .into(),
+            any_code: say(
+                "Code of the app, or a recovery code",
+                "Código de la aplicación, o uno de recuperación",
+            )
+            .into(),
+            confirm: say("Confirm", "Confirmar").into(),
+            codes_replaced: say(
+                "The previous recovery codes no longer work.",
+                "Los códigos de recuperación anteriores ya no funcionan.",
+            )
+            .into(),
+            turned_off: say(
+                "The second step is off. Your other sessions were closed.",
+                "El segundo paso está desactivado. Tus otras sesiones se cerraron.",
+            )
+            .into(),
+            enter_code: say("Enter the code", "Escribe el código").into(),
+            enter_text: say(
+                "Open your authenticator app and copy its code.",
+                "Abre tu aplicación de autenticación y copia su código.",
+            )
+            .into(),
+            use_recovery: say("Use a recovery code", "Usar un código de recuperación").into(),
+            recovery_code: say("Recovery code", "Código de recuperación").into(),
+            use_app: say("Use the app", "Usar la aplicación").into(),
+            wrong_code: say(
                 "That code is wrong or was already used. Wait for the app to show the next \
-                         one. If none works, check that your phone sets its time automatically."
-                    .into(),
-            wrong_recovery: "That recovery code is wrong or was already used.".into(),
-            too_many:
-                "Too many wrong codes for your account. Use a recovery code, or try again in \
-                       an hour."
-                    .into(),
-            expired: "It took too long, or your account has just changed. Sign in again.".into(),
+                 one. If none works, check that your phone sets its time automatically.",
+                "Ese código es incorrecto o ya se usó. Espera a que la aplicación muestre \
+                 el siguiente. Si ninguno funciona, revisa que tu teléfono ajuste la hora \
+                 automáticamente.",
+            )
+            .into(),
+            wrong_recovery: say(
+                "That recovery code is wrong or was already used.",
+                "Ese código de recuperación es incorrecto o ya se usó.",
+            )
+            .into(),
+            too_many: say(
+                "Too many wrong codes for your account. Use a recovery code, or try again \
+                 in an hour.",
+                "Demasiados códigos incorrectos para tu cuenta. Usa un código de \
+                 recuperación, o vuelve a intentarlo en una hora.",
+            )
+            .into(),
+            expired: say(
+                "It took too long, or your account has just changed. Sign in again.",
+                "Pasó demasiado tiempo, o tu cuenta acaba de cambiar. Vuelve a iniciar \
+                 sesión.",
+            )
+            .into(),
         }
     }
 }

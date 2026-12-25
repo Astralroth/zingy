@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// An amount of money. It is typed and shown with the separators of whoever is looking, and
@@ -35,7 +36,7 @@ impl MoneyField {
             decimals,
             value: String::new(),
             limits: [None, None],
-            invalid: "This isn't a valid amount".into(),
+            invalid: say("This isn't a valid amount", "No es un monto válido").into(),
             error: None,
         }
     }
@@ -164,8 +165,15 @@ impl TimeRange {
             label: label.into(),
             values: Default::default(),
             overnight: false,
-            texts: ["From".into(), "To".into()],
-            notes: ["the next day".into(), "It must end after it starts".into()],
+            texts: [say("From", "Desde").into(), say("To", "Hasta").into()],
+            notes: [
+                say("the next day", "hasta el día siguiente").into(),
+                say(
+                    "It must end after it starts",
+                    "Debe terminar después de empezar",
+                )
+                .into(),
+            ],
             error: None,
         }
     }

@@ -1,6 +1,7 @@
 //! What happens when, and how close a number is to its limits.
 
 use super::{StatusDot, Tone};
+use crate::language::{decimal, say};
 use maud::{Html, html};
 use std::{cmp::Reverse, f64::consts::PI, fmt::Display};
 
@@ -81,7 +82,7 @@ impl Schedule {
             days: days.into_iter().take(7).map(Into::into).collect(),
             hours: (8, 18),
             events: Vec::new(),
-            empty: "There is nothing these days.".into(),
+            empty: say("There is nothing these days.", "No hay nada en estos días.").into(),
         }
     }
     /// The ones to show, up to 24. By default, from 8 to 18. Events outside of them stay at
@@ -255,12 +256,19 @@ impl Gantt {
             label: label.into(),
             tasks: Vec::new(),
             today: None,
-            today_text: "Today".into(),
-            months: [
-                "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-            ]
+            today_text: say("Today", "Hoy").into(),
+            months: say(
+                [
+                    "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov",
+                    "Dec",
+                ],
+                [
+                    "ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov",
+                    "dic",
+                ],
+            )
             .map(Into::into),
-            empty: "There are no tasks.".into(),
+            empty: say("There are no tasks.", "No hay tareas.").into(),
         }
     }
     /// Adds one below, with its first and last days, both included, and how much of it is
@@ -542,7 +550,12 @@ impl Gauge {
             unit: String::new(),
             warning: None,
             danger: None,
-            texts: ["Normal", "High", "Critical"].map(Into::into),
+            texts: [
+                say("Normal", "Normal"),
+                say("High", "Alto"),
+                say("Critical", "Crítico"),
+            ]
+            .map(Into::into),
         }
     }
     /// By default, from 0 to 100.
@@ -607,7 +620,7 @@ impl Gauge {
         let number = if self.value.is_nan() {
             "–".into()
         } else {
-            decimals(self.value) + &self.unit
+            decimal(decimals(self.value)) + &self.unit
         };
         let text = match state {
             Some(state) => format!("{number}, {state}"),
@@ -631,8 +644,8 @@ impl Gauge {
                     @if share > 0.0 { path.value d={ "M" (at(0.0, 42.0)) "A42 42 0 0 1 " (at(share, 42.0)) } {} }
                     @for limit in limits { path.limit d={ "M" (at(limit, 34.0)) "L" (at(limit, 50.0)) } {} }
                     text.number-text x="50" y="42" font-size=(format!("{size:.1}")) { (number) }
-                    text x="1" y="59" font-size="7" { (decimals(from)) }
-                    text.to x="99" y="59" font-size="7" { (decimals(to)) }
+                    text x="1" y="59" font-size="7" { (decimal(decimals(from))) }
+                    text.to x="99" y="59" font-size="7" { (decimal(decimals(to))) }
                 }
                 p { (self.label) }
                 @if let Some(state) = state { p { (StatusDot::new(state, tone).html()) } }
