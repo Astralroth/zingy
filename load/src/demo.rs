@@ -5,7 +5,7 @@ use hyper::Method;
 use std::{
     env, fs,
     net::{SocketAddr, ToSocketAddrs},
-    path::Path,
+    path::{Path, PathBuf},
     process::Stdio,
     time::Duration,
 };
@@ -25,23 +25,16 @@ pub struct Application {
 }
 
 impl Application {
-    /// Builds the demo as for a server, and starts it with its data in memory.
-    pub async fn demo(folder: &Path) -> Result<Self> {
-        let build = Command::new(env!("CARGO"))
-            .args(["build", "-q", "--release", "--locked", "-p", "demo"])
-            .status()
-            .await?;
-        if !build.success() {
-            return Err("the demo doesn't build".into());
-        }
+    /// Starts the demo with its data in memory, and creates its first account.
+    pub async fn demo(program: &Path, folder: &Path) -> Result<Self> {
         let logs = folder.join("logs");
         if logs.exists() {
             fs::remove_dir_all(&logs)?;
         }
         // An empty value counts as none, and hides the one of a `.env`: this never uses a real
         // database nor a mail server.
-        let mut command = Command::new(Path::new("target/release/demo"));
-        for name in ["DB_HOST", "SMTP_HOST", "PUBLIC_URL", "ZINGY_RELOAD"] {
+        let mut command = Command::new(program);
+        for name in ["DB_HOST", "SMTP_HOST", "PUBLIC_URL"] {
             command.env(name, "");
         }
         let child = command
@@ -135,6 +128,21 @@ impl Application {
         ask.from = Some(format!("10.{}.{}.1", person / 256 % 256, person % 256));
         ask
     }
+}
+
+/// The demo as it goes to a server.
+pub async fn build() -> Result<PathBuf> {
+    let build = Command::new(env!("CARGO"))
+        .args(["build", "-q", "--release", "--locked", "-p", "demo"])
+        .current_dir(env!("CARGO_MANIFEST_DIR"))
+        .status()
+        .await?;
+    if !build.success() {
+        return Err("the demo doesn't build".into());
+    }
+    // Cargo leaves every program of the workspace in the same folder.
+    let name = format!("demo{}", env::consts::EXE_SUFFIX);
+    Ok(env::current_exe()?.with_file_name(name))
 }
 
 /// As a form sends it.

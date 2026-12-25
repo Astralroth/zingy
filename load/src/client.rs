@@ -7,10 +7,13 @@ use hyper::{
     client::conn::http1::{self, SendRequest},
 };
 use hyper_util::rt::TokioIo;
-use std::{error::Error, net::SocketAddr, sync::Arc};
-use tokio::net::TcpStream;
+use std::{error::Error, net::SocketAddr, sync::Arc, time::Duration};
+use tokio::{net::TcpStream, time::timeout};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
+
+/// Nobody waits longer than this for a page.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 /// Which application, and the session to use there.
 #[derive(Clone)]
@@ -58,7 +61,7 @@ pub struct Connection {
 
 impl Connection {
     pub async fn open(target: &Target) -> Result<Self> {
-        let stream = TcpStream::connect(target.address).await?;
+        let stream = timeout(PATIENCE, TcpStream::connect(target.address)).await??;
         stream.set_nodelay(true)?;
         let (sender, connection) = http1::handshake(TokioIo::new(stream)).await?;
         // It ends when `sender` and the last answer are dropped.
@@ -83,7 +86,10 @@ impl Connection {
         }
         self.sender.ready().await?;
         let request = request.body(Full::from(ask.form))?;
-        Ok(self.sender.send_request(request).await?)
+        let late = |_| "it takes too long to answer";
+        Ok(timeout(PATIENCE, self.sender.send_request(request))
+            .await
+            .map_err(late)??)
     }
 
     pub async fn ask(&mut self, ask: Ask) -> Result<Answer> {
