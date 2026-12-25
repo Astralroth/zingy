@@ -336,7 +336,6 @@ dependencies = [
  "iana-time-zone",
  "js-sys",
  "num-traits",
- "serde",
  "wasm-bindgen",
  "windows-link 0.2.1",
 ]
@@ -502,7 +501,6 @@ dependencies = [
  "dotenvy",
  "maud",
  "mssql-rs",
- "rust_xlsxwriter",
  "serde",
  "serde_urlencoded",
  "sqlx",
@@ -1903,7 +1901,6 @@ version = "0.107.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9eb129d2e27b0ae98885cabe9e6389acfd98c31181294552828b0c6907a248"
 dependencies = [
- "chrono",
  "zip",
 ]
 
@@ -3351,6 +3348,7 @@ dependencies = [
  "lettre",
  "maud",
  "mssql-rs",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "sha2",
@@ -3358,6 +3356,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "zip",
 ]
 
 [[package]]

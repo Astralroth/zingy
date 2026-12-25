@@ -110,6 +110,9 @@ variables, which its file explains. After each push to `main`, GitHub runs the t
 SMTP_HOST=smtp.example.com SMTP_FROM=tasks@example.com cargo run -p examples --bin emails -- ana@example.com
 ```
 
+Excel files need the feature `excel`. [Their example](examples/src/bin/excel.rs) needs no database:
+`cargo run -p examples --bin excel`.
+
 ## Testing your application
 
 With the feature `testing`, only in `[dev-dependencies]`, `zingy::testing::TestApp` asks your routes
