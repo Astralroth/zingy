@@ -17,10 +17,11 @@ not optional: without it, browsers don't keep the session.
      `target/release/demo`. Rename it to `zingy`.
 2. Put the settings next to it, based on `.env.example`:
    - `PUBLIC_URL`, with the final address, such as `https://customers.example.com`.
-   - A database that already exists and its own login, never `sa` or `postgres`. In SQL Server,
-     the login needs `db_datareader`, `db_datawriter` and `db_ddladmin` in that database. In
-     PostgreSQL, with `DB_ENGINE=postgres`, it is enough to make it the owner:
-     `CREATE DATABASE zingy OWNER zingy ENCODING 'UTF8' TEMPLATE template0`.
+   - A database that already exists and its own login, never `sa`, `postgres` or `root`. In SQL
+     Server, the login needs `db_datareader`, `db_datawriter` and `db_ddladmin` in that database.
+     In PostgreSQL, with `DB_ENGINE=postgres`, it is enough to make it the owner:
+     `CREATE DATABASE zingy OWNER zingy ENCODING 'UTF8' TEMPLATE template0`. In MySQL, with
+     `DB_ENGINE=mysql`, see [below](#mysql).
    - Without `SAMPLE_DATA`, so that there are no made-up customers.
 3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux.
 4. Set up one proxy, on the same computer:
@@ -34,8 +35,8 @@ not optional: without it, browsers don't keep the session.
    Each file explains its own steps. If you change `PORT`, change it there too.
 5. Open the setup link to create the first account. It is in the log: the
    `logs` folder on Windows, `journalctl -u zingy` on Linux.
-6. Schedule a backup, and try restoring a copy before you need it: `backup-sqlserver.ps1`, or
-   `pg_dump --format=custom` in PostgreSQL. The copy also has the emails that were waiting then,
+6. Schedule a backup, and try restoring a copy before you need it: `backup-sqlserver.ps1`,
+   `pg_dump --format=custom` in PostgreSQL, or `mysqldump` in MySQL, [as below](#mysql). The copy also has the emails that were waiting then,
    and doesn't know what was sent later: try it without `SMTP_HOST`, or it will send emails and
    reminders again.
 
@@ -43,6 +44,43 @@ The log has a line per request, with the address and the number of the user, and
 sign-ins and changes to users.
 
 Watch `/health` with whatever monitoring you use.
+
+## MySQL
+
+It needs MySQL 8.4. MariaDB doesn't work. The database and its login:
+
+```sql
+CREATE DATABASE zingy CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
+CREATE USER 'zingy'@'%' IDENTIFIED BY '…';
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES ON zingy.* TO 'zingy'@'%';
+```
+
+- `max_allowed_packet` has to be 12 MB or more, for the files of 10 MB. It is 64 MB unless
+  someone changed it, and Zingy doesn't start with less.
+- From another computer, the certificate of the server has to be valid for the name in `DB_HOST`.
+- The time zone and the `sql_mode` of the server don't matter: Zingy sets its own.
+- If an update stops because a migration was left half done, the log says how to go on. MySQL
+  can't undo a `CREATE` or an `ALTER`, so make a copy before each update.
+
+To make a copy without stopping Zingy, from a computer with the tools of MySQL 8.4:
+
+```sh
+mysqldump --host=127.0.0.1 --user=root --password --single-transaction --hex-blob \
+  --set-gtid-purged=OFF --max-allowed-packet=64M --result-file=zingy.sql zingy
+```
+
+It ends with `Dump completed`: without that line, it isn't whole. To restore it, in a database
+that is new and empty:
+
+```sh
+mysql --host=127.0.0.1 --user=root --password \
+  --execute="CREATE DATABASE zingy_copy CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci"
+mysql --host=127.0.0.1 --user=root --password --max-allowed-packet=64M zingy_copy < zingy.sql
+```
+
+Then start Zingy with `DB_NAME=zingy_copy` and look at it. `--single-transaction` is what gives a
+copy of one moment while people work, and `--max-allowed-packet` what lets the largest files
+through. In the copy they take twice their size.
 
 ## Live updates
 
@@ -55,7 +93,7 @@ buffer of Application Request Routing. Everything else works the same without it
 
 `busy` in the log means that the database didn't answer in time or that every connection was
 in use. The usual cause is a server without enough memory, above all when saving files. To
-check it, in SQL Server (PostgreSQL has `pg_stat_activity`):
+check it, in SQL Server (PostgreSQL has `pg_stat_activity`, and MySQL `SHOW FULL PROCESSLIST`):
 
 ```sql
 -- 1 in the first column: Windows is running out of memory.
@@ -78,7 +116,7 @@ EXEC sp_configure 'min server memory (MB)', 1024; RECONFIGURE;
 
 ## On the internet
 
-- Only open ports 80 and 443. Never the one of the database (1433 or 5432) or Zingy's (3000).
+- Only open ports 80 and 443. Never the one of the database (1433, 5432 or 3306) or Zingy's (3000).
 - Sign-in attempts are limited, every 15 minutes, to 10 per account from one address, 50 per
   account and 100 per address. The count restarts with the application.
 - `X-Forwarded-For` is only trusted from a proxy on the same computer. With another proxy or
