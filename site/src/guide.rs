@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 12] = [
+pub const CHAPTERS: [Chapter; 13] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -69,6 +69,12 @@ pub const CHAPTERS: [Chapter; 12] = [
         url: "/docs/emails",
         summary: "Through your mail server, kept until they are sent.",
         content: emails,
+    },
+    Chapter {
+        title: "Excel files",
+        url: "/docs/excel",
+        summary: "A list that people can save and open in Excel.",
+        content: excel,
     },
     Chapter {
         title: "Tests",
@@ -435,6 +441,30 @@ fn emails() -> Html {
             li { "What other people write, in emails to anybody: someone would use yours to send theirs." }
         }
         p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/emails.rs" } { "The whole example" } "." }
+    }
+}
+
+fn excel() -> Html {
+    let example = include_str!("../../examples/src/bin/excel.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Excel`] makes a file with a table, and answers with it. Turn on the feature `excel`. These are \
+            parts of an example that you can run:"))
+        (part("fn routes("))
+        (part("async fn export("))
+        (text("Each [`Cell`] says what it has, so that in Excel the dates are dates and the amounts can be added \
+            up. Go to it with a plain link, not with [`Hx`]: htmx can't download files."))
+        h2 { "What people write" }
+        (text("A text is always a text, never a formula, even if it starts with `=`. What Excel doesn't accept in \
+            a cell, in the name of the sheet or in the one of the file is changed or left out."))
+        h2 { "Dates" }
+        (text("They are given as in the rest of Zingy: a text such as `2026-12-22`, or a date of chrono. Excel has \
+            no time zones, so give the time in the one of whoever is going to read it."))
+        h2 { "When there are many rows" }
+        (text("The whole file is in memory until it is sent, so it can have up to 20,000 rows, or as many as \
+            `max_rows` says. With more, the answer is a text that asks to filter them first. Ask the database for \
+            one more than the limit: that way, it doesn't bring them all."))
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/excel.rs" } { "The whole example" } "." }
     }
 }
 
