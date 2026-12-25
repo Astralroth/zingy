@@ -1,4 +1,5 @@
 use super::{Badge, Button, Lazy, LocalTime, Progress, Tone};
+use crate::language::say;
 use maud::{Html, html};
 
 /// Bell with how many notices are new. Pressing it opens a panel and asks `url` for them, which
@@ -25,9 +26,9 @@ impl NotificationBell {
             count,
             event: None,
             texts: [
-                "Notifications".into(),
-                "{count} new".into(),
-                "There are no notifications.".into(),
+                say("Notifications", "Notificaciones").into(),
+                say("{count} new", "Nuevas: {count}").into(),
+                say("There are no notifications.", "No hay notificaciones.").into(),
             ],
         }
     }
@@ -132,7 +133,7 @@ impl Notice {
             time: LocalTime::new(utc).relative(),
             url: None,
             unread: false,
-            label: "New".into(),
+            label: say("New", "Nueva").into(),
         }
     }
     pub fn link(mut self, url: impl Into<String>) -> Self {
@@ -180,14 +181,14 @@ impl Tour {
         Self {
             key: key.into(),
             steps: Vec::new(),
-            label: "Take the tour".into(),
+            label: say("Take the tour", "Ver el recorrido").into(),
             texts: [
-                "Back".into(),
-                "Next".into(),
-                "Done".into(),
-                "{number} of {total}".into(),
+                say("Back", "Atrás").into(),
+                say("Next", "Siguiente").into(),
+                say("Done", "Listo").into(),
+                say("{number} of {total}", "{number} de {total}").into(),
             ],
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     /// Shows what has that CSS selector. If it isn't there or can't be seen, such as a menu
@@ -283,11 +284,15 @@ impl Checklist {
             items: Vec::new(),
             closable: None,
             texts: [
-                "Done".into(),
-                "To do".into(),
-                "That's all: everything is ready.".into(),
+                say("Done", "Listo").into(),
+                say("To do", "Por hacer").into(),
+                say(
+                    "That's all: everything is ready.",
+                    "Eso es todo: ya está listo.",
+                )
+                .into(),
             ],
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     pub fn item(mut self, title: impl Into<String>, done: bool) -> Self {

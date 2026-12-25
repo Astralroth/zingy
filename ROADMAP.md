@@ -52,8 +52,8 @@ So that a second application doesn't begin by copying the demo.
 - [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
 - [x] Accounts and sessions in the library, for the three databases.
 - [x] Emails in the library, optional, also for the links to choose a password.
-- [ ] Move from the demo to the library the Excel files, also optional.
-- [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
+- [x] Move from the demo to the library the Excel files, also optional.
+- [x] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.
 - [ ] Colors, spacing and typeface that can be changed from one short file.

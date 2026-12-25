@@ -39,12 +39,13 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 49] = sources![
+const SOURCES: [(&str, &str); 51] = sources![
     "lib",
     "site",
     "hx",
     "live",
     "error",
+    "language",
     "auth",
     "client",
     "log",
@@ -57,6 +58,7 @@ const SOURCES: [(&str, &str); 49] = sources![
     "jobs",
     "statements",
     "mail",
+    "excel",
     "components/amounts",
     "components/autocomplete",
     "components/basics",
@@ -96,7 +98,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     let mut all: Vec<_> = SOURCES
         .iter()
         .flat_map(|(file, source)| {
-            let functions = matches!(*file, "lib" | "auth" | "fields");
+            let functions = matches!(*file, "lib" | "auth" | "fields" | "language");
             let path = match *file {
                 "auth" => "auth::",
                 "testing" => "testing::",
@@ -113,6 +115,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                     Some("Needs the feature `jobs`, and `postgres`, `mysql` or `sqlserver`.")
                 }
                 "mail" => Some("Needs the feature `mail`."),
+                "excel" => Some("Needs the feature `excel`."),
                 "testing" => Some("Needs the feature `testing`, only in `[dev-dependencies]`."),
                 _ => None,
             };

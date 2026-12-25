@@ -1,3 +1,4 @@
+use crate::language::say;
 use axum::{
     http::{StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
@@ -19,21 +20,29 @@ pub enum WebError {
 impl IntoResponse for WebError {
     fn into_response(self) -> Response {
         match self {
-            Self::NotFound => (StatusCode::NOT_FOUND, "Not found").into_response(),
-            Self::Forbidden => (StatusCode::FORBIDDEN, "Not allowed").into_response(),
+            Self::NotFound => {
+                (StatusCode::NOT_FOUND, say("Not found", "No encontrado")).into_response()
+            }
+            Self::Forbidden => {
+                (StatusCode::FORBIDDEN, say("Not allowed", "No permitido")).into_response()
+            }
             Self::Busy(detail) => {
                 tracing::error!("busy: {detail}");
                 let later = [(RETRY_AFTER, "10")];
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     later,
-                    "Busy, try again later",
+                    say("Busy, try again later", "Ocupado, inténtalo más tarde"),
                 )
                     .into_response()
             }
             Self::Internal(detail) => {
                 tracing::error!("internal error: {detail}");
-                (StatusCode::INTERNAL_SERVER_ERROR, "Internal error").into_response()
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    say("Internal error", "Error interno"),
+                )
+                    .into_response()
             }
         }
     }

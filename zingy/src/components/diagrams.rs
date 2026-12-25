@@ -4,6 +4,7 @@
 use super::charts::{largest, sum};
 use super::more_charts::percentage;
 use super::{Avatar, Details, Table};
+use crate::language::say;
 use maud::{Html, ToHtml, html};
 use std::{collections::HashMap, fmt::Display};
 
@@ -82,7 +83,7 @@ impl OrgChart {
         Self {
             label: label.into(),
             nodes: Vec::new(),
-            depends: "Depends on".into(),
+            depends: say("Depends on", "Depende de").into(),
         }
     }
     pub fn node(mut self, node: OrgNode) -> Self {
@@ -242,8 +243,14 @@ impl Treemap {
         Self {
             label: label.into(),
             parts: Vec::new(),
-            other: "Other".into(),
-            texts: ["See the numbers", "Name", "Amount", "Part"].map(Into::into),
+            other: say("Other", "Otros").into(),
+            texts: [
+                say("See the numbers", "Ver los números"),
+                say("Name", "Nombre"),
+                say("Amount", "Cantidad"),
+                say("Part", "Parte"),
+            ]
+            .map(Into::into),
         }
     }
     /// Those with 0 are only in the table.
@@ -438,7 +445,13 @@ impl Flow {
             label: label.into(),
             steps: Vec::new(),
             current: None,
-            texts: ["Done", "Now", "Pending", "Next"].map(Into::into),
+            texts: [
+                say("Done", "Hecho"),
+                say("Now", "Ahora"),
+                say("Pending", "Pendiente"),
+                say("Next", "Siguiente"),
+            ]
+            .map(Into::into),
         }
     }
     /// Adds a step at the end, with what happens in it.

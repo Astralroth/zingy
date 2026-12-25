@@ -26,6 +26,8 @@ accounts = []
 jobs = ["dep:serde"]
 # Emails, through a mail server. It needs no database.
 mail = ["dep:lettre", "dep:serde"]
+# Excel files, for people to download.
+excel = ["dep:rust_xlsxwriter"]
 # To test your application: only for `[dev-dependencies]`.
 testing = ["dep:httpdate", "dep:tower"]
 
@@ -40,6 +42,7 @@ httpdate = { version = "1", optional = true }
 lettre = { version = "0.11.26", optional = true, default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-native-tls"] }
 maud.workspace = true
 mssql-rs = { version = "0.5", optional = true }
+rust_xlsxwriter = { version = "0.107", optional = true }
 serde = { workspace = true, optional = true }
 serde_json = "1"
 sha2 = "0.11"
@@ -52,3 +55,5 @@ tracing = "0.1"
 axum = { workspace = true, features = ["multipart"] }
 serde.workspace = true
 tower.workspace = true
+# To open the Excel files, in the tests. It is the one that writes them.
+zip = { version = "9", default-features = false, features = ["deflate"] }

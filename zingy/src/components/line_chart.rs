@@ -1,4 +1,5 @@
 use super::{Details, Table};
+use crate::language::say;
 use maud::{Html, ToHtml, html};
 
 /// Line for how an amount changes over many moments, such as the days of a month. For a
@@ -16,7 +17,12 @@ impl LineChart {
         Self {
             label: label.into(),
             points: Vec::new(),
-            texts: ["See the numbers", "When", "How many"].map(Into::into),
+            texts: [
+                say("See the numbers", "Ver los números"),
+                say("When", "Cuándo"),
+                say("How many", "Cantidad"),
+            ]
+            .map(Into::into),
         }
     }
     /// Adds one on the right.

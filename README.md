@@ -110,6 +110,9 @@ variables, which its file explains. After each push to `main`, GitHub runs the t
 SMTP_HOST=smtp.example.com SMTP_FROM=tasks@example.com cargo run -p examples --bin emails -- ana@example.com
 ```
 
+Excel files need the feature `excel`. [Their example](examples/src/bin/excel.rs) needs no database:
+`cargo run -p examples --bin excel`.
+
 ## Testing your application
 
 With the feature `testing`, only in `[dev-dependencies]`, `zingy::testing::TestApp` asks your routes
@@ -262,7 +265,8 @@ impl maud::ToHtml for Greeting {
 
 ## Other languages
 
-Built-in texts default to English. To change them:
+Zingy speaks English. For Spanish, call `zingy::set_language(zingy::Language::Spanish)` first of all
+in `main`. For another language, or other words, change them one by one:
 
 - What `Fields` says about what is wrong: `FormTexts`, with `Fields::texts`.
 - `Site`: `lang`, `menu_text`, `skip_text`, `quick_search_text`, `cancel_text`, `discard_texts` and `error_texts`.

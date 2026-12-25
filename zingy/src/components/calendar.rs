@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// A month with something on some of its days. Weeks start on Monday. On small screens it
@@ -16,20 +17,38 @@ pub struct Calendar {
     empty: String,
 }
 
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
+fn months() -> [&'static str; 12] {
+    say(
+        [
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+        ],
+        [
+            "Enero",
+            "Febrero",
+            "Marzo",
+            "Abril",
+            "Mayo",
+            "Junio",
+            "Julio",
+            "Agosto",
+            "Septiembre",
+            "Octubre",
+            "Noviembre",
+            "Diciembre",
+        ],
+    )
+}
 
 impl Calendar {
     /// `month` goes from 1 to 12.
@@ -38,14 +57,21 @@ impl Calendar {
         Self {
             year,
             month,
-            title: format!("{} {year}", MONTHS[month as usize - 1]),
+            title: format!("{}{}{year}", months()[month as usize - 1], say(" ", " de ")),
             today: None,
             items: Vec::new(),
             links: Vec::new(),
             target: String::new(),
-            texts: ["Previous".into(), "Next".into()],
-            weekdays: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(Into::into),
-            empty: "There is nothing this month.".into(),
+            texts: [
+                say("Previous", "Anterior").into(),
+                say("Next", "Siguiente").into(),
+            ],
+            weekdays: say(
+                ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+                ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"],
+            )
+            .map(Into::into),
+            empty: say("There is nothing this month.", "No hay nada este mes.").into(),
         }
     }
     /// Adds something to a day, after what it already has. Days that the month doesn't have
@@ -79,7 +105,7 @@ impl Calendar {
         self.target = target.into();
         self
     }
-    /// Instead of the name of the month in English and the year.
+    /// Instead of the name of the month and the year.
     pub fn title(mut self, text: impl Into<String>) -> Self {
         self.title = text.into();
         self

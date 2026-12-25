@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 12] = [
+pub const CHAPTERS: [Chapter; 14] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -71,16 +71,28 @@ pub const CHAPTERS: [Chapter; 12] = [
         content: emails,
     },
     Chapter {
+        title: "Excel files",
+        url: "/docs/excel",
+        summary: "A list that people can save and open in Excel.",
+        content: excel,
+    },
+    Chapter {
         title: "Tests",
         url: "/docs/tests",
         summary: "Your application, asked as a browser would, without a network.",
         content: tests,
     },
     Chapter {
-        title: "Colors and languages",
+        title: "Colors and styles",
         url: "/docs/appearance",
-        summary: "Your colors, your styles and texts in your language.",
+        summary: "Your colors, your styles, and light and dark.",
         content: appearance,
+    },
+    Chapter {
+        title: "Language",
+        url: "/docs/language",
+        summary: "What Zingy says, in Spanish or in words of your own.",
+        content: language,
     },
     Chapter {
         title: "Security",
@@ -438,6 +450,30 @@ fn emails() -> Html {
     }
 }
 
+fn excel() -> Html {
+    let example = include_str!("../../examples/src/bin/excel.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Excel`] makes a file with a table, and answers with it. Turn on the feature `excel`. These are \
+            parts of an example that you can run:"))
+        (part("fn routes("))
+        (part("async fn export("))
+        (text("Each [`Cell`] says what it has, so that in Excel the dates are dates and the amounts can be added \
+            up. Go to it with a plain link, not with [`Hx`]: htmx can't download files."))
+        h2 { "What people write" }
+        (text("A text is always a text, never a formula, even if it starts with `=`. What Excel doesn't accept in \
+            a cell, in the name of the sheet or in the one of the file is changed or left out."))
+        h2 { "Dates" }
+        (text("They are given as in the rest of Zingy: a text such as `2026-12-22`, or a date of chrono. Excel has \
+            no time zones, so give the time in the one of whoever is going to read it."))
+        h2 { "When there are many rows" }
+        (text("The whole file is in memory until it is sent, so it can have up to 20,000 rows, or as many as \
+            `max_rows` says. With more, the answer is a text that asks to filter them first. Ask the database for \
+            one more than the limit: that way, it doesn't bring them all."))
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/excel.rs" } { "The whole example" } "." }
+    }
+}
+
 fn tests() -> Html {
     let test = code::item(include_str!("tests.rs"), "async fn adds_a_contact(");
     html! {
@@ -479,11 +515,37 @@ fn appearance() -> Html {
             nothing. Add a class and write it in your style sheet."))
         h2 { "Light and dark" }
         (text("The page follows the system. With [`ThemeButton`], each person can choose."))
-        h2 { "Your language" }
-        (text("The texts are in English unless you change them. Those of the page are in [`Site`], and each \
-            component has its own, such as `Table::empty_text`:"))
-        (snippet("fn in_spanish("))
-        (text("Dates, times and amounts of money are shown in the format of whoever is looking."))
+    }
+}
+
+fn language() -> Html {
+    html! {
+        (text("What Zingy says by itself is in English: the button to save, a table without rows, what is wrong \
+            with a form, the page to sign in. [`set_language`] changes all of it to Spanish. Call it once, first \
+            of all in `main`, because what was created before keeps its texts:"))
+        (code::rust("#[tokio::main]\nasync fn main() -> std::io::Result<()> {\n    zingy::set_language(Language::Spanish);\n    let routes = Router::new().route(\"/\", get(home));\n    zingy::serve(routes, \"127.0.0.1:3000\").await\n}"))
+        h2 { "What changes" }
+        ul {
+            li { (inline("The texts of every component, also those that only screen readers say.")) }
+            li { (inline("The page: `lang`, the menu, what is asked before losing changes and what appears when an action fails.")) }
+            li { (inline("The errors of [`Fields`] and of [`WebError`], and the pages and the emails of [`Accounts`].")) }
+            li { (inline("In an [`Excel`] file, the name of the sheet, `Yes` and `No`, and what is said if there are too many rows.")) }
+            li { "The names of the months and of the days, and the decimals of the numbers that a component writes: 1,5 MB." }
+        }
+        (text("What you write is yours, and stays as it is: the titles, the labels, and any text that you change \
+            in a component. The log stays in English, and so do the errors for whoever programs."))
+        h2 { "Dates and amounts" }
+        (text("In English, dates, times and how long is left are shown in the language of whoever is looking, \
+            with their format. If you choose Spanish, they are in Spanish for everybody, and as they are written \
+            in the country of whoever has their browser in Spanish."))
+        (text("The separators of a [`MoneyField`] are always the ones of their browser, because they aren't the \
+            same in Chile and in Mexico. The browser also has its own words, which a page can't change: the \
+            button to choose a file, the calendar of a date and what it says about a field that is required."))
+        h2 { "In words of your own" }
+        (text("Each component has methods for its texts, such as `Table::empty_text`. They also win over the \
+            language. For the rest there are [`ErrorTexts`], [`FormTexts`] and [`AccountTexts`]. With all of \
+            them, a page can be in a language that Zingy doesn't know:"))
+        (snippet("fn in_french("))
     }
 }
 

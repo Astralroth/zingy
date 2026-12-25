@@ -1,4 +1,5 @@
 use super::Button;
+use crate::language::say;
 use maud::{Html, html};
 use std::ops::Range;
 
@@ -18,7 +19,10 @@ impl Selection {
         Self {
             name: name.into(),
             buttons: Vec::new(),
-            texts: ["Select all".into(), "Selected:".into()],
+            texts: [
+                say("Select all", "Seleccionar todo").into(),
+                say("Selected:", "Selección:").into(),
+            ],
         }
     }
     /// Appears when something is chosen. In what it asks before going on, `{count}` is
@@ -69,7 +73,7 @@ impl Table {
         Self {
             columns: columns.into_iter().map(Into::into).collect(),
             rows: Vec::new(),
-            empty: "No data".into(),
+            empty: say("No data", "Sin datos").into(),
             sort: Vec::new(),
             sorted: String::new(),
             target: String::new(),
@@ -319,8 +323,11 @@ impl Pagination {
             previous: (current > 1).then(|| url(current - 1)),
             next: (current < total).then(|| url(current + 1)),
             target: target.into(),
-            texts: ["Previous".into(), "Next".into()],
-            label: "Pages".into(),
+            texts: [
+                say("Previous", "Anterior").into(),
+                say("Next", "Siguiente").into(),
+            ],
+            label: say("Pages", "Páginas").into(),
         }
     }
     pub fn texts(mut self, previous: impl Into<String>, next: impl Into<String>) -> Self {
@@ -373,7 +380,10 @@ impl ActiveFilters {
         Self {
             form: form.into(),
             filters: Vec::new(),
-            texts: ["Remove the filter".into(), "Clear all".into()],
+            texts: [
+                say("Remove the filter", "Quitar el filtro").into(),
+                say("Clear all", "Quitar todos").into(),
+            ],
         }
     }
     /// Adds one, unless its text is empty. `field` is the name of the one it empties.
@@ -435,7 +445,7 @@ impl LoadMore {
     pub fn new(url: impl Into<String>) -> Self {
         Self {
             url: url.into(),
-            text: "Show more".into(),
+            text: say("Show more", "Ver más").into(),
             trigger: "click",
         }
     }
