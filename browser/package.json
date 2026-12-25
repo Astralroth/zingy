@@ -3,10 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "pretest": "cargo build --locked -p site -p demo",
+    "pretest": "cargo build --locked -p site -p demo -p examples",
     "test": "playwright test"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.63.0"
   }
 }

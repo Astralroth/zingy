@@ -10,6 +10,9 @@ const server = {
   gracefulShutdown: { signal: "SIGTERM", timeout: 2_000 },
 };
 
+// The pages of `zingy::Accounts` need PostgreSQL, with the same variable as the tests of the data.
+const hasPostgres = Boolean(process.env.TEST_PG_PASSWORD);
+
 export default defineConfig({
   testMatch: "*.js",
   forbidOnly: Boolean(process.env.CI),
@@ -47,6 +50,7 @@ export default defineConfig({
       dependencies: ["first account"],
       use: { baseURL: "http://localhost:3040", storageState: "test-results/account.json" },
     },
+    ...(hasPostgres ? [{ name: "accounts", testDir: "accounts", use: { baseURL: "http://localhost:3042" } }] : []),
   ],
   webServer: [
     {
@@ -66,5 +70,12 @@ export default defineConfig({
       // The link of the first account arrives in the tests as SETUP_TOKEN.
       wait: { stderr: /setup\?token=(?<setup_token>\w+)[\s\S]*Listening on/ },
     },
+    ...(hasPostgres ? [{
+      ...server,
+      name: "accounts",
+      command: "cargo run --locked -p examples --bin accounts-for-browser",
+      env: { PORT: "3042" },
+      wait: { stdout: /setup\?token=(?<accounts_token>\w+)/ },
+    }] : []),
   ],
 });
