@@ -12,6 +12,10 @@
 
     The proxy settings of Application Request Routing are shared by the whole server.
     Check them first if it already is a proxy for something else.
+
+    Zingy compresses its own scripts and styles. IIS compresses the pages too if it has the
+    feature "Dynamic Content Compression":
+      Install-WindowsFeature Web-Dyn-Compression
 .EXAMPLE
     .\setup-iis.ps1 -HostName customers.example.com -Thumbprint 0123456789ABCDEF0123456789ABCDEF01234567
 #>
@@ -31,10 +35,20 @@ $certificate = Get-Item "Cert:\LocalMachine\My\$Thumbprint"
 if (-not $certificate.HasPrivateKey) { throw 'The certificate has no private key' }
 
 # Keep the address the visitor typed, and send theirs without the port.
-& "$env:SystemRoot\System32\inetsrv\appcmd.exe" set config -section:system.webServer/proxy `
+$appcmd = "$env:SystemRoot\System32\inetsrv\appcmd.exe"
+& $appcmd set config -section:system.webServer/proxy `
     /enabled:true /preserveHostHeader:true /reverseRewriteHostInResponseHeaders:false `
     /includePortInXForwardedFor:false /commit:apphost
 if ($LASTEXITCODE -ne 0) { throw "Can't set up Application Request Routing" }
+
+# What other people change arrives in an answer that never ends. It can't wait until there is
+# a lot to send, nor be compressed. Everything else works without it.
+& $appcmd set config -section:system.webServer/proxy /responseBufferLimit:0 /commit:apphost
+if ($LASTEXITCODE -ne 0) { Write-Warning 'In Application Request Routing, set the response buffer threshold to 0' }
+$types = @{ PSPath = 'MACHINE/WEBROOT/APPHOST'; Filter = 'system.webServer/httpCompression/dynamicTypes' }
+if (-not (Get-WebConfigurationProperty @types -Name '.' | ForEach-Object Collection | Where-Object mimeType -eq 'text/event-stream')) {
+    Add-WebConfigurationProperty @types -Name '.' -Value @{ mimeType = 'text/event-stream'; enabled = $false }
+}
 
 New-Item -ItemType Directory -Force $Folder | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'web.config') $Folder -Force
