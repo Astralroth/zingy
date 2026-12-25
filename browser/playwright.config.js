@@ -1,5 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The one to try: "chromium", "firefox" or "webkit", which is the engine of Safari.
+const browser = process.env.BROWSER_NAME || "chromium";
+const desktop = { chromium: "Desktop Chrome", firefox: "Desktop Firefox", webkit: "Desktop Safari" }[browser];
+// Playwright has no phones with Firefox.
+const phone = { chromium: "Pixel 7", webkit: "iPhone 15" }[browser];
+
 // An empty value counts as none, and hides the one of a `.env`: these tests never use a real
 // database nor a mail server.
 const inMemory = { DB_HOST: "", SMTP_HOST: "", LOG_DIR: "", PUBLIC_URL: "", HOST: "127.0.0.1" };
@@ -10,13 +16,30 @@ const server = {
   gracefulShutdown: { signal: "SIGTERM", timeout: 2_000 },
 };
 
+const phones = (device) => [
+  {
+    name: "phone",
+    testDir: "phone",
+    testIgnore: "demo-*.js",
+    fullyParallel: true,
+    use: { ...device, baseURL: "http://127.0.0.1:3041" },
+  },
+  {
+    name: "phone, demo",
+    testDir: "phone",
+    testMatch: "demo-*.js",
+    dependencies: ["first account"],
+    use: { ...device, baseURL: "http://localhost:3040", storageState: "test-results/account.json" },
+  },
+];
+
 export default defineConfig({
   testMatch: "*.js",
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
   use: {
-    ...devices["Desktop Chrome"],
+    ...devices[desktop],
     // What each person sees depends on them.
     locale: "en-US",
     timezoneId: "America/Santiago",
@@ -47,6 +70,14 @@ export default defineConfig({
       dependencies: ["first account"],
       use: { baseURL: "http://localhost:3040", storageState: "test-results/account.json" },
     },
+    {
+      // The site as files, the way GitHub Pages serves it.
+      name: "exported",
+      testDir: "exported",
+      fullyParallel: true,
+      use: { baseURL: "http://127.0.0.1:3042" },
+    },
+    ...(phone ? phones(devices[phone]) : []),
   ],
   webServer: [
     {
@@ -55,6 +86,12 @@ export default defineConfig({
       command: "cargo run --locked -p site",
       url: "http://127.0.0.1:3041",
       env: { PORT: "3041", HOST: "127.0.0.1" },
+    },
+    {
+      ...server,
+      name: "exported",
+      command: "cargo run --locked -p site -- export target/exported zingy && node browser/serve.js target/exported zingy 3042",
+      url: "http://127.0.0.1:3042/zingy/",
     },
     {
       ...server,
