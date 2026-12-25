@@ -36,7 +36,7 @@ fn said(html: &str) -> BTreeSet<String> {
                 "aria-valuetext",
             ];
             // zingy.js takes its texts from `data-`, except this one, with names of fields.
-            let of_a_script = name.starts_with("data-") && name != "data-form";
+            let of_a_script = name.starts_with("data-") && name != "data-clear";
             if of_a_text.contains(&name) || of_a_script {
                 found.insert(clean(value));
             }

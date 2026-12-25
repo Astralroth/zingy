@@ -28,13 +28,15 @@ test("the time left and how long ago are in the language of the application", as
   await expect((await example(page, "conversation")).locator("time").first()).toHaveText("hace 3 horas");
 });
 
-// "1,234.50" is what whoever has this browser writes.
+// "5,678.90" is what whoever has this browser writes.
 test("the separators of an amount are the ones of the browser", async ({ page }) => {
   await inSpanish(page);
   const amount = (await example(page, "money-field")).locator("input[type=text]").first();
-  await amount.fill("1,234.50");
+  // When it takes the focus, it loses its separators.
+  await amount.focus();
+  await amount.fill("5,678.90");
   await amount.blur();
-  await expect(amount).toHaveValue("1,234.50");
+  await expect(amount).toHaveValue("5,678.90");
   expect(await amount.evaluate((field) => field.validity.valid)).toBe(true);
 });
 
