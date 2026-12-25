@@ -28,7 +28,7 @@
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--background); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+body { margin: 0; background: var(--background); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
 main { max-width: 64rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; }
 h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 1.25rem; }
 h2 { font-size: 1.15rem; line-height: 1.3; margin: 0 0 .75rem; }
@@ -209,6 +209,7 @@ legend { padding: 0; margin-bottom: .25rem; font-weight: 600; }
 .checkbox input[role=switch]::before { content: ""; display: block; width: .95rem; height: .95rem; margin: .13rem; background: var(--field-border); border-radius: 50%; transition: translate .15s; }
 .checkbox input[role=switch]:checked { background: var(--primary); border-color: var(--primary); }
 .checkbox input[role=switch]:checked::before { translate: 1.05rem; background: var(--on-primary); }
+@media (prefers-reduced-motion: reduce) { .checkbox input[role=switch]::before { transition: none; } }
 @media (forced-colors: active) { .checkbox input[role=switch]::before { background: ButtonText; } }
 
 /* Receives the focus only so that the keyboard goes on from there. */
@@ -290,7 +291,7 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .joined label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: -5px; }
 .joined label:has(:checked:focus-visible) { outline-color: var(--on-primary); }
 [aria-invalid=true] > .joined { border-color: var(--danger); }
-@media (forced-colors: active) { .joined label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; } }
+@media (forced-colors: active) { .joined label:has(:checked) { forced-color-adjust: none; color: HighlightText; background: Highlight; } .joined label:has(:checked:focus-visible) { outline-color: HighlightText; } }
 .slider { display: grid; grid-template-columns: 1fr auto; }
 .slider output { font-variant-numeric: tabular-nums; }
 .slider input { grid-column: 1 / -1; padding: 0; accent-color: var(--primary); }
@@ -305,6 +306,7 @@ dialog.side { width: min(28rem, 100vw); height: 100dvh; max-height: none; margin
 .heatmap table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: .85rem; background: none; border: 0; }
 .heatmap :is(th, td) { padding: 0; border: 0; font-weight: 400; color: var(--muted); }
 .heatmap thead th { text-align: left; white-space: nowrap; }
+@media (max-width: 22rem) { .heatmap thead th { font-size: .75rem; } }
 .heatmap tbody th, .heatmap thead td { width: 2.75rem; text-align: left; }
 .heatmap tbody td { position: relative; height: 1.4rem; border-radius: 3px; }
 .heatmap p { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin: .5rem 0 0; font-size: .85rem; }
@@ -1032,6 +1034,19 @@ main:focus { outline: none; }
 .board li + li { margin-top: .5rem; }
 .board li > * + * { margin-top: .5rem; }
 .board p { margin: .75rem 0 0; }
+
+/* With the colors of the system, such as the high contrast of Windows, there are no shadows, and
+   what was transparent has a color. */
+@media (forced-colors: active) {
+  :is(.topbar, .views) a[aria-current] { outline: 2px solid Highlight; outline-offset: 2px; }
+  :is(.topbar, .views) a[aria-current]:focus-visible { outline: 3px solid CanvasText; }
+  [role=tab] { border-color: Canvas; }
+  [role=tab][aria-selected=true] { border-bottom-color: Highlight; }
+  .options [aria-selected=true] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .notices li:not(.unread) { border-left-color: Canvas; }
+  .calendar [aria-current] { outline: 2px solid Highlight; outline-offset: -3px; }
+  .outline { background: GrayText; forced-color-adjust: none; }
+}
 
 @media print {
   :root, :root[data-theme] { color-scheme: light; --background: #fff; }
