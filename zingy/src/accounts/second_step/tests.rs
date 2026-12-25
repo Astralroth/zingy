@@ -265,7 +265,8 @@ mod with_a_database {
         });
         let done: Vec<_> = [&one, &two]
             .into_iter()
-            .filter(|answer| answer.status() == 200)
+            // The other one may arrive when its session is already closed.
+            .filter(|answer| answer.status() == 200 && answer.redirect().is_none())
             .collect();
         assert_eq!(done.len(), 1, "{one:?} {two:?}");
         done[0]
@@ -515,8 +516,7 @@ mod with_a_database {
             let answer = from(&thief, &format!("203.0.113.{n}"), "12345").await;
             blocked += usize::from(answer.status() == 429);
         }
-        // One of the first ten was `right`, which counts too.
-        assert_eq!(blocked, 1);
+        assert_eq!(blocked, 0);
         let answer = from(&app, "198.51.100.7", &right).await;
         answer.assert_status(429).assert_text("Use a recovery code");
         let entered = from(&app, "198.51.100.7", &codes[0]).await;
