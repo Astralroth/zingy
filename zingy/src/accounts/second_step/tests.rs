@@ -412,8 +412,12 @@ mod with_a_database {
     async fn uses_each_code_once(db: &Database) {
         // Two copies of the application, each one with its limits.
         let (one, two) = (optional(db), optional(db));
-        let (_, secret, _) = with_step(&one, "ana@example.com", "editor").await;
+        let (ana, secret, _) = with_step(&one, "ana@example.com", "editor").await;
         for round in 0..5 {
+            // The ones that lose count as wrong.
+            for copy in [&one, &two] {
+                copy.0.limits.code.clear(&format!("{} unknown", ana.id));
+            }
             let apps = [new_app(&one), new_app(&one), new_app(&two), new_app(&two)];
             for app in &apps {
                 waits(app, "ana@example.com").await;
