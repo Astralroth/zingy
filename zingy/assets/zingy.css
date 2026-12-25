@@ -101,6 +101,8 @@ dialog.picture { width: auto; max-width: calc(100vw - 2rem); max-height: calc(10
 .picture img { display: block; min-width: 6rem; min-height: 4rem; max-width: calc(100vw - 2rem); max-height: calc(100dvh - 2rem); object-fit: contain; }
 .picture .button { position: absolute; top: .5rem; right: .5rem; }
 dialog::backdrop { background: rgb(0 0 0 / .5); }
+/* A finger would move the page behind. With a mouse, its scrollbar would come and go. */
+@media screen and (pointer: coarse) { :root:has(dialog:modal) { overflow: hidden; } }
 dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 dialog > header h2 { margin: 0; }
 
