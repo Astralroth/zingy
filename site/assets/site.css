@@ -54,8 +54,9 @@ main > .with-side-nav > div { min-width: 0; }
 .api dt { overflow-x: auto; }
 .api dd { max-width: 70ch; margin: .15rem 0 1.1rem; color: var(--muted); }
 .api dd p { margin: 0 0 .5rem; }
-.signature, h2 > code { padding: 0; background: none; }
-.signature { font: .85rem/1.55 ui-monospace, "Cascadia Code", monospace; white-space: pre-wrap; }
+.api .signature, h2 > code { padding: 0; background: none; }
+/* Inside of it: SignatureField has a class with the same name. */
+.api .signature { font: .85rem/1.55 ui-monospace, "Cascadia Code", monospace; white-space: pre-wrap; }
 .near { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 3rem; }
 .near .after { margin-left: auto; text-align: right; }
 .near .muted { display: block; font-size: .85rem; }
