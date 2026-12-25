@@ -163,9 +163,13 @@ pub(crate) mod tests {
             "find ol",
             "Control+K",
             " (Ctrl+K)",
+            // Formats of Excel, which it writes in this way in every language.
+            "yyyy-mm-dd",
+            "yyyy-mm-dd hh:mm",
             // For the log, and for whoever programs.
             "unknown account",
             "Fields",
+            "Excel",
         ];
         let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
         let components = std::fs::read_dir(folder.join("components")).unwrap();
