@@ -1,0 +1,16 @@
+/* Paper and brick, with serif headings. */
+:root {
+  --background: light-dark(#f9f4ea, #1c1712);
+  --surface: light-dark(#fffdf8, #27201a);
+  --text: light-dark(#2f261e, #f1e8db);
+  --muted: light-dark(#6b5c4b, #bbab97);
+  --border: light-dark(#e3d8c5, #463b30);
+  --field-border: light-dark(#8f7d67, #8a7a67);
+  --primary: light-dark(#9b3a1c, #f3ab8e);
+  --on-primary: light-dark(#fff, #3b160a);
+  --checkbox: var(--primary);
+  --font-headings: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --radius: 12px;
+  --radius-small: 8px;
+  --radius-large: 18px;
+}

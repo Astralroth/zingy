@@ -13,6 +13,9 @@ cargo run
 Open http://localhost:3000. It is a list of tasks in a hundred lines, with its form and its errors,
 for you to change into what you need. There is no database: the tasks are gone when it closes.
 
+Your colors, typeface and spacing go in `src/theme.css`, which has a line for each thing that can be
+changed.
+
 ## With a database
 
 ```sh

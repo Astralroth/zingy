@@ -7,7 +7,7 @@ mod tasks;
 use axum::{
     Form, Router,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{delete, get},
 };
@@ -45,7 +45,8 @@ async fn view(tasks: &Tasks, error: Option<&str>) -> Result<Html, WebError> {
 }
 
 async fn page(State(tasks): State<Tasks>) -> Result<Html, WebError> {
-    Ok(Site::new("Tasks").page("Tasks", "/", view(&tasks, None).await?))
+    let site = Site::new("Tasks").stylesheet("/theme.css");
+    Ok(site.page("Tasks", "/", view(&tasks, None).await?))
 }
 
 async fn add(State(tasks): State<Tasks>, Form(input): Form<Input>) -> Result<Response, WebError> {
@@ -62,6 +63,12 @@ async fn add(State(tasks): State<Tasks>, Form(input): Form<Input>) -> Result<Res
 async fn finish(State(tasks): State<Tasks>, Path(id): Path<i32>) -> Result<Html, WebError> {
     tasks.finish(id).await?;
     view(&tasks, None).await
+}
+
+/// Your colors, typeface and spacing.
+async fn theme() -> impl IntoResponse {
+    let css = [(header::CONTENT_TYPE, "text/css; charset=utf-8")];
+    (css, include_str!("theme.css"))
 }
 
 #[tokio::main]
@@ -88,6 +95,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let routes = Router::new()
         .route("/", get(page).post(add))
         .route("/{id}", delete(finish))
+        .route("/theme.css", get(theme))
         .with_state(tasks);
     println!("Open http://localhost:3000");
     zingy::serve(routes, "127.0.0.1:3000").await?;
