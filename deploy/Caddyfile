@@ -1,8 +1,8 @@
 # HTTPS in front of Zingy, with Caddy (https://caddyserver.com).
 # It must run on the same computer as Zingy.
 
-# The pages. Zingy sends its own scripts and styles already compressed. By default, Caddy also
-# compresses text/event-stream, and what other people change could arrive late.
+# The pages. Zingy sends its own scripts and styles already compressed. Without this list, Caddy
+# also compresses text/event-stream, and old versions hold back what other people change.
 (compress) {
 	encode zstd gzip {
 		match {
