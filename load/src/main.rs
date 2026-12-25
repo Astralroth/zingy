@@ -215,14 +215,21 @@ async fn open_pages(
             used()
         );
         say(ready);
-        let mut seen = open.watch(&app.target, 2).await?;
-        say(format!("| | Saving | {} | | |", seen.saves.columns()));
-        say(format!(
-            "| | Everybody knows | {} | | |",
-            seen.heard.columns()
-        ));
-        let loaded = seen.loaded.columns();
-        say(format!("| | Their lists load | {loaded} | {} |", used()));
+        match open.watch(&app.target, 2).await {
+            Ok(mut seen) => {
+                for (what, times) in [
+                    ("Saving", &mut seen.saves),
+                    ("Everybody knows", &mut seen.heard),
+                    ("Their lists load", &mut seen.loaded),
+                ] {
+                    say(format!("| | {what} | {} | {} |", times.columns(), used()));
+                }
+            }
+            Err(error) => say(format!(
+                "| | Nobody else can come in: {error} | - | - | - | - | {} |",
+                used()
+            )),
+        }
         open.close().await;
         tokio::time::sleep(Duration::from_secs(1)).await;
         say(format!(
