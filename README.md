@@ -34,6 +34,7 @@ this repository:
 - `zingy/`: the library.
 - `cargo-zingy/`: the command that creates a project.
 - `site/`: the site that presents Zingy, with its guide, an example of each component and the API.
+- `load/`: how many people the demo can attend at once.
 - `dev/`: `cargo dev`, to see each change as soon as it is saved.
 - `demo/`: where to try everything together: an application to handle requests and customers, with its data in memory, in
   SQL Server, in PostgreSQL or in MySQL.
@@ -112,6 +113,9 @@ SMTP_HOST=smtp.example.com SMTP_FROM=tasks@example.com cargo run -p examples --b
 
 Your colors, typeface and spacing go in one short file: copy [theme.css](zingy/examples/theme.css), or
 try two themes in [the guide](https://astralroth.github.io/zingy/docs/theme).
+
+[docs/performance.md](docs/performance.md) says how many people it can attend at once, and how to measure
+it.
 
 Excel files need the feature `excel`. [Their example](examples/src/bin/excel.rs) needs no database:
 `cargo run -p examples --bin excel`.

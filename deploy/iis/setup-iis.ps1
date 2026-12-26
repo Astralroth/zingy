@@ -46,9 +46,11 @@ if ($LASTEXITCODE -ne 0) { throw "Can't set up Application Request Routing" }
 & $appcmd set config -section:system.webServer/proxy /responseBufferLimit:0 /commit:apphost
 if ($LASTEXITCODE -ne 0) { Write-Warning 'In Application Request Routing, set the response buffer threshold to 0' }
 $types = @{ PSPath = 'MACHINE/WEBROOT/APPHOST'; Filter = 'system.webServer/httpCompression/dynamicTypes' }
-if (-not (Get-WebConfigurationProperty @types -Name '.' | ForEach-Object Collection | Where-Object mimeType -eq 'text/event-stream')) {
-    Add-WebConfigurationProperty @types -Name '.' -Value @{ mimeType = 'text/event-stream'; enabled = $false }
-}
+try {
+    if (-not (Get-WebConfigurationProperty @types -Name '.' | ForEach-Object Collection | Where-Object mimeType -eq 'text/event-stream')) {
+        Add-WebConfigurationProperty @types -Name '.' -Value @{ mimeType = 'text/event-stream'; enabled = $false }
+    }
+} catch { Write-Warning "In the dynamic compression of IIS, leave out text/event-stream: $_" }
 
 New-Item -ItemType Directory -Force $Folder | Out-Null
 Copy-Item (Join-Path $PSScriptRoot 'web.config') $Folder -Force

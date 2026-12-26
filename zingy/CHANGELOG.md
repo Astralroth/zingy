@@ -2,6 +2,7 @@
 
 ## Next
 
+- The scripts and styles are sent compressed to the browsers that accept it, without needing a proxy: 62 KB instead of 234.
 - Everything that Zingy says in Spanish, with `zingy::set_language(Language::Spanish)` at the start of `main`: components, errors, the pages and emails of the accounts, Excel files and dates. Without it, nothing changes.
 - Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.
 - With high contrast, the charts keep the colors of the system even if the application has its own.
