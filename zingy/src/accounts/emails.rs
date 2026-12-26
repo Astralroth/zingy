@@ -1,9 +1,12 @@
-//! The links to choose a password, sent by email in the background.
+//! The emails of the accounts, sent in the background: the links to choose a password, and what
+//! happens to the second step.
 
-use super::{Account, AccountTexts, Accounts, Emails, hex, store};
+use super::{
+    Account, AccountTexts, Accounts, Emails, SecondStepTexts, hex, second_step::StepNews, store,
+};
 use crate::{Email, Jobs, Mailer, WebError};
 use maud::html;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{
     pin::Pin,
     sync::{Arc, PoisonError, RwLock},
@@ -11,6 +14,8 @@ use std::{
 
 /// What its jobs are called.
 const JOB: &str = "zingy password";
+/// Apart, so that an older copy of the application leaves them for the others.
+const STEP_JOB: &str = "zingy second step";
 
 /// The content of a job. The link isn't there: whoever reads the table could use it.
 #[derive(Deserialize)]
@@ -22,22 +27,44 @@ enum To {
     Email(String),
 }
 
+#[derive(Serialize, Deserialize)]
+struct Told {
+    account: i64,
+    news: StepNews,
+}
+
+type Texts = (AccountTexts, SecondStepTexts);
+
 pub(super) struct Sender {
     jobs: Jobs,
-    /// The ones of the job, which can change after giving it its function.
-    texts: Arc<RwLock<AccountTexts>>,
+    /// The ones of the jobs, which can change after giving them their functions.
+    texts: Arc<RwLock<Texts>>,
 }
 
 impl Sender {
     pub(super) fn new(accounts: &Accounts, jobs: &Jobs, mailer: Mailer) -> Self {
-        let texts = Arc::new(RwLock::new(accounts.0.texts.clone()));
-        let (accounts, current) = (accounts.clone(), texts.clone());
-        let jobs = jobs.clone().on(JOB, move |to: To| {
-            let (accounts, mailer) = (accounts.clone(), mailer.clone());
-            let texts = current.read().unwrap_or_else(PoisonError::into_inner);
-            let texts = texts.clone();
-            async move { send(&accounts, &mailer, &texts, to).await }
-        });
+        let step = accounts.0.second_step.as_ref();
+        let step = step.map(|step| step.own_texts().clone());
+        let texts = (accounts.0.texts.clone(), step.unwrap_or_default());
+        let texts = Arc::new(RwLock::new(texts));
+        let now = {
+            let (accounts, texts) = (accounts.clone(), texts.clone());
+            move || {
+                let texts = texts.read().unwrap_or_else(PoisonError::into_inner);
+                (accounts.clone(), mailer.clone(), texts.clone())
+            }
+        };
+        let links = now.clone();
+        let jobs = jobs
+            .clone()
+            .on(JOB, move |to: To| {
+                let (accounts, mailer, texts) = links();
+                async move { send_link(&accounts, &mailer, &texts.0, to).await }
+            })
+            .on(STEP_JOB, move |told: Told| {
+                let (accounts, mailer, texts) = now();
+                async move { send_news(&accounts, &mailer, &texts.1, told).await }
+            });
         Self { jobs, texts }
     }
 }
@@ -50,12 +77,25 @@ impl Emails for Sender {
         self.jobs.add(JOB, &to).into_future()
     }
 
-    fn set_texts(&self, texts: &AccountTexts) {
-        *self.texts.write().unwrap_or_else(PoisonError::into_inner) = texts.clone();
+    fn tell(
+        &self,
+        account: i64,
+        news: StepNews,
+    ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>> {
+        let told = Told { account, news };
+        self.jobs.add(STEP_JOB, &told).into_future()
+    }
+
+    fn set_texts(&self, texts: &AccountTexts, step: Option<&SecondStepTexts>) {
+        let mut current = self.texts.write().unwrap_or_else(PoisonError::into_inner);
+        current.0 = texts.clone();
+        if let Some(step) = step {
+            current.1 = step.clone();
+        }
     }
 }
 
-async fn send(
+async fn send_link(
     accounts: &Accounts,
     mailer: &Mailer,
     texts: &AccountTexts,
@@ -85,21 +125,47 @@ async fn send(
     let found = store::find(db, &account.email).await?;
     let invited = found.is_some_and(|(_, hash)| hash.is_empty());
     let link = accounts.link(&token);
-    let email = write(texts, invited, accounts.0.site.name(), &account, &link);
-    mailer.send(&email).await.map_err(|error| {
-        // Mail servers often repeat the address, and the error is kept.
-        WebError::Internal(error.to_string().replace(&account.email, "…"))
-    })?;
+    let texts = if invited {
+        [&texts.invitation_subject, &texts.invitation]
+    } else {
+        [&texts.forgotten_subject, &texts.forgotten]
+    };
+    send(accounts, mailer, texts, &account, &link).await?;
     tracing::info!("{} was sent a link to choose a password", account.actor().0);
     Ok(())
 }
 
-fn write(texts: &AccountTexts, invited: bool, site: &str, account: &Account, link: &str) -> Email {
-    let (subject, text) = if invited {
-        (&texts.invitation_subject, &texts.invitation)
-    } else {
-        (&texts.forgotten_subject, &texts.forgotten)
+async fn send_news(
+    accounts: &Accounts,
+    mailer: &Mailer,
+    texts: &SecondStepTexts,
+    Told { account, news }: Told,
+) -> Result<(), WebError> {
+    let account = store::get(&accounts.0.db, account).await?;
+    let Some(account) = account.filter(|account| account.active) else {
+        return Ok(());
     };
+    let link = format!("{}/forgot", accounts.0.address);
+    send(accounts, mailer, texts.of(news), &account, &link).await?;
+    tracing::info!("{} was told about their second step", account.actor().0);
+    Ok(())
+}
+
+async fn send(
+    accounts: &Accounts,
+    mailer: &Mailer,
+    texts: [&String; 2],
+    account: &Account,
+    link: &str,
+) -> Result<(), WebError> {
+    let email = write(texts, accounts.0.site.name(), account, link);
+    mailer.send(&email).await.map_err(|error| {
+        // Mail servers often repeat the address, and the error is kept.
+        WebError::Internal(error.to_string().replace(&account.email, "…"))
+    })
+}
+
+fn write([subject, text]: [&String; 2], site: &str, account: &Account, link: &str) -> Email {
     // The name goes last: nothing is looked for in what a person has written.
     let fill = |text: &str| {
         text.replace("{site}", site)
@@ -135,8 +201,18 @@ mod tests {
             epoch: 1,
         };
         let texts = AccountTexts::default();
-        for (invited, says) in [(true, "You have an account"), (false, "asked for")] {
-            let email = write(&texts, invited, "A & B", &account, "https://a.b/?token=1");
+        let both = |texts: &AccountTexts| {
+            let texts = texts.clone();
+            [
+                [texts.invitation_subject, texts.invitation],
+                [texts.forgotten_subject, texts.forgotten],
+            ]
+        };
+        for ([subject, text], says) in both(&texts)
+            .iter()
+            .zip(["You have an account", "asked for"])
+        {
+            let email = write([subject, text], "A & B", &account, "https://a.b/?token=1");
             let email = serde_json::to_value(email).unwrap();
             let part = |name: &str| email[name].as_str().unwrap().to_owned();
             assert_eq!(part("to"), "ana@example.com");
@@ -152,8 +228,11 @@ mod tests {
 
         let _spanish = crate::language::tests::in_spanish();
         let texts = AccountTexts::default();
-        for (invited, says) in [(true, "Tienes una cuenta"), (false, "Alguien pidió")] {
-            let email = write(&texts, invited, "A & B", &account, "https://a.b/?token=1");
+        for ([subject, text], says) in both(&texts)
+            .iter()
+            .zip(["Tienes una cuenta", "Alguien pidió"])
+        {
+            let email = write([subject, text], "A & B", &account, "https://a.b/?token=1");
             let email = serde_json::to_value(email).unwrap();
             let text = email["text"].as_str().unwrap();
             assert!(

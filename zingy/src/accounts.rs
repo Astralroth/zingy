@@ -10,6 +10,7 @@ mod store;
 mod tests;
 
 pub use pages::AccountTexts;
+use second_step::StepNews;
 pub use second_step::{SecondStep, SecondStepTexts};
 
 use crate::{
@@ -148,8 +149,8 @@ struct Settings {
     second_step: Option<SecondStep>,
 }
 
-/// What sends the links by email. Only the features `mail` and `jobs` have one: like this, the
-/// rest doesn't need to know about them.
+/// What sends the emails. Only the features `mail` and `jobs` have one: like this, the rest
+/// doesn't need to know about them.
 trait Emails: Send + Sync {
     /// Adds the job that sends a link to an account, given its id or an email that may have none.
     fn add(
@@ -157,7 +158,14 @@ trait Emails: Send + Sync {
         to: serde_json::Value,
     ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
 
-    fn set_texts(&self, texts: &AccountTexts);
+    /// Adds the job that tells someone what has happened to their second step.
+    fn tell(
+        &self,
+        account: i64,
+        news: StepNews,
+    ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
+
+    fn set_texts(&self, texts: &AccountTexts, step: Option<&SecondStepTexts>);
 }
 
 /// How many times each thing can be tried every 15 minutes, unless it says otherwise.
@@ -293,7 +301,12 @@ impl Accounts {
     }
 
     fn set(mut self, change: impl FnOnce(&mut Settings)) -> Self {
-        change(Arc::make_mut(&mut self.0));
+        let settings = Arc::make_mut(&mut self.0);
+        change(settings);
+        if let Some(emails) = &settings.emails {
+            let step = settings.second_step.as_ref().map(SecondStep::own_texts);
+            emails.set_texts(&settings.texts, step);
+        }
         self
     }
 
@@ -317,12 +330,7 @@ impl Accounts {
     /// What its pages and its emails say, in words of your own. To change only the language,
     /// there is [`set_language`](crate::set_language).
     pub fn texts(self, texts: AccountTexts) -> Self {
-        self.set(|settings| {
-            if let Some(emails) = &settings.emails {
-                emails.set_texts(&texts);
-            }
-            settings.texts = texts;
-        })
+        self.set(|settings| settings.texts = texts)
     }
 
     /// How long a session lasts, even if it is being used. Defaults to 12 hours.
@@ -351,8 +359,12 @@ impl Accounts {
     /// theirs. Call it before [`Self::routes`] and [`Jobs::start`](crate::Jobs::start). The other
     /// settings can come before or after.
     ///
-    /// The emails are jobs called `zingy password`: don't use that name for yours. They only keep
-    /// the id of the account, or the email that was typed. The link is created when it is sent.
+    /// With a [`SecondStep`], it also tells each person when theirs is turned on, turned off or
+    /// removed, in case it wasn't them.
+    ///
+    /// The emails are jobs called `zingy password` and `zingy second step`: don't use those names
+    /// for yours. They only keep the id of the account, or the email that was typed. The link is
+    /// created when it is sent.
     ///
     /// # Panics
     ///
@@ -554,13 +566,15 @@ impl Accounts {
 
     /// Takes the [`SecondStep`] away from someone who has lost their app and their recovery
     /// codes, closes their sessions and writes it in the log. Then their password is enough to
-    /// sign in, so make sure first that it is them who ask for it. `false` if they had none.
+    /// sign in, so make sure first that it is them who ask for it. `false` if they had none. With
+    /// `emails`, they are told.
     ///
     /// If the account isn't there, it is [`WebError::NotFound`].
     pub async fn remove_second_step(&self, id: i64) -> Result<bool, WebError> {
         let removed = second_step::store::remove(&self.0.db, id).await?;
         if removed {
             tracing::warn!("the application removed the second step of account:{id}");
+            self.tell(id, StepNews::Removed).await;
         }
         Ok(removed)
     }

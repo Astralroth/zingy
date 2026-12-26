@@ -1,5 +1,9 @@
 # Changes
 
+## Not published yet
+
+- With `Accounts::emails`, each person is told by email when their second step is turned on, turned off or removed, in case it wasn't them. `SecondStepTexts` has six more texts: if you write all of them, finish with `..SecondStepTexts::default()`.
+
 ## 0.4.0
 
 To upgrade, write `zingy = "0.4"` in `Cargo.toml`. Nothing has been removed or has changed its signature. With `Accounts`, `prepare` updates its tables: see the second step.
