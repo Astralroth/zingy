@@ -7,7 +7,15 @@ use hyper::{
     client::conn::http1::{self, SendRequest},
 };
 use hyper_util::rt::TokioIo;
-use std::{error::Error, net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    error::Error,
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::Duration,
+};
 use tokio::{net::TcpStream, time::timeout};
 
 pub type Result<T> = std::result::Result<T, Box<dyn Error + Send + Sync>>;
@@ -18,7 +26,10 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// Which application, and the session to use there.
 #[derive(Clone)]
 pub struct Target {
-    pub address: SocketAddr,
+    /// The one of each copy of the application.
+    pub addresses: Arc<[SocketAddr]>,
+    /// Which of them is next: each connection goes to another, as with a proxy.
+    pub next: Arc<AtomicUsize>,
     pub host: Arc<str>,
     pub cookie: Arc<str>,
 }
@@ -61,7 +72,9 @@ pub struct Connection {
 
 impl Connection {
     pub async fn open(target: &Target) -> Result<Self> {
-        let stream = timeout(PATIENCE, TcpStream::connect(target.address)).await??;
+        let next = target.next.fetch_add(1, Ordering::Relaxed);
+        let address = target.addresses[next % target.addresses.len()];
+        let stream = timeout(PATIENCE, TcpStream::connect(address)).await??;
         stream.set_nodelay(true)?;
         let (sender, connection) = http1::handshake(TokioIo::new(stream)).await?;
         // It ends when `sender` and the last answer are dropped.

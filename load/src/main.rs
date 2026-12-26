@@ -26,9 +26,10 @@ const HELP: &str = "\
 cargo run --release -p load [-- OPTIONS]
   (nothing)             builds the demo and starts it, with its data in memory
   http://127.0.0.1:3000 uses a demo that is already running, with the account in
-                        LOAD_EMAIL and LOAD_PASSWORD. It adds customers and deletes them
+                        LOAD_EMAIL and LOAD_PASSWORD. It adds customers and deletes them.
+                        With several addresses, the connections are shared out between them
   --program FILE        starts this demo instead, without building anything
-  --pid 123             its process, to know its memory
+  --pid 123             its process, to know its memory. For several, 123,124
   --seconds 5           how long each kind of request lasts
   --people 1,100,1000   how many have a page open
   --elsewhere           lets the address be another computer";
@@ -39,9 +40,9 @@ const ASKING: usize = 50;
 const SIGNING_IN: usize = 40;
 
 struct Options {
-    url: Option<String>,
+    urls: Vec<String>,
     program: Option<PathBuf>,
-    process: Option<u32>,
+    processes: Vec<u32>,
     seconds: u64,
     people: Vec<usize>,
     elsewhere: bool,
@@ -50,9 +51,9 @@ struct Options {
 impl Options {
     fn read(mut args: impl Iterator<Item = String>) -> Option<Self> {
         let mut options = Self {
-            url: None,
+            urls: Vec::new(),
             program: None,
-            process: None,
+            processes: Vec::new(),
             seconds: 5,
             people: vec![1, 100, 1000],
             elsewhere: false,
@@ -61,19 +62,20 @@ impl Options {
             match arg.as_str() {
                 "--elsewhere" => options.elsewhere = true,
                 "--program" => options.program = Some(args.next()?.into()),
-                "--pid" => options.process = Some(args.next()?.parse().ok()?),
+                "--pid" => options.processes = numbers(&args.next()?)?,
                 "--seconds" => options.seconds = args.next()?.parse().ok()?,
-                "--people" => {
-                    let numbers = args.next()?;
-                    let numbers = numbers.split(',').map(|n| n.parse().ok());
-                    options.people = numbers.collect::<Option<_>>()?;
-                }
-                url if url.starts_with("http") => options.url = Some(arg),
+                "--people" => options.people = numbers(&args.next()?)?,
+                url if url.starts_with("http") => options.urls.push(arg),
                 _ => return None,
             }
         }
         Some(options)
     }
+}
+
+/// Several, separated by commas.
+fn numbers<T: std::str::FromStr>(text: &str) -> Option<Vec<T>> {
+    text.split(',').map(|n| n.parse().ok()).collect()
 }
 
 #[tokio::main]
@@ -87,15 +89,14 @@ async fn main() -> Result<()> {
     let most = options.people.iter().max().copied().unwrap_or_default();
     enough_files(most)?;
 
-    let application = match &options.url {
-        Some(url) => Application::running(url, options.elsewhere, options.process).await?,
-        None => {
-            let program = match options.program {
-                Some(program) => program,
-                None => demo::build().await?,
-            };
-            Application::demo(&program, folder).await?
-        }
+    let application = if options.urls.is_empty() {
+        let program = match options.program {
+            Some(program) => program,
+            None => demo::build().await?,
+        };
+        Application::demo(&program, folder).await?
+    } else {
+        Application::running(&options.urls, options.elsewhere, options.processes).await?
     };
     let mut report = String::new();
     let mut say = |text: String| {
@@ -126,7 +127,7 @@ async fn requests(app: &Application, seconds: u64, say: &mut impl FnMut(String))
     let mut row = |name: &str, people: usize, mut times: Times| {
         let rate = times.len() as f64 / time.as_secs_f64();
         let columns = times.columns();
-        let used = usage(Usage::of(app.process));
+        let used = usage(Usage::of(&app.processes));
         say(format!(
             "| {name} | {people} | {rate:.0} | {columns} | {used} |"
         ));
@@ -204,7 +205,7 @@ async fn open_pages(
 ) -> Result<()> {
     say("\n| Pages open | What | p50 | p95 | p99 | Errors | Memory | Files |".into());
     say("|---|---|---|---|---|---|---|---|".into());
-    let used = || usage(Usage::of(app.process));
+    let used = || usage(Usage::of(&app.processes));
     say(format!("| 0 | Before | - | - | - | - | {} |", used()));
     // The last ones, again: what was used the first time must be enough.
     for &count in people.iter().chain(people.last()) {
@@ -279,9 +280,14 @@ mod tests {
     #[test]
     fn reads_its_options() {
         let read = |text: &str| Options::read(text.split_whitespace().map(String::from));
-        let options = read("http://127.0.0.1:3000 --pid 7 --people 1,20 --seconds 2").unwrap();
-        assert_eq!(options.url.as_deref(), Some("http://127.0.0.1:3000"));
-        assert_eq!((options.process, options.seconds), (Some(7), 2));
+        let options =
+            read("http://127.0.0.1:3000 http://127.0.0.1:3001 --pid 7,8 --people 1,20 --seconds 2")
+                .unwrap();
+        assert_eq!(
+            options.urls,
+            ["http://127.0.0.1:3000", "http://127.0.0.1:3001"]
+        );
+        assert_eq!((options.processes, options.seconds), (vec![7, 8], 2));
         assert_eq!(options.people, [1, 20]);
         assert!(!options.elsewhere && read("--elsewhere").unwrap().elsewhere);
         assert!(read("--people many").is_none() && read("--help").is_none());

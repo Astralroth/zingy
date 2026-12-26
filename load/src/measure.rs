@@ -54,8 +54,18 @@ pub struct Usage {
 }
 
 impl Usage {
-    pub fn of(process: Option<u32>) -> Option<Self> {
-        let folder = format!("/proc/{}", process?);
+    /// The ones of all the copies, together.
+    pub fn of(processes: &[u32]) -> Option<Self> {
+        let all = processes.iter().map(|process| Self::of_one(*process));
+        let all = all.collect::<Option<Vec<_>>>()?;
+        all.into_iter().reduce(|a, b| Self {
+            kb: a.kb + b.kb,
+            files: a.files + b.files,
+        })
+    }
+
+    fn of_one(process: u32) -> Option<Self> {
+        let folder = format!("/proc/{process}");
         let status = fs::read_to_string(format!("{folder}/status")).ok()?;
         let line = status.lines().find_map(|l| l.strip_prefix("VmRSS:"))?;
         Some(Self {

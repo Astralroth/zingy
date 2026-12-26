@@ -7,6 +7,7 @@ use std::{
     net::{SocketAddr, ToSocketAddrs},
     path::{Path, PathBuf},
     process::Stdio,
+    sync::Arc,
     time::Duration,
 };
 use tokio::process::{Child, Command};
@@ -19,7 +20,7 @@ pub struct Application {
     pub email: String,
     pub password: String,
     /// To know its memory.
-    pub process: Option<u32>,
+    pub processes: Vec<u32>,
     /// Closes with this program.
     _child: Option<Child>,
 }
@@ -64,7 +65,8 @@ impl Application {
         let host = after("Listening on http://").ok_or("the demo doesn't start")?;
         let token = after("/setup?token=").ok_or("the demo already has accounts")?;
         let target = Target {
-            address: host.parse()?,
+            addresses: [host.parse()?].into(),
+            next: Arc::default(),
             host: host.as_str().into(),
             cookie: "".into(),
         };
@@ -77,31 +79,34 @@ impl Application {
         if answer.status != 200 {
             return Err(format!("the first account can't be created: {}", answer.status).into());
         }
-        let process = child.id();
+        let processes = child.id().into_iter().collect();
         Self {
             target,
             email: EMAIL.into(),
             password: PASSWORD.into(),
-            process,
+            processes,
             _child: Some(child),
         }
         .signed_in()
         .await
     }
 
-    /// One that somebody else started.
-    pub async fn running(url: &str, elsewhere: bool, process: Option<u32>) -> Result<Self> {
-        let (host, address) = find(url, elsewhere)?;
+    /// One that somebody else started, with all its copies.
+    pub async fn running(urls: &[String], elsewhere: bool, processes: Vec<u32>) -> Result<Self> {
+        let copies = urls.iter().map(|url| find(url, elsewhere));
+        let copies = copies.collect::<Result<Vec<_>>>()?;
+        let host = copies.first().ok_or("which one?")?.0.as_str().into();
         let variable = |name: &str| env::var(name).map_err(|_| format!("set {name}"));
         Self {
             target: Target {
-                address,
-                host: host.into(),
+                addresses: copies.iter().map(|(_, address)| *address).collect(),
+                next: Arc::default(),
+                host,
                 cookie: "".into(),
             },
             email: variable("LOAD_EMAIL")?,
             password: variable("LOAD_PASSWORD")?,
-            process,
+            processes,
             _child: None,
         }
         .signed_in()
