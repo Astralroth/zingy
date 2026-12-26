@@ -1218,6 +1218,60 @@ async fn lists_files(app: &App) {
     }
 }
 
+/// With an antivirus, only what it has looked at is kept.
+#[tokio::test]
+async fn keeps_no_viruses() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let db = Database::in_memory();
+    let mut state = crate::AppState::new(db.clone(), "https://zingy.test/");
+    let clamd = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = clamd.local_addr().unwrap().to_string();
+    state.antivirus = Some(zingy::Antivirus::new(&address));
+    // It answers these, one per file, and then it isn't there any more.
+    let answers = tokio::spawn(async move {
+        for answer in [&b"stream: OK\0"[..], b"stream: Eicar FOUND\0", b"? ERROR\0"] {
+            let (mut stream, _) = clamd.accept().await.unwrap();
+            let mut received = Vec::new();
+            while !received.ends_with(&[0; 4]) {
+                assert!(stream.read_buf(&mut received).await.unwrap() > 0);
+            }
+            stream.write_all(answer).await.unwrap();
+        }
+    });
+    let app = App {
+        router: crate::routes(state),
+        db,
+        cookie: String::new(),
+    };
+    let (_, mine) = new_user(&app, "mine.v@example.com", Role::Viewer).await;
+    let body = "title=Files&description=x&priority=low";
+    let r = submit(&app, "POST", "/requests", &mine, body).await;
+    let url = header(&r, "hx-redirect");
+    for (name, status, says) in [
+        ("clean.txt", StatusCode::OK, "Add a file"),
+        ("virus.txt", StatusCode::UNPROCESSABLE_ENTITY, "has a virus"),
+        (
+            "strange.txt",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Try again later",
+        ),
+        (
+            "alone.txt",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Try again later",
+        ),
+    ] {
+        let r = attach(&app, &url, &mine, name, b"content").await;
+        assert_eq!(r.status(), status, "{name}");
+        assert!(text(r).await.contains(says), "{name}");
+    }
+    answers.await.unwrap();
+    let id: i32 = url.rsplit('/').next().unwrap().parse().unwrap();
+    let files = app.db.list_attachments(id).await.unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0].name, "clean.txt");
+}
+
 async fn attaches_files(app: &App) {
     let (_, mine) = new_user(app, "mine.f@example.com", Role::Viewer).await;
     let (_, other) = new_user(app, "other.f@example.com", Role::Viewer).await;

@@ -68,6 +68,13 @@ jobs:
         ports:
           - 1025:1025
           - 8025:8025
+      # Its image already says how to know if it is ready.
+      antivirus:
+        image: clamav/clamav:1.5
+        env:
+          CLAMAV_NO_FRESHCLAMD: "true"
+        ports:
+          - 3310:3310
     steps:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
@@ -82,6 +89,10 @@ jobs:
           TEST_DB_PASSWORD: Only-for-tests-1
           TEST_PG_PASSWORD: Only-for-tests-1
           TEST_MYSQL_PASSWORD: Only-for-tests-1
+      - name: The antivirus
+        run: cargo test --locked -p zingy --all-features --lib -- --ignored clamav
+        env:
+          TEST_CLAMAV: 127.0.0.1:3310
       - name: SQL Server
         run: cargo test --locked -p examples --bin sqlserver -- --ignored
         env:

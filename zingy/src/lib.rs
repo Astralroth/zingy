@@ -6,6 +6,7 @@
 //! - [`Actions`]: toasts and events the server sends to the browser.
 //! - [`Live`]: what someone changes, also in the pages that other people have open.
 //! - [`Metrics`]: how many requests there are, how long they take and how many fail.
+//! - [`Antivirus`]: looks for viruses in the files that people send, with ClamAV.
 //! - [`Site`]: the layout shared by every page.
 //! - `Migrations`: the tables of your application, with the feature of its database.
 //! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
@@ -44,6 +45,7 @@ compile_error!("the feature `accounts` of zingy also needs `postgres`, `mysql` o
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub mod accounts;
+mod antivirus;
 mod assets;
 pub mod auth;
 mod client;
@@ -86,6 +88,7 @@ pub mod testing;
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub use accounts::{Account, Accounts};
+pub use antivirus::{Antivirus, Scan};
 pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use database::Database;

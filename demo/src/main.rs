@@ -31,7 +31,7 @@ use std::{
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{Email, Live, Mailer, Metrics, mail::MailSettings, prelude::*};
+use zingy::{Antivirus, Email, Live, Mailer, Metrics, mail::MailSettings, prelude::*};
 
 #[derive(Clone)]
 struct AppState {
@@ -41,6 +41,8 @@ struct AppState {
     live: Live,
     /// Address people use to open the application, for the links sent to them.
     public_url: Arc<str>,
+    /// Looks at the files before keeping them. `None` if there isn't one.
+    antivirus: Option<Antivirus>,
     /// `None` if there is no mail server.
     outbox: Option<outbox::Outbox>,
 }
@@ -75,6 +77,7 @@ impl AppState {
             limits: account::Limits::new(shared.clone()),
             live: shared.map_or_else(Live::new, Live::shared),
             public_url: public_url.trim_end_matches('/').into(),
+            antivirus: None,
             outbox: None,
         }
     }
@@ -230,6 +233,15 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         let outbox = outbox::Outbox::new(&state.db, Mailer::new(settings)?).await?;
         sending = Some(outbox.start());
         state.outbox = Some(outbox);
+    }
+    if let Some(address) = std::env::var("CLAMAV").ok().filter(|v| !v.is_empty()) {
+        let antivirus = Antivirus::new(&address);
+        match antivirus.check().await {
+            Ok(()) => tracing::info!("Looking for viruses with {address}"),
+            // After a restart of the server, it takes a while to be ready.
+            Err(error) => tracing::error!("until it answers, no files can be added: {error}"),
+        }
+        state.antivirus = Some(antivirus);
     }
     // Without a token, nobody can ask for them.
     let token = std::env::var("METRICS_TOKEN").unwrap_or_default();

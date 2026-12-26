@@ -12,7 +12,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{get, post},
 };
-use zingy::prelude::*;
+use zingy::{Scan, prelude::*};
 
 const MB: usize = 1024 * 1024;
 /// Also update the limit of the proxies in `deploy/` when changing it.
@@ -114,6 +114,20 @@ async fn add(
         Ok(file) => file,
         Err(error) => return Ok(failed(error)),
     };
+    if let Some(antivirus) = &state.antivirus {
+        match antivirus.scan(&content).await {
+            Ok(Scan::Clean) => {}
+            Ok(Scan::Virus(virus)) => {
+                tracing::warn!("user:{} sent a file with {virus}", user.id);
+                return Ok(failed("This file has a virus. It wasn't added."));
+            }
+            Err(error) => {
+                tracing::error!("a file wasn't added: {error}");
+                let text = "The file can't be checked for viruses now. Try again later.";
+                return Ok(failed(text));
+            }
+        }
+    }
     let file = NewAttachment {
         request_id: id,
         user_id: user.id,

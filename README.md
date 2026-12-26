@@ -225,6 +225,9 @@ secrets. A proxy in front of the application should leave it out of its logs too
 With `METRICS_TOKEN`, `/metrics` has figures for Prometheus: requests, how long they take, errors and
 connections of the database.
 
+With `CLAMAV`, the files that people attach go through [ClamAV](https://www.clamav.net) before
+they are kept.
+
 ## Live updates
 
 What someone changes appears in the lists that other people have open. `Live` sends the names of

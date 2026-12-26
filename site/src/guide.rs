@@ -397,7 +397,8 @@ fn accounts() -> Html {
         (text("Call it before `protect`, `only` and `routes`. `SecondStep::optional()` leaves it up to each \
             person. Each one receives ten recovery codes, for when they don't have the app. If they lose those \
             too, `remove_second_step` takes it away: make sure first that it is them who ask.\n\nWith `emails`, \
-            each person is told when theirs is turned on, turned off or removed, in case it wasn't them."))
+            each person is told when theirs is turned on, turned off or removed, and when someone signs in with a \
+            recovery code, in case it wasn't them. Also when their password changes, even without a second step."))
         (Alert::new("The server has to be able to read the secret of each app. Without a key, whoever copies the \
             database has them all, and only the passwords are left.", Tone::Warning))
         p {}
@@ -715,6 +716,12 @@ fn security() -> Html {
             }
         }
         p { a href={ (REPOSITORY) "/blob/main/demo/src/account.rs" } { "account.rs, in the demo" } ", puts them together." }
+        h2 { "Files that people send" }
+        (text("[`Antivirus`] looks for viruses in them, with the ClamAV of your server. In Ubuntu, install it with \
+            `sudo apt install clamav-daemon`. Ask it before keeping each file:"))
+        (code::rust("let antivirus = Antivirus::new(\"/run/clamav/clamd.ctl\");\nif let Scan::Virus(name) = antivirus.scan(&file).await? {\n    // Tell them, and don't keep it.\n}"))
+        (text("It only finds what it knows. So send files back always as a download, with `Content-Disposition: \
+            attachment`: opened as a page of yours, one could act as whoever opens it."))
         h2 { "What your application must do" }
         ul {
             li { "Check who is asking in every address, also in those that only answer a part of a page." }

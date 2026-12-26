@@ -136,6 +136,24 @@ It has the accounts, the requests, the attached files and the emails that were w
 have `/etc/zingy.env`: keep it somewhere safe too. To try the copy, start Zingy there with its own
 settings, without `SMTP_HOST`, and sign in with an account of yours.
 
+## Viruses in the files
+
+Without an antivirus, nobody looks at the files that people attach to a request. With ClamAV, one with a
+virus isn't kept. It uses more than 1 GB of memory. In Ubuntu:
+
+```sh
+sudo apt install clamav-daemon
+sudo systemctl status clamav-daemon
+```
+
+The first time, it doesn't start until `clamav-freshclam` has downloaded the list of viruses, which
+takes some minutes. Then write `CLAMAV='/run/clamav/clamd.ctl'` in the settings and restart Zingy: its log
+says `Looking for viruses`. In Windows, or on another computer, `clamd` listens on a port
+(`TCPSocket 3310` and `TCPAddr` in `clamd.conf`), and it is `CLAMAV='127.0.0.1:3310'`. That port
+has no password and the files travel as they are: only let Zingy reach it.
+
+While ClamAV doesn't answer, no files can be added. The rest goes on working.
+
 ## Watching it
 
 The log has a line per request, with the address and the number of the user, and also failed
