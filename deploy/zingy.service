@@ -14,6 +14,8 @@ EnvironmentFile=/etc/zingy.env
 WorkingDirectory=/opt/zingy
 Restart=always
 RestartSec=5
+# Each page open is a connection. The usual limit, 1024, leaves the others out.
+LimitNOFILE=65536
 # Zingy finishes the requests in progress when it receives it.
 KillSignal=SIGINT
 

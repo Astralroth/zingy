@@ -26,9 +26,9 @@ What is already written, tested where it will be used.
 - [x] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
       `deploy/README.md`, and correct whatever it doesn't say.
-- [ ] Live updates through the chosen proxy, with two people at once.
-- [ ] Compress what is sent. Of the three proxies, only the Caddy file asks for it, and the scripts
-      and styles go from 230 KB to 60.
+- [x] Live updates through a proxy, with two people at once: nginx and Caddy. IIS is missing.
+- [x] Compress what is sent: the library its scripts and styles, and the proxy the pages. IIS is
+      missing.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
@@ -68,7 +68,8 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Several copies of the application at once: live updates and the limit on attempts are kept
       in the memory of each one today.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
-- [ ] Load tests, with the numbers published: people at once, memory and response times.
+- [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
+- [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
 - [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
 - [ ] Scripts and styles by parts, so that a page only loads those of its components.
 - [ ] Scan attached files for viruses, or keep them outside the database.

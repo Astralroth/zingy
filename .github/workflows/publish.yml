@@ -1,0 +1,61 @@
+# Publishes the library and the command on crates.io, only when someone starts it by hand.
+# There is no token to keep: crates.io trusts this file of this repository, once each package
+# says so in its Settings, Trusted Publishing.
+name: Publish
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Commit of main to publish. Empty, the last one
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency: publish
+
+env:
+  RUST: "1.100.0"
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Only what is in main
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: |
+          commit=$(git rev-parse --verify --end-of-options "${COMMIT:-HEAD}^{commit}")
+          git merge-base --is-ancestor "$commit" origin/main
+          git checkout --detach "$commit"
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      # Everything is built before asking for the permission, which nothing built can use.
+      - run: cargo publish --dry-run --locked -p zingy --all-features
+      - run: cargo publish --dry-run --locked -p cargo-zingy
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      - name: Publish what isn't there yet
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: |
+          # The library first: new projects need it.
+          for package in zi/ng/zingy ca/rg/cargo-zingy; do
+            name=${package##*/}
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$name/Cargo.toml" | head -1)
+            published=$(curl --silent --show-error --fail --retry 5 "https://index.crates.io/$package")
+            if grep -qF "\"vers\":\"$version\"" <<< "$published"; then
+              echo "$name $version is already there"
+            else
+              cargo publish --locked --no-verify -p "$name"
+            fi
+          done

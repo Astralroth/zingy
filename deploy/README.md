@@ -84,10 +84,21 @@ where you restore it needs a `max_allowed_packet` of 24 MB or more.
 
 ## Live updates
 
-Each page on screen keeps a request to `/live` open. It hasn't been tested behind a proxy yet.
-nginx is told not to hold back what it says, and Caddy shouldn't either. If the changes of other
-people take minutes to appear, the proxy is holding them back: with IIS, lower the response
-buffer of Application Request Routing. Everything else works the same without it.
+Each page on screen keeps a request to `/live` open. It has been tested with two people at once
+behind nginx and Caddy, not yet behind IIS. If the changes of other people take minutes to appear,
+the proxy is holding them back: `text/event-stream` must not be compressed and, in IIS, the
+response buffer threshold of Application Request Routing must be 0. Everything else works the same
+without it.
+
+Each of those pages is an open connection. Before having hundreds of people, check the limits:
+`LimitNOFILE` in `zingy.service`, and `worker_connections` in `nginx.conf` of nginx, which needs two
+for each person.
+
+## Compression
+
+Zingy sends its own scripts and styles compressed. The proxy compresses the pages: the files here
+already ask for it, and IIS also needs the feature "Dynamic Content Compression". Without it,
+everything works, only larger.
 
 ## If it is slow
 
