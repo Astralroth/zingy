@@ -39,7 +39,7 @@ macro_rules! sources {
     };
 }
 
-const SOURCES: [(&str, &str); 52] = sources![
+const SOURCES: [(&str, &str); 53] = sources![
     "lib",
     "site",
     "hx",

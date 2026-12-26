@@ -2,6 +2,9 @@
 
 ## Next
 
+- A second step to sign in, with an authenticator app: `Accounts::second_step(SecondStep::optional())`, or `SecondStep::required(["admin"])` for some roles. With recovery codes, and `Accounts::remove_second_step` for whoever loses everything. Without it, `Accounts` works as before, but `prepare` creates three tables and adds the column `verified` to `zingy_sessions`.
+- Several copies of the application at once: `Live::shared` takes what someone changes to the pages open in the others, through PostgreSQL, MySQL or SQL Server, and `Accounts::share_limits` counts the attempts to sign in of all of them together. For your own limits, `auth::SharedAttempts`. Without them, nothing changes.
+- While the copies are updated one by one, browsers no longer keep the scripts and styles of one version as if they were of another.
 - With the high contrast of Windows, the current page, the selected tab, the option chosen with the arrows, unread notices and what is loading can be told apart.
 - Screen readers also get the messages that appear while a window is open.
 - Closing a window that came back with errors gives the focus back to the button that opened it, and closing an `Alert` no longer loses it.

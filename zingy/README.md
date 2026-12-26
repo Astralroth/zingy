@@ -64,7 +64,8 @@ form and its errors, is the next step.
 - **Migrations**: with the feature `postgres`, `mysql` or `sqlserver`, your tables are created in
   steps when the application starts.
 - **Accounts**: with the feature `accounts`, `Accounts` has the pages to sign in, the links to choose
-  a password, the sessions and the roles of each page.
+  a password, the sessions, the roles of each page and, if you ask for it, a second step with an
+  authenticator app.
 - **Work in the background**: with the feature `jobs`, `Jobs` does emails, reports or what is repeated
   every day, and keeps it in your database until it is done.
 - **Emails**: with the feature `mail`, `Mailer` sends them through your mail server. `Accounts` can use it
@@ -75,6 +76,7 @@ form and its errors, is the next step.
 - **Typed htmx**: `Hx` for the requests, and `Actions` for the messages and events of the answers.
 - **The page around them**: `Site` has the menu, the search, the errors and light and dark.
 - **Live updates**: with `Live`, what someone changes appears in the pages that others have open.
+  With `Live::shared`, also between several copies of the application.
 - **Security**: escaped texts, a strict content policy, protection against requests from other
   sites, passwords with Argon2id and session cookies.
 

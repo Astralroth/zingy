@@ -25,12 +25,13 @@ What is already written, tested where it will be used.
 - [x] A license, before making the repository public: MIT or Apache 2.0.
 - [x] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
-      `deploy/README.md`, and correct whatever it doesn't say.
+      `deploy/README.md`, and correct whatever it doesn't say. Rehearsed in containers with Ubuntu
+      24.04, systemd, PostgreSQL, Caddy and nginx.
 - [x] Live updates through a proxy, with two people at once: nginx and Caddy. IIS is missing.
 - [x] Compress what is sent: the library its scripts and styles, and the proxy the pages. IIS is
       missing.
 - [ ] Emails through a real mail server.
-- [ ] Restore a backup on another computer.
+- [ ] Restore a backup on another computer. Done with PostgreSQL, between containers.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
 - [x] What a machine can check of accessibility: axe on the components and main pages, only the
       keyboard, emulated high contrast, less movement, zoom and text spacing. Only with Chromium.
@@ -66,10 +67,13 @@ So that a second application doesn't begin by copying the demo.
 
 ## 3. Safer and larger (0.3)
 
-- [ ] A second step to sign in, with an authenticator app, at least for administrators.
+- [x] A second step to sign in, with an authenticator app, optional or required for some roles.
+- [ ] Tell people by email when their second step is turned on, turned off or removed.
 - [ ] Permissions finer than the three roles, if a real application needs them.
-- [ ] Several copies of the application at once: live updates and the limit on attempts are kept
-      in the memory of each one today.
+- [x] Several copies of the application at once: live updates and the limit on attempts can be shared
+      through the database.
+- [ ] The demo with several copies: its link of the first account, its limits and its live updates
+      are still in the memory of each one.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
 - [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
 - [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
