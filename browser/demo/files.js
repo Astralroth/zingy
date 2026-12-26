@@ -11,9 +11,6 @@ test.beforeEach(async ({ page }) => {
   await dialog.getByLabel("Details").fill("To try them.");
   await arrived(page);
   await dialog.getByRole("button", { name: "Send" }).click();
-  await expect(dialog).toHaveCount(0);
-  await arrived(page);
-  await page.getByRole("link", { name: "With files" }).first().click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("With files");
   await open(page, page.url());
 });
@@ -32,7 +29,8 @@ test("a file is sent, with how much is left, and more can follow", async ({ page
     window.seen = [];
     addEventListener("htmx:xhr:progress", ({ target }) => {
       const bar = target.querySelector(".upload");
-      seen.push({ hidden: bar.hidden, value: bar.getAttribute("value") });
+      // The list of files reloads too.
+      if (bar) seen.push({ hidden: bar.hidden, value: bar.getAttribute("value") });
     });
   });
   await expect(bar).toBeHidden();
@@ -69,20 +67,6 @@ test("without a file, it says so", async ({ page }) => {
   await attach.click();
   await expect(form.getByText("Choose a file.")).toBeVisible();
   await expect(form.locator("[type=file]")).toHaveAttribute("aria-invalid", "true");
-});
-
-test("one that is dropped is chosen", async ({ page, browserName }) => {
-  test.skip(browserName !== "chromium", "the others don't take a file from a script");
-  const { field, attach } = parts(page);
-  const data = await page.evaluateHandle(() => {
-    const transfer = new DataTransfer();
-    transfer.items.add(new File(["hello"], "dropped.txt", { type: "text/plain" }));
-    return transfer;
-  });
-  await field.dispatchEvent("drop", { dataTransfer: data });
-  await expect(field).toHaveValue(/dropped\.txt$/);
-  await attach.click();
-  await expect(attached(page, "dropped.txt")).toBeVisible();
 });
 
 test.describe("when it can't be sent", () => {

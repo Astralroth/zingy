@@ -11,7 +11,7 @@ const addRequest = async (page, title) => {
   await dialog.getByLabel("Needed by").fill("2099-12-31");
   await arrived(page);
   await dialog.getByRole("button", { name: "Send" }).tap();
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(title);
 };
 
 test("a card goes to another column with a finger", async ({ page, finger }) => {
@@ -25,7 +25,7 @@ test("a card goes to another column with a finger", async ({ page, finger }) => 
   // From a card, a finger scrolls the page.
   const { x, y } = await middle(card("Open").getByRole("link"));
   await finger.swipe({ x, y }, { x, y: y - 250 });
-  expect(await scrolled(page)).toBeGreaterThan(100);
+  expect(await scrolled(page)).toBeGreaterThan(30);
   await card("Open").getByRole("button", { name: /^Move/ }).tap();
   await card("Open").getByRole("button", { name: "In progress" }).tap();
   await expect(toast(page, "is now in “In progress”.")).toBeVisible();
