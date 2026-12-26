@@ -1,11 +1,15 @@
-# Linux service. Copy it to /etc/systemd/system/zingy.service and run:
+# Linux service, for systemd. The program goes in /opt/zingy/zingy and the settings in
+# /etc/zingy.env, with the variables in .env.example:
+#   sudo install -D target/release/demo /opt/zingy/zingy
+#   sudo install -m 600 .env.example /etc/zingy.env
+# Fill in the settings, copy this file to /etc/systemd/system/zingy.service and run:
 #   sudo systemctl daemon-reload && sudo systemctl enable --now zingy
-# The program goes in /opt/zingy/zingy and the settings in /etc/zingy.env, with
-# the variables in .env.example. Protect it: sudo chmod 600 /etc/zingy.env
+#   sudo journalctl -u zingy
 
 [Unit]
 Description=Zingy
-After=network-online.target
+# The database first, if it is on this computer. Otherwise, it doesn't matter.
+After=network-online.target postgresql.service mysql.service mssql-server.service
 Wants=network-online.target
 
 [Service]
@@ -16,16 +20,36 @@ Restart=always
 RestartSec=5
 # Each page open is a connection. The usual limit, 1024, leaves the others out.
 LimitNOFILE=65536
-# Zingy finishes the requests in progress when it receives it.
-KillSignal=SIGINT
+# To close, Zingy finishes the requests in progress. After this, it is closed anyway.
+TimeoutStopSec=60
 
-# Its own user, without access to anything else.
+# Its own user, which can't write in any folder. That is why the log goes to the journal:
+# leave LOG_DIR out.
 DynamicUser=yes
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+# Nothing of the system, only the network and its own memory.
+CapabilityBoundingSet=
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+PrivateUsers=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+UMask=0077
 
 [Install]
 WantedBy=multi-user.target

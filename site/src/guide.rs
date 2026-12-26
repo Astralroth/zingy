@@ -101,6 +101,12 @@ pub const CHAPTERS: [Chapter; 16] = [
         content: language,
     },
     Chapter {
+        title: "Deploying",
+        url: "/docs/deploying",
+        summary: "From your computer to a Linux server, with HTTPS, updates and backups.",
+        content: deploying,
+    },
+    Chapter {
         title: "Security",
         url: "/docs/security",
         summary: "What is already done, and what your application must do.",
@@ -595,6 +601,92 @@ fn language() -> Html {
     }
 }
 
+/// The one of the demo, in `deploy/`, has more limits.
+const SERVICE: &str = "\
+[Unit]
+Description=Tasks
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/tasks/tasks
+EnvironmentFile=/etc/tasks.env
+Restart=always
+RestartSec=5
+# Each page that listens for changes keeps a connection. The usual limit is 1024.
+LimitNOFILE=65536
+# A user of its own, which can't write in any folder.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target";
+
+fn deploying() -> Html {
+    html! {
+        (text("Your application is a single program, with the styles and the scripts inside. It only listens on \
+            its own computer, and a proxy in front receives everybody with HTTPS. Without HTTPS, browsers don't \
+            keep the session, so nobody could sign in.\n\nThese steps are for what this creates, on a server with \
+            Ubuntu 24.04:"))
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("With another name, change `tasks` in all of them."))
+        h2 { "Build it" }
+        (text("On the same system as the server, or on an older one. The headers of OpenSSL and the compiler are only \
+            for this. The server doesn't need them, and it doesn't need Rust:"))
+        (code::plain("sudo apt install build-essential pkg-config libssl-dev\ncargo build --release", "Terminal"))
+        (text("Take `target/release/tasks` to the server, with your `.env`. What follows is done there."))
+        h2 { "The database" }
+        (text("With a user that is only for this application. The first line asks for its password:"))
+        (code::plain("sudo apt install postgresql\nsudo -u postgres createuser --pwprompt tasks\nsudo -u postgres createdb --owner=tasks --encoding=UTF8 --template=template0 tasks", "Terminal"))
+        h2 { "The settings" }
+        (text("Only the administrator of the server can read them:"))
+        (code::plain("sudo install -D tasks /opt/tasks/tasks\nsudo install -m 600 .env /etc/tasks.env\nsudo nano /etc/tasks.env", "Terminal"))
+        (Table::new(["Variable", "What it is there"])
+            .row([html! { code { "DATABASE_URL" } }, html! { "The new user and password: " code { "'postgres://tasks:password@127.0.0.1:5432/tasks'" } }])
+            .row([html! { code { "ADDRESS" } }, html! { "Where people open it, such as " code { "'https://tasks.example.com'" } }])
+            .row([html! { code { "SMTP_*" } }, html! { "Your mail server. " a href="/docs/emails" { "Emails" } " explains them" }]))
+        p {}
+        (text("If the database is on another computer, add `?sslmode=verify-full` to its address. Otherwise, the \
+            connection may not be encrypted, and nobody checks who answers."))
+        h2 { "The service" }
+        (text("It starts with the server, and starts again if it fails. Write it in \
+            `/etc/systemd/system/tasks.service`:"))
+        (code::plain(SERVICE, "tasks.service"))
+        (code::plain("sudo systemctl daemon-reload\nsudo systemctl enable --now tasks\nsudo journalctl -u tasks", "Terminal"))
+        (text("The last one shows the log. It has the link to create the first account, which works once the proxy \
+            is ready. It is for 24 hours, and each time that the application starts there is another."))
+        h2 { "The proxy" }
+        (text("Caddy gets the certificate and renews it on its own. The name must already lead to the server, \
+            with ports 80 and 443 open. After `sudo apt install caddy`, write this in `/etc/caddy/Caddyfile`, in \
+            place of what it has, and run `sudo systemctl reload caddy`:"))
+        (code::plain("tasks.example.com {\n\tencode zstd gzip {\n\t\tmatch header Content-Type text/html*\n\t}\n\treverse_proxy 127.0.0.1:3000\n}", "Caddyfile"))
+        p {
+            "The " a href={ (REPOSITORY) "/tree/main/deploy" } { "files of the demo" } " have the ones for nginx and IIS, for a \
+            server that can't be reached from the internet, and how to keep the links to choose a password out of the log of the proxy."
+        }
+        (text("Never open port 3000 to others. The application only believes the address of each person, which limits \
+            the attempts to sign in, when a proxy on its same computer says it."))
+        h2 { "A new version" }
+        (code::plain("sudo cp /opt/tasks/tasks /opt/tasks/tasks.before\nsudo install tasks /opt/tasks/tasks\nsudo systemctl restart tasks", "Terminal"))
+        (text("The requests in progress finish first, and nobody has to sign in again. To go back, put the other one \
+            in its place and restart it. The tables stay as the new one left them, so in a new version only add \
+            columns and tables, and remove the old ones in a later version."))
+        h2 { "Backups" }
+        (text("Everything is in the database: the tasks, the accounts and the emails that wait. Make a copy every \
+            night, take it to another computer and try to restore it before you need it:"))
+        (code::plain("sudo -u postgres pg_dump --format=custom tasks > tasks.dump\n\n# On another computer, with the same user and an empty database:\nsudo -u postgres pg_restore --exit-on-error --dbname=tasks < tasks.dump", "Terminal"))
+        (text("Keep `/etc/tasks.env` too, somewhere safe. And start the copy without `SMTP_HOST`, or it will send \
+            again the emails that were waiting."))
+        h2 { "Several on the same server" }
+        (text("Each one needs its own port. It is in `src/main.rs`, in the call to `zingy::serve`, and in the Caddyfile."))
+    }
+}
+
 fn security() -> Html {
     html! {
         h2 { "What is already done" }
@@ -619,7 +711,7 @@ fn security() -> Html {
             li { "Check who is asking in every address, also in those that only answer a part of a page." }
             li { "Check everything that arrives. A field with a maximum in the browser can be sent without it." }
             li { "Pass values to the database as parameters, never inside the text of the query." }
-            li { "Be behind a proxy with HTTPS. " a href={ (REPOSITORY) "/tree/main/deploy" } { "There are settings for IIS, nginx and Caddy." } }
+            li { "Be behind a proxy with HTTPS. " a href="/docs/deploying" { "Deploying" } " has the steps." }
         }
     }
 }
