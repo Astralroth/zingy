@@ -32,7 +32,8 @@ main > .with-side-nav > div { min-width: 0; }
 .prose li { margin-bottom: .35rem; }
 .example { margin-bottom: 1rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); container-type: inline-size; }
 .example > :last-child { margin-bottom: 0; }
-@media (width > 48rem) {
+/* On paper there is no menu at the side, and its room would be left empty. */
+@media screen and (width > 48rem) {
   main:has(> .with-side-nav) { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 0 2.5rem; padding-top: 2rem; }
   main > .with-side-nav { display: contents; }
   main:has(> .with-side-nav) > h1 { grid-column: 2; grid-row: 1; }

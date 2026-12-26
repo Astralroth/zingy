@@ -40,6 +40,14 @@ test("what can only be pressed stays out, and the rest doesn't", async ({ page }
   await expect(part.getByText("Longer hours")).toBeInViewport();
 });
 
+test("the menu at the side leaves no gap", async ({ page }) => {
+  await example(page, "table");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".side-nav")).toBeHidden();
+  const left = (part) => part.evaluate((elt) => elt.getBoundingClientRect().left);
+  expect(await left(page.locator("h1"))).toBeLessThan((await left(page.locator("main"))) + 20);
+});
+
 test("colors that say something are printed", async ({ page }) => {
   await page.emulateMedia({ media: "print" });
   for (const [name, selector] of [["heatmap", ".heatmap td"], ["radio-group", ".joined label:has(:checked)"], ["steps", ".steps [aria-current]"]]) {
