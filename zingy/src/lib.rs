@@ -68,10 +68,7 @@ pub mod mail;
 mod migrations;
 mod security;
 mod site;
-#[cfg(all(
-    any(feature = "accounts", feature = "jobs"),
-    any(feature = "postgres", feature = "mysql", feature = "sqlserver")
-))]
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod statements;
 #[cfg(all(
     test,

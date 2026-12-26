@@ -2,6 +2,7 @@
 
 #[cfg(all(feature = "mail", feature = "jobs"))]
 mod emails;
+mod limits;
 mod pages;
 mod store;
 #[cfg(test)]
@@ -11,7 +12,7 @@ pub use pages::AccountTexts;
 
 use crate::{
     Actor, Database, Site, WebError,
-    auth::{Attempts, SessionToken, digest, hash_password, random_token, redirect},
+    auth::{SessionToken, digest, hash_password, random_token, redirect},
     components::Button,
     fields::valid_email,
     hx::Hx,
@@ -23,6 +24,7 @@ use axum::{
     middleware::{self, Next},
     response::{IntoResponse, Response},
 };
+use limits::Limit;
 use maud::html;
 use std::{pin::Pin, sync::Arc, time::Duration};
 
@@ -107,7 +109,8 @@ const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 ///
 /// Passwords are kept with Argon2id, and of sessions and links only a digest is kept. Changing a
 /// password closes the other sessions, and so does deactivating an account. Attempts to sign in
-/// are limited, in the memory of each copy of the application. `mount`, which [`serve`](crate::serve)
+/// are limited, in the memory of each copy of the application unless you call
+/// [`Self::share_limits`]. `mount`, which [`serve`](crate::serve)
 /// already includes, rejects the requests that come from other sites.
 ///
 /// The limits use the address of [`ClientIp`](crate::client::ClientIp), which only believes a proxy
@@ -150,41 +153,42 @@ trait Emails: Send + Sync {
 #[derive(Clone)]
 struct Limits {
     /// Per account and address: whoever is guessing from one doesn't lock out the owner.
-    pair: Attempts,
+    pair: Limit,
     /// Per account, for attacks from many addresses. Those do lock out the owner for a while.
-    account: Attempts,
+    account: Limit,
     /// Per address, for attacks on many accounts. High, because a whole office can share one.
-    address: Attempts,
-    change: Attempts,
+    address: Limit,
+    change: Limit,
     /// Links asked for, per address. Apart from the others: asking for them doesn't stop anyone
     /// from signing in.
-    forgot: Attempts,
+    forgot: Limit,
     /// Links asked for, per email: few reach someone who has not asked for them.
-    forgot_email: Attempts,
+    forgot_email: Limit,
 }
 
 impl Limits {
-    fn new() -> Self {
-        let limit = |max| Attempts::new(max, Duration::from_secs(15 * 60));
+    /// With a database, the ones of all the copies count together.
+    fn new(shared: Option<&Database>) -> Self {
+        let limit = |name, max| Limit::new(shared, name, max);
         Self {
-            pair: limit(10),
-            account: limit(50),
-            address: limit(100),
-            change: limit(10),
-            forgot: limit(30),
-            forgot_email: limit(3),
+            pair: limit("pair", 10),
+            account: limit("account", 50),
+            address: limit("address", 100),
+            change: limit("change", 10),
+            forgot: limit("forgot", 30),
+            forgot_email: limit("forgot_email", 3),
         }
     }
 
-    fn allow(&self, email: &str, address: &str) -> bool {
-        self.address.allow(address)
-            && self.pair.allow(&format!("{email} {address}"))
-            && self.account.allow(email)
+    async fn allow(&self, email: &str, address: &str) -> Result<bool, WebError> {
+        Ok(self.address.allow(address).await?
+            && self.pair.allow(&format!("{email} {address}")).await?
+            && self.account.allow(email).await?)
     }
 
-    fn clear(&self, email: &str, address: &str) {
-        self.pair.clear(&format!("{email} {address}"));
-        self.account.clear(email);
+    async fn clear(&self, email: &str, address: &str) {
+        self.pair.clear(&format!("{email} {address}")).await;
+        self.account.clear(email).await;
     }
 }
 
@@ -251,7 +255,7 @@ impl Accounts {
             texts: AccountTexts::default(),
             session: Duration::from_secs(12 * 60 * 60),
             manager: "admin".into(),
-            limits: Limits::new(),
+            limits: Limits::new(None),
             emails: None,
         }))
     }
@@ -300,6 +304,17 @@ impl Accounts {
         self.set(|settings| settings.manager = role.into())
     }
 
+    /// Counts the attempts of all the copies of the application together, in the database. Without
+    /// it, each copy has its own count, so with two of them there can be twice as many.
+    ///
+    /// Each time that someone signs in, it asks the database a few times more. With only one copy
+    /// it is of little use: a restart doesn't forget the attempts. See
+    /// [`SharedAttempts`](crate::auth::SharedAttempts) for what it keeps, in the table
+    /// `zingy_attempts`, that [`Self::prepare`] creates.
+    pub fn share_limits(self) -> Self {
+        self.set(|settings| settings.limits = Limits::new(Some(&settings.db)))
+    }
+
     /// Sends the links to choose a password by email, and adds the page for whoever has forgotten
     /// theirs. Call it before [`Self::routes`] and [`Jobs::start`](crate::Jobs::start). The other
     /// settings can come before or after.
@@ -340,7 +355,9 @@ impl Accounts {
     /// Creates its tables, or updates them. Call it when the application starts.
     pub async fn prepare(&self) -> Result<(), WebError> {
         check("role", &self.0.manager, 50)?;
-        store::prepare(&self.0.db).await
+        store::prepare(&self.0.db).await?;
+        // They all have the same table.
+        self.0.limits.pair.prepare().await
     }
 
     /// While there are no accounts, a link to create the first one, for 24 hours. Show it only
