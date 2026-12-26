@@ -1,5 +1,12 @@
 # Changes
 
+## Next
+
+- Everything that Zingy says in Spanish, with `zingy::set_language(Language::Spanish)` at the start of `main`: components, errors, the pages and emails of the accounts, Excel files and dates. Without it, nothing changes.
+- Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.
+- With high contrast, the charts keep the colors of the system even if the application has its own.
+- Excel files, with the feature `excel`: `Excel` makes one with typed columns (`Cell`) and answers with it as a download. What people write is never a formula, and there is a limit of rows.
+
 ## 0.3.0
 
 To upgrade, write `zingy = "0.3"` in `Cargo.toml`. Nothing has been removed or has changed its signature, but `AccountTexts` has new texts: end yours with `..Default::default()`.

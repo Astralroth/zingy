@@ -149,5 +149,19 @@ mod tests {
             assert_eq!(html.matches(link).count(), 1, "{html}");
             assert!(html.contains("&lt;b&gt;{link}{site}") && html.contains("A &amp; B"));
         }
+
+        let _spanish = crate::language::tests::in_spanish();
+        let texts = AccountTexts::default();
+        for (invited, says) in [(true, "Tienes una cuenta"), (false, "Alguien pidió")] {
+            let email = write(&texts, invited, "A & B", &account, "https://a.b/?token=1");
+            let email = serde_json::to_value(email).unwrap();
+            let text = email["text"].as_str().unwrap();
+            assert!(
+                text.starts_with("Hola, <b>") && text.contains(says),
+                "{text}"
+            );
+            assert!(text.contains("\n\nhttps://a.b/?token=1\n\n") && text.contains("24 horas"));
+            assert_eq!(email["html"].as_str().unwrap().matches("<p>").count(), 4);
+        }
     }
 }

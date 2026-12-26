@@ -4,6 +4,7 @@
 pub enum Engine {
     SqlServer,
     Postgres,
+    MySql,
 }
 
 impl Engine {
@@ -11,6 +12,7 @@ impl Engine {
         match self {
             Self::SqlServer => "SQL Server",
             Self::Postgres => "PostgreSQL",
+            Self::MySql => "MySQL",
         }
     }
 }
@@ -32,6 +34,11 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Whether the server is on this computer.
+    pub(super) fn is_here(&self) -> bool {
+        ["localhost", "127.0.0.1", "::1"].contains(&self.host.as_str())
+    }
+
     /// Reads the `DB_*` variables. Returns `None` when `DB_HOST` is not set.
     pub fn from_env() -> Result<Option<Self>, String> {
         Self::read(|name| std::env::var(name).ok())
@@ -45,12 +52,15 @@ impl Settings {
         let engine = match var("DB_ENGINE").as_deref() {
             None | Some("sqlserver") => Engine::SqlServer,
             Some("postgres") => Engine::Postgres,
-            Some(_) => return Err("DB_ENGINE must be sqlserver or postgres".into()),
+            Some("mysql") => Engine::MySql,
+            Some(_) => return Err("DB_ENGINE must be sqlserver, postgres or mysql".into()),
         };
         let login = match (var("DB_USER"), var("DB_PASSWORD")) {
             (Some(user), Some(password)) => Some((user, password)),
             (None, None) if engine == Engine::SqlServer => None,
-            (None, None) => return Err("PostgreSQL needs DB_USER and DB_PASSWORD".into()),
+            (None, None) => {
+                return Err(format!("{} needs DB_USER and DB_PASSWORD", engine.label()));
+            }
             _ => return Err("set both DB_USER and DB_PASSWORD, or neither".into()),
         };
         let port = var("DB_PORT").map(|p| p.parse()).transpose();
@@ -79,14 +89,18 @@ mod tests {
         let login = [("DB_USER", "zingy"), ("DB_PASSWORD", "x")];
         let host = ("DB_HOST", "db");
         let postgres = ("DB_ENGINE", "postgres");
+        let mysql = ("DB_ENGINE", "mysql");
 
         assert!(read(&[postgres]).unwrap().is_none());
         let settings = read(&[host]).unwrap().unwrap();
         assert_eq!(settings.engine, Engine::SqlServer);
         let settings = read(&[host, postgres, login[0], login[1]]).unwrap();
         assert_eq!(settings.unwrap().engine, Engine::Postgres);
+        let settings = read(&[host, mysql, login[0], login[1]]).unwrap();
+        assert_eq!(settings.unwrap().engine, Engine::MySql);
 
         assert!(read(&[host, postgres]).is_err());
+        assert!(read(&[host, mysql]).is_err());
         assert!(read(&[host, login[0]]).is_err());
         assert!(read(&[host, ("DB_ENGINE", "oracle")]).is_err());
     }

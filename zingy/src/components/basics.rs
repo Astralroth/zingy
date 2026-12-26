@@ -1,4 +1,4 @@
-use crate::Hx;
+use crate::{Hx, language::say};
 use maud::{Html, html};
 
 /// Visual intent of a component.
@@ -135,7 +135,7 @@ impl Alert {
             text: text.into(),
             tone,
             closable: None,
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     /// Adds a button to close it. This browser remembers the `key` and doesn't show it
@@ -185,7 +185,7 @@ impl PictureLink {
             url: url.into(),
             description: description.into(),
             content,
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     /// The button that closes it, for screen readers.
@@ -239,8 +239,8 @@ impl CopyText {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             text: text.into(),
-            button: "Copy".into(),
-            copied: "Copied.".into(),
+            button: say("Copy", "Copiar").into(),
+            copied: say("Copied.", "Copiado.").into(),
         }
     }
     /// Text of the button, and of the message once copied.
@@ -274,7 +274,7 @@ impl Modal {
         Self {
             title: title.into(),
             body,
-            close_label: "Close".into(),
+            close_label: say("Close", "Cerrar").into(),
             side: false,
         }
     }
@@ -355,7 +355,13 @@ impl Default for ThemeButton {
 
 impl ThemeButton {
     pub fn new() -> Self {
-        Self("Change between light and dark".into())
+        Self(
+            say(
+                "Change between light and dark",
+                "Cambiar entre claro y oscuro",
+            )
+            .into(),
+        )
     }
     /// What it does, for screen readers and on hover.
     pub fn label(mut self, text: impl Into<String>) -> Self {
@@ -369,7 +375,8 @@ impl ThemeButton {
 }
 
 /// Date, with or without time, shown in the format of whoever is looking. The time
-/// is shown in their time zone.
+/// is shown in their time zone. If the application has chosen its language with
+/// [`set_language`](crate::set_language), it is in that one.
 #[derive(Clone, Debug)]
 pub struct LocalTime {
     utc: String,

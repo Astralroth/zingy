@@ -9,10 +9,10 @@ Zingy is public, and its applications will be able to use SQL Server, MySQL or P
 ## Today
 
 - The library: components, typed htmx attributes, forms declared once, live updates, accounts
-  and sessions, security headers, migrations and work in the background for the three databases, emails, and tools to test an application,
-  without WebAssembly.
+  and sessions, security headers, migrations and work in the background for the three databases, emails, Excel
+  files, Spanish and English, and tools to test an application, without WebAssembly.
 - The demo: requests, customers, users with three roles, emails, attached files, calendar, board
-  and summary, with its data in memory, in SQL Server or in PostgreSQL.
+  and summary, with its data in memory, in SQL Server, in PostgreSQL or in MySQL.
 - `cargo dev`, guides to start a project and to add a screen, and files to deploy behind Caddy,
   nginx or IIS.
 
@@ -49,14 +49,14 @@ So that a second application doesn't begin by copying the demo.
 - [x] The same small application in SQL Server, PostgreSQL and MySQL, in `examples/`.
 - [x] A site with the guide, an example of each component and the API, in `site/`.
 - [x] Put the site on the internet, in GitHub Pages.
-- [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
+- [x] MySQL in the whole demo, with its own migrations and the same tests.
 - [x] Accounts and sessions in the library, for the three databases.
 - [x] Emails in the library, optional, also for the links to choose a password.
-- [ ] Move from the demo to the library the Excel files, also optional.
-- [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
+- [x] Move from the demo to the library the Excel files, also optional.
+- [x] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.
-- [ ] Colors, spacing and typeface that can be changed from one short file.
+- [x] Colors, spacing and typeface that can be changed from one short file.
 - [ ] A list of changes per version, and the oldest version of Rust that works.
 
 **Done when** a second real application is built on Zingy without copying files from the demo.

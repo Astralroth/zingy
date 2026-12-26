@@ -341,11 +341,16 @@
   document.addEventListener("htmx:responseError", showFailed);
   document.addEventListener("htmx:sendError", showFailed);
 
-  // How long ago, in the language of whoever is looking. Nothing after a week.
+  // The language of what `Intl` writes: the one of whoever is looking or, if the application has
+  // chosen its own, that one, as it is written in their country if it is also theirs.
+  const chosen = document.documentElement.dataset.language;
+  const locales = chosen ? [...navigator.languages.filter((language) => language.split("-")[0] === chosen), chosen] : [];
+
+  // How long ago. Nothing after a week.
   const ago = (date) => {
     const minutes = Math.round((date - Date.now()) / 60000);
     if (minutes > 1 || minutes < -7 * 24 * 60) return;
-    const format = new Intl.RelativeTimeFormat([], { numeric: "auto" });
+    const format = new Intl.RelativeTimeFormat(locales, { numeric: "auto" });
     if (minutes > -1) return format.format(0, "second");
     if (minutes > -60) return format.format(minutes, "minute");
     if (minutes > -24 * 60) return format.format(Math.trunc(minutes / 60), "hour");
@@ -358,8 +363,8 @@
     const hasTime = time.dateTime.includes("T");
     const date = new Date(hasTime ? time.dateTime : `${time.dateTime}T00:00`);
     const text = hasTime
-      ? date.toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
-      : date.toLocaleDateString([], { dateStyle: "medium" });
+      ? date.toLocaleString(locales, { dateStyle: "medium", timeStyle: "short" })
+      : date.toLocaleDateString(locales, { dateStyle: "medium" });
     const relative = hasTime && "relative" in time.dataset && ago(date);
     time.textContent = relative || text;
     if (relative) time.title = text;
@@ -634,7 +639,7 @@
       const amount = Math.floor(seconds / size);
       seconds %= size;
       const digits = i && unit !== "hour" ? 2 : 1;
-      return new Intl.NumberFormat([], { style: "unit", unit, minimumIntegerDigits: digits }).format(amount);
+      return new Intl.NumberFormat(locales, { style: "unit", unit, minimumIntegerDigits: digits }).format(amount);
     }).join(" ");
   };
   // From the clock each time, so that it is right after the computer sleeps. Returns if it is over.
@@ -1066,7 +1071,7 @@
       for (const limit of ["min", "max"]) if (input[limit]) input[limit] = toLocal(input[limit]);
       // Also what the server sent, so that it doesn't count as a change to save.
       input.value = input.defaultValue = toLocal(utc);
-      const zone = new Intl.DateTimeFormat([], { timeZoneName: "longGeneric" }).formatToParts();
+      const zone = new Intl.DateTimeFormat(locales, { timeZoneName: "longGeneric" }).formatToParts();
       input.parentElement.querySelector(".hint").textContent = zone.find((part) => part.type === "timeZoneName").value;
     }
   });
@@ -1121,7 +1126,8 @@
   });
 
   // MoneyField. The field is as people write it, and the hidden one after it, a plain number.
-  // Digits go as text or BigInt, since a number would round the longest ones.
+  // Digits go as text or BigInt, since a number would round the longest ones. The separators are
+  // always those of whoever types: the language doesn't say them, since each country has its own.
   const moneyFormat = new Intl.NumberFormat([], { useGrouping: "always", numberingSystem: "latn" });
   const [moneyGroup, moneyPoint] = ["group", "decimal"].map((type) =>
     moneyFormat.formatToParts(1234567.5).find((part) => part.type === type).value);
@@ -1213,7 +1219,7 @@
     const complete = from.value && to.value;
     const isWrong = complete && length <= 0;
     const parts = [["hour", Math.floor(length / 60)], ["minute", length % 60]].filter(([, amount]) => amount)
-      .map(([unit, amount]) => new Intl.NumberFormat([], { style: "unit", unit }).format(amount)).join(" ");
+      .map(([unit, amount]) => new Intl.NumberFormat(locales, { style: "unit", unit }).format(amount)).join(" ");
     const text = !complete ? "" : isWrong ? wrong : isNextDay ? `${parts}, ${nextDay}` : parts;
     const status = range.querySelector("[role=status]");
     if (status.textContent !== text) status.textContent = text;

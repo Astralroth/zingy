@@ -1,8 +1,9 @@
 //! Data access. The rest of the application only knows [`Database`], which
-//! keeps its data in memory, in SQL Server or in PostgreSQL.
+//! keeps its data in memory, in SQL Server, in PostgreSQL or in MySQL.
 
 mod common;
 mod memory;
+mod mysql;
 mod postgres;
 mod requests;
 mod settings;
@@ -187,6 +188,7 @@ pub enum Database {
     Memory(memory::Store),
     SqlServer(sqlserver::Store),
     Postgres(postgres::Store),
+    MySql(mysql::Store),
 }
 
 /// Calls the same method on whichever store is in use.
@@ -196,6 +198,7 @@ macro_rules! forward {
             Self::Memory(store) => store.$method($($arg),*),
             Self::SqlServer(store) => store.$method($($arg),*).await,
             Self::Postgres(store) => store.$method($($arg),*).await,
+            Self::MySql(store) => store.$method($($arg),*).await,
         }
     };
 }
@@ -212,6 +215,7 @@ impl Database {
                 .await
                 .map(Self::SqlServer),
             Engine::Postgres => postgres::Store::connect(settings).await.map(Self::Postgres),
+            Engine::MySql => mysql::Store::connect(settings).await.map(Self::MySql),
         }
     }
 
@@ -221,6 +225,7 @@ impl Database {
             Self::Memory(_) => None,
             Self::SqlServer(store) => Some(store.for_zingy()),
             Self::Postgres(store) => Some(store.for_zingy()),
+            Self::MySql(store) => Some(store.for_zingy()),
         }
     }
 
@@ -229,6 +234,7 @@ impl Database {
         match settings.engine {
             Engine::SqlServer => sqlserver::Store::drop_database(settings).await,
             Engine::Postgres => postgres::Store::drop_database(settings).await,
+            Engine::MySql => mysql::Store::drop_database(settings).await,
         }
     }
 
@@ -237,6 +243,7 @@ impl Database {
         match self {
             Self::SqlServer(store) => store.slow_query().await,
             Self::Postgres(store) => store.slow_query().await,
+            Self::MySql(store) => store.slow_query().await,
             Self::Memory(_) => Ok(()),
         }
     }
@@ -246,6 +253,7 @@ impl Database {
         match self {
             Self::SqlServer(store) => store.lock_in_order(first, second).await,
             Self::Postgres(store) => store.lock_in_order(first, second).await,
+            Self::MySql(store) => store.lock_in_order(first, second).await,
             Self::Memory(_) => Ok(()),
         }
     }
@@ -255,6 +263,7 @@ impl Database {
         match settings.engine {
             Engine::SqlServer => sqlserver::Store::cut_connections(settings).await,
             Engine::Postgres => postgres::Store::cut_connections(settings).await,
+            Engine::MySql => mysql::Store::cut_connections(settings).await,
         }
     }
 
@@ -403,6 +412,7 @@ impl Database {
             }
             Self::SqlServer(store) => store.remind(by, outbox, emails).await,
             Self::Postgres(store) => store.remind(by, outbox, emails).await,
+            Self::MySql(store) => store.remind(by, outbox, emails).await,
         }
     }
     pub async fn set_emails(&self, user_id: i32, emails: Emails) -> Result<(), WebError> {

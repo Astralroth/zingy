@@ -10,8 +10,10 @@
 //! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
 //! - `Accounts`: who can sign in, their sessions and their pages, with the feature `accounts`.
 //! - `Mailer`: emails through your mail server, with the feature `mail`.
+//! - `Excel`: Excel files for people to download, with the feature `excel`.
 //! - `testing`: tests of your application in a few lines, with the feature `testing`.
 //! - [`auth`]: passwords, session cookies and a limit on attempts.
+//! - [`set_language`]: everything that Zingy says, in Spanish.
 //! - [`mount`]: adds the static assets, basic security and request logs to your routes.
 
 /// Builds the examples of the guide.
@@ -48,6 +50,8 @@ pub mod components;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod database;
 mod error;
+#[cfg(feature = "excel")]
+mod excel;
 mod fields;
 mod hx;
 #[cfg(all(
@@ -55,6 +59,7 @@ mod hx;
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub mod jobs;
+mod language;
 mod live;
 mod log;
 #[cfg(feature = "mail")]
@@ -85,6 +90,8 @@ pub use client::ClientIp;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use database::Database;
 pub use error::WebError;
+#[cfg(feature = "excel")]
+pub use excel::{Cell, Excel};
 pub use fields::{Choice, Fields, FormTexts, Input, valid_email};
 pub use hx::{Actions, HtmxRequest, Hx};
 #[cfg(all(
@@ -92,6 +99,7 @@ pub use hx::{Actions, HtmxRequest, Hx};
     any(feature = "postgres", feature = "mysql", feature = "sqlserver")
 ))]
 pub use jobs::Jobs;
+pub use language::{Language, set_language};
 pub use live::Live;
 pub use log::Actor;
 #[cfg(feature = "mail")]

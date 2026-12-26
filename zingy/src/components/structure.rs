@@ -1,6 +1,7 @@
 //! Components that lay out a page: its notices, its menus and its parts.
 
 use super::{Countdown, Details, Tone};
+use crate::language::say;
 use maud::{Html, html};
 
 /// Several things of which only one is open at a time, such as frequent questions. Works
@@ -165,7 +166,10 @@ impl SplitView {
             url: url.into(),
             items: Vec::new(),
             chosen: None,
-            texts: ["← Back".into(), "Choose one to see it here.".into()],
+            texts: [
+                say("← Back", "← Volver").into(),
+                say("Choose one to see it here.", "Elige uno para verlo aquí.").into(),
+            ],
         }
     }
     /// Adds one to the list. The whole of it is a link: it can't have others inside.
@@ -258,7 +262,7 @@ impl Banner {
             countdown: None,
             link: None,
             closable: None,
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     /// Adds the time left after the text.

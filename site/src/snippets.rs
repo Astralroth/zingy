@@ -4,7 +4,7 @@
 use axum::{
     Form, Router,
     extract::Path,
-    http::StatusCode,
+    http::{StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::get,
@@ -164,17 +164,23 @@ fn live_site() -> Site {
 }
 
 fn own_look() -> Site {
-    Site::new("Orders").stylesheet("/app.css")
+    Site::new("Orders").stylesheet("/theme.css")
 }
 
-fn in_spanish() -> Site {
-    Site::new("Pedidos")
-        .lang("es")
-        .menu_text("Menú")
-        .skip_text("Ir al contenido")
-        .cancel_text("Cancelar")
+fn own_theme(routes: Router) -> Router {
+    let css = [(header::CONTENT_TYPE, "text/css; charset=utf-8")];
+    let theme = include_str!("../../zingy/examples/theme.css");
+    routes.route("/theme.css", get(async move || (css, theme)))
+}
+
+fn in_french() -> Site {
+    Site::new("Commandes")
+        .lang("fr")
+        .menu_text("Menu")
+        .skip_text("Aller au contenu")
+        .cancel_text("Annuler")
         .error_texts(ErrorTexts {
-            offline: "No se puede conectar con el servidor.".into(),
+            offline: "Le serveur ne répond pas.".into(),
             ..ErrorTexts::default()
         })
 }

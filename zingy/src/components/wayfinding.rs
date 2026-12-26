@@ -1,4 +1,5 @@
 use super::{Button, Checkbox, Menu};
+use crate::language::say;
 use maud::{Html, html};
 
 /// Button for what is done most often, joined to a menu with the alternatives. The `id`,
@@ -13,7 +14,7 @@ impl SplitButton {
     pub fn new(id: impl Into<String>, button: Button) -> Self {
         Self {
             button,
-            menu: Menu::new(id, "").label("More options"),
+            menu: Menu::new(id, "").label(say("More options", "Más opciones")),
         }
     }
     /// Adds an alternative to the menu.
@@ -51,7 +52,7 @@ impl Default for BackToTop {
 
 impl BackToTop {
     pub fn new() -> Self {
-        Self("Back to top".into())
+        Self(say("Back to top", "Volver arriba").into())
     }
     /// What it does, for screen readers and on hover.
     pub fn label(mut self, text: impl Into<String>) -> Self {
@@ -99,11 +100,11 @@ impl Shortcuts {
         Self {
             items: Vec::new(),
             texts: [
-                "Keyboard shortcuts".into(),
-                "Show the shortcuts".into(),
-                "Use the shortcuts".into(),
+                say("Keyboard shortcuts", "Atajos de teclado").into(),
+                say("Show the shortcuts", "Ver los atajos").into(),
+                say("Use the shortcuts", "Usar los atajos").into(),
             ],
-            close_label: "Close".into(),
+            close_label: say("Close", "Cerrar").into(),
         }
     }
     /// Goes to another page.
