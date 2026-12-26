@@ -20,12 +20,17 @@ impl Limit {
     /// With a database, it is shared. Never change the name: the other copies can have an older
     /// version.
     pub fn new(shared: Option<&Database>, name: &str, max: u32) -> Self {
+        Self::every(shared, name, max, WINDOW)
+    }
+
+    /// With another window. As the name, the other copies need the same one.
+    pub fn every(shared: Option<&Database>, name: &str, max: u32, window: Duration) -> Self {
         match shared {
             Some(db) => {
                 let name = format!("zingy accounts {name}");
-                Self::Shared(SharedAttempts::new(db.clone(), name, max, WINDOW))
+                Self::Shared(SharedAttempts::new(db.clone(), name, max, window))
             }
-            None => Self::Own(Attempts::new(max, WINDOW)),
+            None => Self::Own(Attempts::new(max, window)),
         }
     }
 

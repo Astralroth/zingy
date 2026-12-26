@@ -56,6 +56,7 @@ const SOURCES: [(&str, &str); 52] = sources![
     "testing",
     "accounts",
     "accounts/pages",
+    "accounts/second_step",
     "jobs",
     "statements",
     "mail",
@@ -109,7 +110,7 @@ pub static ENTRIES: LazyLock<Vec<Entry>> = LazyLock::new(|| {
                 "auth/shared" | "database" | "migrations" => {
                     Some("Needs the feature `postgres`, `mysql` or `sqlserver`.")
                 }
-                "accounts" | "accounts/pages" => {
+                "accounts" | "accounts/pages" | "accounts/second_step" => {
                     Some("Needs the feature `accounts`, and `postgres`, `mysql` or `sqlserver`.")
                 }
                 "jobs" | "statements" => {

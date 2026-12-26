@@ -384,6 +384,20 @@ fn accounts() -> Html {
                 showing the one of `password_link`. "))
             a href="/docs/emails" { "Emails" } " explains the settings."
         }
+        h2 { "A second step to sign in" }
+        (text("With `second_step`, signing in also asks for the code of an authenticator app. Whoever wants it \
+            sets it up in the page of their account, and those roles have to, before opening anything else:"))
+        (code::rust("let accounts = accounts(db).second_step(SecondStep::required([\"admin\"]).key(key));"))
+        (text("Call it before `protect`, `only` and `routes`. `SecondStep::optional()` leaves it up to each \
+            person. Each one receives ten recovery codes, for when they don't have the app. If they lose those \
+            too, `remove_second_step` takes it away: make sure first that it is them who ask."))
+        (Alert::new("The server has to be able to read the secret of each app. Without a key, whoever copies the \
+            database has them all, and only the passwords are left.", Tone::Warning))
+        p {}
+        (text("The key encrypts them. It is a random text, such as the one that `openssl rand -hex 32` writes, that \
+            you keep out of the database, like in a variable of the environment. Don't lose it: without it, \
+            only the recovery codes work. [`SecondStep`] explains the limits."))
+        (text("In your tests, `start_session` signs someone in without a code."))
         h2 { "Changing an account" }
         (text("`update` changes the name, the email, the role or whether they can sign in. It doesn't leave \
             the application without anybody who manages it, and [`Saved`] says what happened."))
@@ -393,9 +407,11 @@ fn accounts() -> Html {
             .row([html! { code { "/setup" } }, html! { "Create the first account, with its link" }])
             .row([html! { code { "/password" } }, html! { "Choose a password, with its link" }])
             .row([html! { code { "/forgot" } }, html! { "Ask for that link by email, only with " code { "emails" } }])
-            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }]))
+            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }])
+            .row([html! { code { "/login/code" } }, html! { "Ask for the code, only with " code { "second_step" } }])
+            .row([html! { code { "/account/second-step" } }, html! { "Set up the second step, or turn it off" }]))
         p {}
-        (text("Their texts are in [`AccountTexts`], to have them in your language."))
+        (text("Their texts are in [`AccountTexts`] and [`SecondStepTexts`], to have them in your language."))
         h2 { "Your own data about them" }
         (text("Make a table of yours that refers to `zingy_accounts (id)`, a `BIGINT`, and call `prepare` \
             before your migrations. Accounts are deactivated, not deleted, so that what they did still \
