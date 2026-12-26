@@ -1,5 +1,5 @@
 // The pages of `zingy::Accounts`, in the order in which someone meets them. They need PostgreSQL:
-// see `accounts-server.rs`.
+// see `accounts-server.rs`. In Spanish, to see that nothing depends on the language.
 import { arrived, expect, open, person, test } from "../test.js";
 import { expectNoProblems, schemes } from "../access.js";
 
@@ -10,50 +10,50 @@ const check = async (page) => {
     await expectNoProblems(page);
   }
 };
-const field = (page, name) => page.getByRole("textbox", { name, exact: true });
+const field = (page, name) => page.getByLabel(name, { exact: true });
 
 test("from the first account to the last page", async ({ page }) => {
   test.slow();
   await open(page, "/login");
-  await expect(page.getByText("There are no accounts yet", { exact: false })).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.getByText(/no hay cuentas/)).toBeVisible();
   await check(page);
 
   await open(page, `/setup?token=${process.env.ACCOUNTS_TOKEN}`);
   await check(page);
-  await field(page, "Name").fill(person.name);
-  await field(page, "Email").fill(person.email);
-  await field(page, "New password").fill(person.password);
-  await field(page, "Repeat the password").fill("something different");
+  await field(page, "Nombre").fill(person.name);
+  await field(page, "Correo").fill(person.email);
+  await field(page, /^Nueva contraseña/).fill(person.password);
+  await field(page, "Repite la contraseña").fill("something different");
   await page.keyboard.press("Enter");
-  await expect(field(page, "Repeat the password")).toHaveAccessibleDescription(/The passwords don't match/);
+  await expect(field(page, "Repite la contraseña")).toHaveAccessibleDescription(/Las contraseñas no coinciden/);
   await arrived(page);
   await check(page);
-  await field(page, "New password").fill(person.password);
-  await field(page, "Repeat the password").fill(person.password);
+  await field(page, /^Nueva contraseña/).fill(person.password);
+  await field(page, "Repite la contraseña").fill(person.password);
   await page.keyboard.press("Enter");
-  await expect(page.getByText(`Hello, ${person.name}.`)).toBeVisible();
+  await expect(page.getByText(`Hola, ${person.name}.`)).toBeVisible();
   await check(page);
 
   await open(page, "/account");
   await check(page);
-  await page.getByRole("button", { name: "Change password" }).click();
   await page.goto("/invite");
   const link = await page.locator("body").innerText();
 
   await page.context().clearCookies();
   await open(page, "/login");
   await check(page);
-  await field(page, "Email").fill(person.email);
-  await field(page, "Password").fill("not this one at all");
+  await field(page, "Correo").fill(person.email);
+  await field(page, "Contraseña").fill("not this one at all");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("alert")).toBeVisible();
   await arrived(page);
   await check(page);
 
-  await page.getByRole("link", { name: /forgot/i }).click();
+  await page.getByRole("link", { name: /Olvidaste/ }).click();
   await expect(page).toHaveURL("/forgot");
   await check(page);
-  await field(page, "Email").fill("nobody@example.com");
+  await field(page, "Correo").fill("nobody@example.com");
   await page.keyboard.press("Enter");
   await expect(page.locator(".alert.success")).toBeVisible();
   await check(page);

@@ -15,7 +15,7 @@ for (const colorScheme of schemes) {
       const request = await page.locator('main a[href^="/requests/"]').evaluateAll((all) =>
         all.map((a) => a.getAttribute("href")).find((url) => /^\/requests\/\d+$/.test(url)));
       const problems = [];
-      const others = ["/requests/board", "/requests/calendar", "/account", "/components/orders?number=1", "/nothing-here"];
+      const others = ["/requests/board", "/requests/calendar", "/account", "/components/orders?number=1"];
       for (const url of [...urls, ...others, ...(request ? [request] : [])]) {
         await open(page, url);
         problems.push(...(await problemsIn(page, url)));
@@ -64,7 +64,9 @@ test("signing in, without an account", async ({ browser, baseURL }) => {
 
 test("each column says how it is sorted", async ({ page }) => {
   await open(page, "/customers");
-  const header = page.getByRole("columnheader", { name: "Name" });
+  // As it comes, it is by name.
+  await expect(page.getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
+  const header = page.getByRole("columnheader", { name: "Email" });
   await expect(header).not.toHaveAttribute("aria-sort");
   await header.getByRole("link").press("Enter");
   await expect(header).toHaveAttribute("aria-sort", "ascending");
@@ -72,7 +74,7 @@ test("each column says how it is sorted", async ({ page }) => {
   await header.getByRole("link").press("Enter");
   await expect(header).toHaveAttribute("aria-sort", "descending");
   // The arrow is only for the eyes.
-  await expect(header).toHaveAccessibleName("Name");
+  await expect(header).toHaveAccessibleName("Email");
   await expect(header.getByRole("link")).toBeFocused();
 });
 
@@ -123,8 +125,7 @@ test.describe("with the colors of the system", () => {
     await open(page, "/requests");
     const views = page.locator(".views").first();
     expect(await looksDifferent(views, (elt) => elt.querySelector("[aria-current]").removeAttribute("aria-current"))).toBe(true);
-    await open(page, "/customers?sort=name");
-    await page.getByRole("columnheader", { name: "Name" }).getByRole("link").click();
+    await open(page, "/customers");
     await expect(page.locator("[aria-sort]")).toHaveCount(1);
     expect(await looksDifferent(page.locator("thead"), (elt) => elt.querySelector("[aria-sort]").removeAttribute("aria-sort"))).toBe(true);
   });

@@ -96,7 +96,8 @@ for (const colorScheme of schemes) {
       const part = await example(page, "lazy");
       const line = part.locator(".outline").first();
       await expect(line).toBeVisible();
-      expect(await looksDifferent(part, (elt) => elt.querySelector(".outline").style.setProperty("visibility", "hidden"))).toBe(true);
+      const color = (elt) => getComputedStyle(elt).backgroundColor;
+      expect(await line.evaluate(color)).not.toBe(await page.locator("body").evaluate(color));
     });
   });
 }
@@ -147,7 +148,7 @@ const cutTexts = (page) =>
         const at = box.getBoundingClientRect();
         const isOut = ((cuts(overflowX) || holds) && (left < at.left - 1 || right > at.right + 1)) ||
           ((cuts(overflowY) || holds) && (top < at.top - 1 || bottom > at.bottom + 1));
-        if (isOut) found.push(`${box.tagName}.${box.className}: ${text.data.trim().slice(0, 60)}`);
+        if (isOut) found.push(`${box.tagName}.${box.getAttribute("class")}: ${text.data.trim().slice(0, 60)}`);
         // From here on, it is reached by moving it.
         if ([overflowX, overflowY].includes("auto")) break;
       }

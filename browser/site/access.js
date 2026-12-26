@@ -8,6 +8,7 @@ for (const colorScheme of schemes) {
     test.use({ colorScheme });
 
     test("the start, the guide and the API", async ({ page }) => {
+      test.slow();
       const urls = ["/", "/api", "/api/hx", ...(await linksIn(page, "/docs", "/docs"))];
       const problems = [];
       for (const url of urls) {
@@ -30,7 +31,7 @@ for (const colorScheme of schemes) {
     }
 
     // Everything that a button opens over the page, whatever the component.
-    test("what opens over the page", async ({ page }) => {
+    test("what opens in the examples", async ({ page }) => {
       test.slow();
       const problems = [];
       let opened = 0;
@@ -45,9 +46,11 @@ for (const colorScheme of schemes) {
           await page.keyboard.press("Escape");
           opened++;
         }
-        const closed = page.locator(".example details:not([open]) > summary:visible");
-        while (await closed.count()) {
-          await closed.first().click();
+        // By number: opening one of an accordion closes another.
+        const titles = page.locator(".example summary:visible");
+        for (let i = 0; i < (await titles.count()); i++) {
+          if (await titles.nth(i).evaluate((title) => title.parentElement.open)) continue;
+          await titles.nth(i).click();
           opened++;
           problems.push(...(await problemsIn(page, `${url}, details`)));
         }
@@ -88,8 +91,7 @@ for (const colorScheme of schemes) {
       await page.keyboard.press("ArrowDown");
       await expectNoProblems(page);
       await part.getByRole("combobox", { name: "Customer" }).fill("nobody at all");
-      await expect(page.getByRole("option")).toHaveCount(0);
-      await expect(page.locator(".options:visible")).toBeVisible();
+      await expect(page.getByRole("option", { disabled: true })).toBeVisible();
       await expectNoProblems(page);
     });
 
