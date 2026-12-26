@@ -31,7 +31,7 @@ use std::{
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{Email, Live, Mailer, mail::MailSettings, prelude::*};
+use zingy::{Email, Live, Mailer, Metrics, mail::MailSettings, prelude::*};
 
 #[derive(Clone)]
 struct AppState {
@@ -231,9 +231,25 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         sending = Some(outbox.start());
         state.outbox = Some(outbox);
     }
+    // Without a token, nobody can ask for them.
+    let token = std::env::var("METRICS_TOKEN").unwrap_or_default();
+    let metrics = match token.as_str() {
+        "" => None,
+        token if token.len() >= 16 && token.bytes().all(|b| b.is_ascii_graphic()) => {
+            Some(Metrics::new(token))
+        }
+        _ => return Err("METRICS_TOKEN needs 16 characters or more, without spaces".into()),
+    };
     let reminders = tokio::spawn(requests::reminders::keep_sending(state.clone()));
     let live = state.live.clone();
-    let served = zingy::serve(routes(state), &format!("{host}:{port}")).await;
+    let mut routes = routes(state.clone());
+    if let Some(mut metrics) = metrics {
+        if let Some(db) = state.db.for_zingy() {
+            metrics = metrics.database(&db);
+        }
+        routes = metrics.measuring(routes).merge(metrics.routes());
+    }
+    let served = zingy::serve(routes, &format!("{host}:{port}")).await;
     reminders.abort();
     live.finish().await;
     if let Some(sending) = sending {

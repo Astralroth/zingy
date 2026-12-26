@@ -5,6 +5,7 @@
 //! - [`Hx`]: typed htmx attributes.
 //! - [`Actions`]: toasts and events the server sends to the browser.
 //! - [`Live`]: what someone changes, also in the pages that other people have open.
+//! - [`Metrics`]: how many requests there are, how long they take and how many fail.
 //! - [`Site`]: the layout shared by every page.
 //! - `Migrations`: the tables of your application, with the feature of its database.
 //! - `Jobs`: work done in the background that survives a restart, with the feature `jobs`.
@@ -64,9 +65,11 @@ mod live;
 mod log;
 #[cfg(feature = "mail")]
 pub mod mail;
+mod metrics;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod migrations;
 mod security;
+mod serve;
 mod site;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 mod statements;
@@ -101,6 +104,7 @@ pub use live::Live;
 pub use log::Actor;
 #[cfg(feature = "mail")]
 pub use mail::{Email, Mailer};
+pub use metrics::Metrics;
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
 pub use migrations::Migrations;
 pub use site::{ErrorTexts, Site};
@@ -125,16 +129,20 @@ pub fn mount(routes: Router) -> Router {
 
 /// Serves requests until Ctrl+C is pressed or, on Linux, until the system asks it to close, as
 /// systemd and Docker do. The requests being answered finish first.
+///
+/// It closes the connections that say nothing: the ones that don't send a whole request, without
+/// counting its content, in 30 seconds, or another one in 3 minutes, and the ones that stop for a
+/// minute in the middle of a file. On the internet, still put a proxy in front, for HTTPS and for
+/// whoever opens thousands of them. It speaks HTTP/1.1, as the proxies do with what is behind.
 pub async fn serve(routes: Router, address: &str) -> std::io::Result<()> {
     let listener = tokio::net::TcpListener::bind(address).await?;
     tracing::info!("Listening on http://{}", listener.local_addr()?);
-    let app = mount(routes).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            asked_to_close().await;
-            live::close();
-        })
-        .await
+    let closing = async {
+        asked_to_close().await;
+        live::close();
+    };
+    serve::run(listener, mount(routes), serve::Waits::default(), closing).await;
+    Ok(())
 }
 
 /// Waits for Ctrl+C, or for the signal that systemd and Docker send.

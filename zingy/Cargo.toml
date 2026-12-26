@@ -40,6 +40,8 @@ flate2 = { version = "1.1", default-features = false, features = ["rust_backend"
 futures-util = { version = "0.3", default-features = false }
 getrandom = "0.4"
 hmac = { version = "0.13", optional = true }
+hyper = { version = "1.10", features = ["http1", "server"] }
+hyper-util = { version = "0.1.20", features = ["service", "tokio"] }
 httpdate = { version = "1", optional = true }
 lettre = { version = "0.11.26", optional = true, default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-native-tls"] }
 maud.workspace = true
@@ -58,6 +60,7 @@ tracing = "0.1"
 [dev-dependencies]
 axum = { workspace = true, features = ["multipart"] }
 serde.workspace = true
+tokio = { workspace = true, features = ["io-util"] }
 tower.workspace = true
 # To open the Excel files, in the tests. It is the one that writes them.
 zip = { version = "9", default-features = false, features = ["deflate"] }

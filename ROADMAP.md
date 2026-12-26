@@ -80,9 +80,9 @@ So that a second application doesn't begin by copying the demo.
 - [x] The demo with several copies: its link of the first account, its limits and its live updates
       are in the database.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
-- [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
-- [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
-- [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
+- [x] Load tests, with the numbers published in `docs/performance.md`. The tool is in `load/`.
+- [x] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
+- [x] Figures for monitoring, besides `/health`: response times, errors and connections in use.
 - [ ] Scripts and styles by parts, so that a page only loads those of its components.
 - [ ] Scan attached files for viruses, or keep them outside the database.
 - [ ] A security review by someone who hasn't written the code.

@@ -396,7 +396,8 @@ fn accounts() -> Html {
         (code::rust("let accounts = accounts(db).second_step(SecondStep::required([\"admin\"]).key(key));"))
         (text("Call it before `protect`, `only` and `routes`. `SecondStep::optional()` leaves it up to each \
             person. Each one receives ten recovery codes, for when they don't have the app. If they lose those \
-            too, `remove_second_step` takes it away: make sure first that it is them who ask."))
+            too, `remove_second_step` takes it away: make sure first that it is them who ask.\n\nWith `emails`, \
+            each person is told when theirs is turned on, turned off or removed, in case it wasn't them."))
         (Alert::new("The server has to be able to read the secret of each app. Without a key, whoever copies the \
             database has them all, and only the passwords are left.", Tone::Warning))
         p {}
@@ -682,6 +683,13 @@ fn deploying() -> Html {
         (code::plain("sudo -u postgres pg_dump --format=custom tasks > tasks.dump\n\n# On another computer, with the same user and an empty database:\nsudo -u postgres pg_restore --exit-on-error --dbname=tasks < tasks.dump", "Terminal"))
         (text("Keep `/etc/tasks.env` too, somewhere safe. And start the copy without `SMTP_HOST`, or it will send \
             again the emails that were waiting."))
+        h2 { "Watching it" }
+        (text("[`Metrics`] says how many requests there are, how long they take, how many fail and how many \
+            connections of the database are in use. They are in `/metrics`, for Prometheus or whatever reads \
+            its format, and only for whoever has the token:"))
+        (code::rust("let metrics = Metrics::new(std::env::var(\"METRICS_TOKEN\")?).database(&db);\nlet routes = metrics.measuring(routes).merge(metrics.routes());"))
+        (text("The token is a random text, such as the one of `openssl rand -hex 32`. Add yours with `gauge`, such \
+            as how many orders wait. With several copies, ask each one, and not the proxy."))
         h2 { "Several on the same server" }
         (text("Each one needs its own port. It is in `src/main.rs`, in the call to `zingy::serve`, and in the Caddyfile."))
     }
@@ -695,6 +703,7 @@ fn security() -> Html {
             li { "Requests that change something are rejected if they come from another site." }
             li { "The page only runs the scripts of its own server, never those written inside the HTML." }
             li { "The reason of an error goes to the log, never to the browser." }
+            li { "The connections that say nothing are closed, so that they don't take the place of others." }
         }
         h2 { "People who sign in" }
         p { "The chapter " a href="/docs/accounts" { "Accounts" } " has them ready, with their pages." }
