@@ -72,10 +72,11 @@ async fn home(State(accounts): State<Accounts>, me: Account) -> Html {
 }
 
 /// The link that someone new would receive.
-async fn invite(State(accounts): State<Accounts>) -> Result<String, WebError> {
+async fn invite(State(accounts): State<Accounts>) -> Result<Html, WebError> {
     let person = accounts
         .create("Eva", "eva@example.com", "editor")
         .await?
         .ok_or(WebError::NotFound)?;
-    accounts.password_link(person.id).await
+    let link = accounts.password_link(person.id).await?;
+    Ok(html! { (link) })
 }

@@ -9,6 +9,8 @@ export const watch = (page) => {
   page.on("pageerror", (error) => problems.push(`${page.url()}: ${error}`));
   page.on("console", (message) => {
     if (!["error", "warning"].includes(message.type())) return;
+    // Firefox, about what Playwright itself does.
+    if (message.text().includes("debugger eval code")) return;
     problems.push(`${page.url()}: ${message.text()} (${message.location().url})`);
   });
   return problems;
@@ -42,6 +44,13 @@ export const open = async (page, url) => {
 // What has just arrived does nothing yet: htmx prepares it 20 ms later. Nobody is that fast, except
 // a test, so this goes before pressing something that arrived or changed.
 export const arrived = (page) => expect(page.locator(".htmx-added")).toHaveCount(0);
+
+// Presses where something is seen. For what goes inside a closed <details> and is seen all the same:
+// Playwright believes that it is hidden in WebKit.
+export const pressAt = async (part) => {
+  const { x, y, width, height } = await part.boundingBox();
+  await part.page().mouse.click(x + width / 2, y + height / 2);
+};
 
 // The example of a component, which is the first thing in its page.
 export const example = async (page, name) => {

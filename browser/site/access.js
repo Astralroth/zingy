@@ -1,6 +1,6 @@
 // Every page of the site as axe sees it, in light and dark, also with what opens in it.
 import { arrived, componentPages, example, expect, linksIn, open, test } from "../test.js";
-import { expectNoProblems, problemsIn, schemes, spokenIn } from "../access.js";
+import { expectNoProblems, problemsIn, schemes, spokenIn, canListen } from "../access.js";
 
 const parts = 4;
 for (const colorScheme of schemes) {
@@ -164,16 +164,18 @@ test.describe("what is said", () => {
     const part = await example(page, "modal");
     const show = (text) => page.evaluate((text) =>
       document.body.dispatchEvent(new CustomEvent("zingy:toast", { detail: { tone: "danger", text }, bubbles: true })), text);
+    // Without it, at least where each message is: at the end.
     const isSaid = async (text) => (await spokenIn(page)).some(({ name }) => name === text);
+    const expectSaid = async (text, said) => canListen(page) && expect.poll(() => isSaid(text)).toBe(said);
     await show("Outside");
-    await expect.poll(() => isSaid("Outside")).toBe(true);
+    await expectSaid("Outside", true);
     await part.getByRole("button", { name: "Open", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Desk lamp" });
     await expect(dialog).toBeVisible();
     // The browser hides from screen readers everything that is behind it.
-    expect(await isSaid("Outside")).toBe(false);
+    await expectSaid("Outside", false);
     await show("Inside");
-    await expect.poll(() => isSaid("Inside")).toBe(true);
+    await expectSaid("Inside", true);
     await expect(dialog.getByRole("status")).toHaveText("Inside");
     await page.keyboard.press("Escape");
     await expect(page.locator("#toasts").getByText("Inside")).toBeVisible();
@@ -212,13 +214,15 @@ test.describe("what is said", () => {
     await expect(part.getByRole("rowheader", { name: "Cash" })).toBeHidden();
 
     part = await example(page, "side-nav");
-    await expect(part.getByRole("link", { name: "Summary" })).toHaveAttribute("aria-current", "page");
+    // Playwright believes that its links are hidden in WebKit: its <details> is closed.
+    await expect(part.locator("a", { hasText: "Summary" })).toHaveAttribute("aria-current", "page");
 
     part = await example(page, "checkbox");
     await part.getByRole("switch", { name: "Quiet hours" }).press("Space");
     await expect(part.getByRole("switch", { name: "Quiet hours", checked: true })).toBeVisible();
 
     // The browser says by itself whether the menu of a button is open.
+    if (!canListen(page)) return;
     part = await example(page, "menu");
     const states = async () => {
       const client = await page.context().newCDPSession(page);

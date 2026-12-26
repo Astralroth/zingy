@@ -33,10 +33,12 @@ What is already written, tested where it will be used.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer. Done with PostgreSQL, between containers.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
-      Tried with an emulated phone and, in part, with WebKitGTK.
+      Tried with an emulated phone, and the browser tests also pass with Playwright's Firefox and
+      WebKit, which aren't the ones that people have.
 - [ ] Say which versions of each browser it needs, after checking them.
 - [x] What a machine can check of accessibility: axe on the components and main pages, only the
-      keyboard, emulated high contrast, less movement, zoom and text spacing. Only with Chromium.
+      keyboard, emulated high contrast, less movement, zoom and text spacing. What a screen
+      reader is given, only with Chromium.
 - [ ] A person with a screen reader and with the high contrast of a real Windows, starting with
       forms, tables, menus and dialogs.
 - [x] Browser tests for what the scripts do, in `browser/`, also with a finger, on paper and with the

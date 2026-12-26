@@ -1,6 +1,6 @@
 // Everything can be reached with Tab, and it is seen where the focus is.
 import { componentPages, expect, open, test } from "../test.js";
-import { spokenIn, stopsIn } from "../access.js";
+import { canListen, spokenIn, stopsIn } from "../access.js";
 
 const parts = 3;
 for (let part = 0; part < parts; part++) {
@@ -45,12 +45,16 @@ for (let part = 0; part < parts; part++) {
   });
 }
 
-test("the keyboard reaches the menu at the side, and screen readers too", async ({ page }) => {
+test("the keyboard reaches the menu at the side, and screen readers too", async ({ page, browserName }) => {
   await open(page, "/components/menu");
   // Closed for the browser, although its content is seen.
   await expect(page.locator(".side-nav > details")).not.toHaveAttribute("open");
   await page.getByRole("main").focus();
-  await page.keyboard.press("Tab");
+  // In Safari, the links have a key of their own.
+  const key = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(key);
+  // Firefox stops first at what can be scrolled.
+  if (await page.locator(".side-nav").evaluate((nav) => nav === document.activeElement)) await page.keyboard.press(key);
   await expect(page.locator(".side-nav a").first()).toBeFocused();
-  expect(await spokenIn(page)).toContainEqual({ role: "link", name: "SplitButton" });
+  if (canListen(page)) expect(await spokenIn(page)).toContainEqual({ role: "link", name: "SplitButton" });
 });

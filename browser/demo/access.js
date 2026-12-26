@@ -119,7 +119,8 @@ test("whoever only uses the keyboard adds a category", async ({ page }) => {
 });
 
 test.describe("with the colors of the system", () => {
-  test.use({ contextOptions: { forcedColors: "active" } });
+  // As in `site/seeing.js`, for the pictures in WebKit.
+  test.use({ contextOptions: { forcedColors: "active" }, bypassCSP: true });
 
   test("the view chosen and the order are seen", async ({ page }) => {
     await open(page, "/requests");

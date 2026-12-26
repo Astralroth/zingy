@@ -1,4 +1,4 @@
-import { arrived, example, expect, open, test, toast } from "../test.js";
+import { arrived, example, expect, open, pressAt, test, toast } from "../test.js";
 
 test("choosing rows of a table", async ({ page }) => {
   const part = await example(page, "table");
@@ -54,7 +54,7 @@ test("removing a filter changes its form", async ({ page }) => {
 test("the filters at the side are sent at once", async ({ page }) => {
   const part = await example(page, "facets");
   const request = page.waitForRequest(/\/products/);
-  await part.getByRole("checkbox", { name: /People/ }).check();
+  await pressAt(part.getByLabel(/People/));
   expect(new URL((await request).url()).searchParams.getAll("area")).toEqual(["it", "hr"]);
 });
 
@@ -149,6 +149,6 @@ test.describe("tasks", () => {
 
 test("a link that only a real application has says so", async ({ page }) => {
   const part = await example(page, "facets");
-  await part.getByRole("link", { name: /Up to/ }).click();
+  await pressAt(part.locator("a", { hasText: /Up to/ }));
   await expect(toast(page, "nothing was saved")).toBeVisible();
 });
