@@ -212,7 +212,8 @@ always download them instead of opening them. They are not scanned for viruses.
 ## Deployment
 
 See [deploy/README.md](deploy/README.md) to run it on an internal network, on the internet or
-both.
+both. The guide has a chapter, [Deploying](https://astralroth.github.io/zingy/docs/deploying), for the
+projects that `cargo zingy new` creates.
 
 ## Operation
 
@@ -226,8 +227,9 @@ secrets. A proxy in front of the application should leave it out of its logs too
 What someone changes appears in the lists that other people have open. `Live` sends the names of
 the events in `Actions` to every page, and each one asks again for what it shows, so nobody sees
 more than they should. It waits while someone is typing or choosing rows, and pages in hidden
-tabs catch up when they are shown again. It only reaches people who use the same process: with
-several copies of the application, each one tells its own.
+tabs catch up when they are shown again. `Live::new` only reaches people who use the same process, as
+in the demo. With `Live::shared`, it also reaches the other copies of the application, through the
+database.
 
 ## Creating a project
 

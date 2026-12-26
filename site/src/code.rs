@@ -50,7 +50,7 @@ fn block(code: &str, title: Option<&str>, colors: bool) -> Html {
         figure."code-block source" {
             @if let Some(title) = title { figcaption { (title) } }
             button.button.neutral type="button" data-copied="Copied." { "Copy" }
-            pre tabindex="0" role="region" aria-label=(title.unwrap_or("Code")) {
+            pre tabindex="0" role="group" aria-label=(title.unwrap_or("Code")) {
                 code {
                     @if colors { @for (kind, text) in parts(code) {
                         @if kind.is_empty() { (text) } @else { span class=(kind) { (text) } }

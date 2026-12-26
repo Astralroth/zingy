@@ -1,5 +1,24 @@
 # HTTPS in front of Zingy, with Caddy (https://caddyserver.com).
 # It must run on the same computer as Zingy.
+#
+# 1. Copy it to /etc/caddy/Caddyfile, in place of the one that Caddy brings, and change
+#    customers.example.com. In Windows, it can be in any folder.
+# 2. Check it and apply it:
+#      sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
+
+# If Zingy is stopped, Caddy logs the whole address and the previous page: without this,
+# password links would be there too.
+{
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp \?.* ""
+				request>headers>Referer delete
+			}
+		}
+	}
+}
 
 # The pages. Zingy sends its own scripts and styles already compressed. Without this list, Caddy
 # also compresses text/event-stream, and old versions hold back what other people change.

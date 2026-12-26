@@ -276,6 +276,21 @@ impl Transaction<'_> {
             }
         }
     }
+
+    async fn number(&mut self, sql: &str, values: &[Value<'_>]) -> Result<i64, String> {
+        let rows = match self.0 {
+            #[cfg(feature = "mysql")]
+            Kind::MySql(_) => {
+                self.change(sql, values).await?;
+                let last = "SELECT CAST(LAST_INSERT_ID() AS SIGNED) AS number";
+                self.rows(last, &[]).await?
+            }
+            #[allow(unreachable_patterns)] // With only MySQL.
+            _ => self.rows(sql, values).await?,
+        };
+        let row = rows.first().ok_or("the database returned no number")?;
+        row.number("number")
+    }
 }
 
 /// What a query returns, by the name of each column.
@@ -351,4 +366,38 @@ pub(crate) async fn change(
         }
     })
     .await
+}
+
+/// Runs a statement that leaves a number in a row, whether it was there or not, and returns that
+/// number. Nobody else can come in between.
+///
+/// It is the column `number` of what the statement returns. MySQL can't return it: there, the
+/// statement gives it to `LAST_INSERT_ID`, which keeps it for its connection.
+pub(crate) async fn number(
+    db: &Database,
+    sql: &str,
+    values: &[Value<'_>],
+) -> Result<i64, WebError> {
+    // What the drivers keep while they work is large.
+    Box::pin(async {
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let mut pooled = Pooled::get(db).await?;
+            match pooled.connection().number(sql, values).await {
+                Err(error) if tries < 3 && deadlock(&error) => {}
+                result => return result.map_err(WebError::Internal),
+            }
+        }
+    })
+    .await
+}
+
+/// A database that never answers would stop whoever asks.
+pub(crate) async fn limited<T>(
+    limit: Duration,
+    answer: impl Future<Output = Result<T, WebError>>,
+) -> Result<T, WebError> {
+    let answer = tokio::time::timeout(limit, Box::pin(answer)).await;
+    answer.unwrap_or_else(|_| Err(WebError::Busy("the database doesn't answer".into())))
 }

@@ -14,8 +14,9 @@ not optional: without it, browsers don't keep the session.
 1. Build the program:
    - Windows: `package.ps1` leaves a `.zip` in `dist/` with everything the server needs.
    - Linux: `cargo build --release -p demo`, on the same system it will run on. It is
-     `target/release/demo`. Rename it to `zingy`.
-2. Put the settings next to it, based on `.env.example`:
+     `target/release/demo`. Rename it to `zingy`. [What it needs](#on-linux) is below.
+2. Fill in the settings, based on `.env.example`. In Windows, in the file `.env` next to the
+   program; on Linux, in `/etc/zingy.env`, and without `LOG_DIR`:
    - `PUBLIC_URL`, with the final address, such as `https://customers.example.com`.
    - A database that already exists and its own login, never `sa`, `postgres` or `root`. In SQL
      Server, the login needs `db_datareader`, `db_datawriter` and `db_ddladmin` in that database.
@@ -23,7 +24,8 @@ not optional: without it, browsers don't keep the session.
      `CREATE DATABASE zingy OWNER zingy ENCODING 'UTF8' TEMPLATE template0`. In MySQL, with
      `DB_ENGINE=mysql`, see [below](#mysql).
    - Without `SAMPLE_DATA`, so that there are no made-up customers.
-3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux.
+3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux. In Windows, the
+   program needs a folder of its own, such as `C:\zingy`: only administrators can change it from then on.
 4. Set up one proxy, on the same computer:
 
    | Proxy | Files | Certificate |
@@ -36,9 +38,105 @@ not optional: without it, browsers don't keep the session.
 5. Open the setup link to create the first account. It is in the log: the
    `logs` folder on Windows, `journalctl -u zingy` on Linux.
 6. Schedule a backup, and try restoring a copy before you need it: `backup-sqlserver.ps1`,
-   `pg_dump --format=custom` in PostgreSQL, or `mysqldump` in MySQL, [as below](#mysql). The copy also has the emails that were waiting then,
+   `backup-postgres.sh`, whose first lines say how to schedule it, or `mysqldump` in MySQL,
+   [as below](#mysql). The copy also has the emails that were waiting then,
    and doesn't know what was sent later: try it without `SMTP_HOST`, or it will send emails and
    reminders again.
+
+## On Linux
+
+Tried on Ubuntu 24.04, with systemd. Other systems change the names of the packages.
+
+To build it, install Rust from [rustup.rs](https://rustup.rs), a C compiler and the headers of
+OpenSSL. The server needs none of them, only the same system or a newer one:
+
+```sh
+sudo apt install build-essential pkg-config libssl-dev
+cargo build --release -p demo
+```
+
+The database and its user, in PostgreSQL, on its own computer:
+
+```sh
+sudo -u postgres createuser --pwprompt zingy
+sudo -u postgres createdb --owner=zingy --encoding=UTF8 --template=template0 zingy
+```
+
+If it isn't the computer of Zingy, the connection is always encrypted and its certificate is
+checked. So PostgreSQL needs `ssl = on` and a certificate with the name that you write in `DB_HOST`.
+If your own authority signed it, copy that one, ending in `.crt`, to
+`/usr/local/share/ca-certificates/` in the server of Zingy, and run `sudo update-ca-certificates`.
+
+The program, its settings and the service:
+
+```sh
+sudo install -D target/release/demo /opt/zingy/zingy
+sudo install -m 600 .env.example /etc/zingy.env
+sudo nano /etc/zingy.env
+sudo install -m 644 deploy/zingy.service /etc/systemd/system/zingy.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now zingy
+sudo journalctl -u zingy
+```
+
+The log must say `Using PostgreSQL` and `Listening on http://127.0.0.1:3000`. If it says
+`Using sample data in memory`, `DB_HOST` is missing and nothing is kept. If something is wrong, it
+says what and tries again every 5 seconds.
+
+Reminders are sent from 8 to 20 in the time zone of the server, which is often UTC. To use another
+one, add it to `/etc/zingy.env`, such as `TZ='America/Santiago'`, and restart Zingy. It needs the
+package `tzdata`: without it, the time is still UTC and nothing says so.
+
+### Emails and lost passwords
+
+The program has two commands for whoever manages the server. They need the same settings, which
+only the service reads, so start them like this:
+
+```sh
+sudo systemd-run --quiet --pipe --wait --collect -p DynamicUser=yes \
+  -p EnvironmentFile=/etc/zingy.env /opt/zingy/zingy test-email you@example.com
+```
+
+With `reset-password you@example.com` at the end, it writes a link to choose another password. In
+Windows, open a terminal as administrator in the folder of the program:
+`.\zingy.exe test-email you@example.com`.
+
+## Updating, and going back
+
+A new version updates its tables when it starts, so make a backup first. On Linux, with the new
+program already built:
+
+```sh
+sudo cp /opt/zingy/zingy /opt/zingy/zingy.before
+sudo install target/release/demo /opt/zingy/zingy
+sudo systemctl restart zingy
+```
+
+The requests in progress finish first, the proxy answers 502 for about a second, and nobody has to
+sign in again.
+
+To go back, `sudo mv /opt/zingy/zingy.before /opt/zingy/zingy` and restart it again. The tables stay
+as the new version left them. The previous one works with what was only added; if it doesn't,
+restore the backup, which loses what was saved since then.
+
+In Windows, as administrator: `Stop-ScheduledTask Zingy`, `Disable-ScheduledTask Zingy`, keep a
+copy of `zingy.exe`, replace it and run `install-windows.ps1` again.
+
+## Restoring a backup
+
+In PostgreSQL, on another computer with the same version or a newer one. Create the user and the
+database as [above](#on-linux), with the same names, and then:
+
+```sh
+sudo -u postgres pg_restore --exit-on-error --single-transaction \
+  --dbname=zingy < zingy-20261225-033000.dump
+```
+
+It has the accounts, the requests, the attached files and the emails that were waiting. It doesn't
+have `/etc/zingy.env`: keep it somewhere safe too. To try the copy, start Zingy there with its own
+settings, without `SMTP_HOST`, and sign in with an account of yours.
+
+## Watching it
 
 The log has a line per request, with the address and the number of the user, and also failed
 sign-ins and changes to users.

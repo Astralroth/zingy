@@ -1,12 +1,30 @@
 # Changes
 
-## Next
+## 0.4.0
 
-- The scripts and styles are sent compressed to the browsers that accept it, without needing a proxy: 62 KB instead of 234.
+To upgrade, write `zingy = "0.4"` in `Cargo.toml`. Nothing has been removed or has changed its signature. With `Accounts`, `prepare` updates its tables: see the second step.
+
 - Everything that Zingy says in Spanish, with `zingy::set_language(Language::Spanish)` at the start of `main`: components, errors, the pages and emails of the accounts, Excel files and dates. Without it, nothing changes.
 - Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.
-- With high contrast, the charts keep the colors of the system even if the application has its own.
 - Excel files, with the feature `excel`: `Excel` makes one with typed columns (`Cell`) and answers with it as a download. What people write is never a formula, and there is a limit of rows.
+- A second step to sign in, with an authenticator app: `Accounts::second_step(SecondStep::optional())`, or `SecondStep::required(["admin"])` for some roles. With recovery codes, and `Accounts::remove_second_step` for whoever loses everything. Without it, `Accounts` works as before, but `prepare` creates three tables and adds the column `verified` to `zingy_sessions`.
+- Several copies of the application at once: `Live::shared` takes what someone changes to the pages open in the others, through PostgreSQL, MySQL or SQL Server, and `Accounts::share_limits` counts the attempts to sign in of all of them together. For your own limits, `auth::SharedAttempts`. Without them, nothing changes.
+- The scripts and styles are sent compressed to the browsers that accept it, without needing a proxy: 62 KB instead of 234.
+- With the high contrast of Windows, the current page, the selected tab, the option chosen with the arrows, unread notices and what is loading can be told apart.
+- With high contrast, the charts keep the colors of the system even if the application has its own.
+- Screen readers also get the messages that appear while a window is open.
+- Closing a window that came back with errors gives the focus back to the button that opened it, and closing an `Alert` no longer loses it.
+- Whoever asks the browser for larger letters gets them in all the text. If your application sets a size above 16px on `html`, its text grows too.
+- The switch doesn't slide for whoever asks for less movement, and the hours of `Schedule` aren't cut with more space between letters.
+- While the copies are updated one by one, browsers no longer keep the scripts and styles of one version as if they were of another.
+- Fixed: a menu left open closes when a phone is turned.
+- Fixed: a slider, the counter of a text and the limits of two dates agree with what the browser fills in after going back or reloading.
+- Fixed: with a finger, the page behind a window no longer moves.
+- Fixed: replacing a list whose menu had been opened no longer breaks the security policy.
+- Fixed: on paper, heatmaps and chosen options keep their colors, charts aren't cut between pages, and the lines of `Schedule` no longer appear over the first page.
+- Fixed: with high contrast, the current step of `Steps` is told apart in every typeface.
+- Fixed: in Firefox and Safari, reloading a page no longer leaves an `Autocomplete` empty but sending what had been chosen before.
+- Fixed: in Firefox, the next step of a `Wizard` gets the focus, and what `TagsField` says after adding several at once isn't deleted.
 
 ## 0.3.0
 

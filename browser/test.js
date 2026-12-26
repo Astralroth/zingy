@@ -9,6 +9,10 @@ export const watch = (page) => {
   page.on("pageerror", (error) => problems.push(`${page.url()}: ${error}`));
   page.on("console", (message) => {
     if (!["error", "warning"].includes(message.type())) return;
+    // Firefox, about what Playwright itself does.
+    if (message.text().includes("debugger eval code")) return;
+    // Only advice of Firefox. The tour follows what it shows while the page moves: it is for that.
+    if (message.text().includes("scroll-linked positioning effect")) return;
     problems.push(`${page.url()}: ${message.text()} (${message.location().url})`);
   });
   return problems;
@@ -43,10 +47,31 @@ export const open = async (page, url) => {
 // a test, so this goes before pressing something that arrived or changed.
 export const arrived = (page) => expect(page.locator(".htmx-added")).toHaveCount(0);
 
+// Presses where something is seen. For what goes inside a closed <details> and is seen all the same:
+// Playwright believes that it is hidden in WebKit.
+export const pressAt = async (part) => {
+  const { x, y, width, height } = await part.boundingBox();
+  await part.page().mouse.click(x + width / 2, y + height / 2);
+};
+
 // The example of a component, which is the first thing in its page.
 export const example = async (page, name) => {
   await open(page, `/components/${name}`);
   return page.locator(".example").first();
+};
+
+// The addresses in a page that start like that, each one once.
+export const linksIn = async (page, url, start) => {
+  await open(page, url);
+  const links = await page.locator(`main a[href^="${start}"]`).evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  return [...new Set(links.map((link) => link.split("#")[0]))];
+};
+
+// The page of each component of the site.
+export const componentPages = async (page) => {
+  const all = await linksIn(page, "/components", "/components/");
+  expect(all).toContain("/components/menu");
+  return all.filter((url) => !url.includes("/group/"));
 };
 
 // What a form would send with that name.

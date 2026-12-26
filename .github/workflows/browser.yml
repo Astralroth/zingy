@@ -19,9 +19,32 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  chromium:
+  # The name of each one is its browser.
+  browser:
+    name: ${{ matrix.browser }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit is the engine of Safari.
+        browser: [chromium, firefox, webkit]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
+    # Only the first one is required, until the others have passed once.
+    continue-on-error: ${{ matrix.browser != 'chromium' }}
+    # Only for the pages of `zingy::Accounts`.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          # It only exists while this runs.
+          POSTGRES_PASSWORD: Only-for-tests-1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     defaults:
       run:
         working-directory: browser
@@ -29,13 +52,16 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
       # It builds the site and the demo first.
       - run: npm test
+        env:
+          BROWSER_NAME: ${{ matrix.browser }}
+          TEST_PG_PASSWORD: Only-for-tests-1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: browser-report
+          name: report-${{ matrix.browser }}
           path: browser/playwright-report
           retention-days: 7
           if-no-files-found: ignore

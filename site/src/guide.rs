@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 15] = [
+pub const CHAPTERS: [Chapter; 17] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -101,10 +101,22 @@ pub const CHAPTERS: [Chapter; 15] = [
         content: language,
     },
     Chapter {
+        title: "Deploying",
+        url: "/docs/deploying",
+        summary: "From your computer to a Linux server, with HTTPS, updates and backups.",
+        content: deploying,
+    },
+    Chapter {
         title: "Security",
         url: "/docs/security",
         summary: "What is already done, and what your application must do.",
         content: security,
+    },
+    Chapter {
+        title: "Several copies",
+        url: "/docs/copies",
+        summary: "More than one copy of the application at once, and how to update them without a pause.",
+        content: copies,
     },
 ];
 
@@ -186,7 +198,7 @@ fn start() -> Html {
         h2 { "What it has created" }
         (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
-            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.3\"",
+            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.4\"",
             "Cargo.toml",
         ))
         (text("And this is the whole application, in `src/main.rs`. `page` answers with the whole page, and \
@@ -269,8 +281,9 @@ fn live() -> Html {
         (text("`Actions::announce` tells only the others, for when the page that made the change is \
             already up to date."))
         h2 { "With several copies" }
-        (text("Each process tells its own pages. If you run several copies of the application behind a \
-            proxy, a change in one doesn't reach the pages of another until they reload."))
+        (text("`Live::new` tells the pages of its own process. With `Live::shared`, a change also reaches \
+            the ones that are open in the other copies, through the database."))
+        p { "See " a href="/docs/copies" { "Several copies" } "." }
     }
 }
 
@@ -377,6 +390,20 @@ fn accounts() -> Html {
                 showing the one of `password_link`. "))
             a href="/docs/emails" { "Emails" } " explains the settings."
         }
+        h2 { "A second step to sign in" }
+        (text("With `second_step`, signing in also asks for the code of an authenticator app. Whoever wants it \
+            sets it up in the page of their account, and those roles have to, before opening anything else:"))
+        (code::rust("let accounts = accounts(db).second_step(SecondStep::required([\"admin\"]).key(key));"))
+        (text("Call it before `protect`, `only` and `routes`. `SecondStep::optional()` leaves it up to each \
+            person. Each one receives ten recovery codes, for when they don't have the app. If they lose those \
+            too, `remove_second_step` takes it away: make sure first that it is them who ask."))
+        (Alert::new("The server has to be able to read the secret of each app. Without a key, whoever copies the \
+            database has them all, and only the passwords are left.", Tone::Warning))
+        p {}
+        (text("The key encrypts them. It is a random text, such as the one that `openssl rand -hex 32` writes, that \
+            you keep out of the database, like in a variable of the environment. Don't lose it: without it, \
+            only the recovery codes work. [`SecondStep`] explains the limits."))
+        (text("In your tests, `start_session` signs someone in without a code."))
         h2 { "Changing an account" }
         (text("`update` changes the name, the email, the role or whether they can sign in. It doesn't leave \
             the application without anybody who manages it, and [`Saved`] says what happened."))
@@ -386,9 +413,11 @@ fn accounts() -> Html {
             .row([html! { code { "/setup" } }, html! { "Create the first account, with its link" }])
             .row([html! { code { "/password" } }, html! { "Choose a password, with its link" }])
             .row([html! { code { "/forgot" } }, html! { "Ask for that link by email, only with " code { "emails" } }])
-            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }]))
+            .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }])
+            .row([html! { code { "/login/code" } }, html! { "Ask for the code, only with " code { "second_step" } }])
+            .row([html! { code { "/account/second-step" } }, html! { "Set up the second step, or turn it off" }]))
         p {}
-        (text("Their texts are in [`AccountTexts`], to have them in your language."))
+        (text("Their texts are in [`AccountTexts`] and [`SecondStepTexts`], to have them in your language."))
         h2 { "Your own data about them" }
         (text("Make a table of yours that refers to `zingy_accounts (id)`, a `BIGINT`, and call `prepare` \
             before your migrations. Accounts are deactivated, not deleted, so that what they did still \
@@ -572,6 +601,92 @@ fn language() -> Html {
     }
 }
 
+/// The one of the demo, in `deploy/`, has more limits.
+const SERVICE: &str = "\
+[Unit]
+Description=Tasks
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/tasks/tasks
+EnvironmentFile=/etc/tasks.env
+Restart=always
+RestartSec=5
+# Each page that listens for changes keeps a connection. The usual limit is 1024.
+LimitNOFILE=65536
+# A user of its own, which can't write in any folder.
+DynamicUser=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target";
+
+fn deploying() -> Html {
+    html! {
+        (text("Your application is a single program, with the styles and the scripts inside. It only listens on \
+            its own computer, and a proxy in front receives everybody with HTTPS. Without HTTPS, browsers don't \
+            keep the session, so nobody could sign in.\n\nThese steps are for what this creates, on a server with \
+            Ubuntu 24.04:"))
+        (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
+        (text("With another name, change `tasks` in all of them."))
+        h2 { "Build it" }
+        (text("On the same system as the server, or on an older one. The headers of OpenSSL and the compiler are only \
+            for this. The server doesn't need them, and it doesn't need Rust:"))
+        (code::plain("sudo apt install build-essential pkg-config libssl-dev\ncargo build --release", "Terminal"))
+        (text("Take `target/release/tasks` to the server, with your `.env`. What follows is done there."))
+        h2 { "The database" }
+        (text("With a user that is only for this application. The first line asks for its password:"))
+        (code::plain("sudo apt install postgresql\nsudo -u postgres createuser --pwprompt tasks\nsudo -u postgres createdb --owner=tasks --encoding=UTF8 --template=template0 tasks", "Terminal"))
+        h2 { "The settings" }
+        (text("Only the administrator of the server can read them:"))
+        (code::plain("sudo install -D tasks /opt/tasks/tasks\nsudo install -m 600 .env /etc/tasks.env\nsudo nano /etc/tasks.env", "Terminal"))
+        (Table::new(["Variable", "What it is there"])
+            .row([html! { code { "DATABASE_URL" } }, html! { "The new user and password: " code { "'postgres://tasks:password@127.0.0.1:5432/tasks'" } }])
+            .row([html! { code { "ADDRESS" } }, html! { "Where people open it, such as " code { "'https://tasks.example.com'" } }])
+            .row([html! { code { "SMTP_*" } }, html! { "Your mail server. " a href="/docs/emails" { "Emails" } " explains them" }]))
+        p {}
+        (text("If the database is on another computer, add `?sslmode=verify-full` to its address. Otherwise, the \
+            connection may not be encrypted, and nobody checks who answers."))
+        h2 { "The service" }
+        (text("It starts with the server, and starts again if it fails. Write it in \
+            `/etc/systemd/system/tasks.service`:"))
+        (code::plain(SERVICE, "tasks.service"))
+        (code::plain("sudo systemctl daemon-reload\nsudo systemctl enable --now tasks\nsudo journalctl -u tasks", "Terminal"))
+        (text("The last one shows the log. It has the link to create the first account, which works once the proxy \
+            is ready. It is for 24 hours, and each time that the application starts there is another."))
+        h2 { "The proxy" }
+        (text("Caddy gets the certificate and renews it on its own. The name must already lead to the server, \
+            with ports 80 and 443 open. After `sudo apt install caddy`, write this in `/etc/caddy/Caddyfile`, in \
+            place of what it has, and run `sudo systemctl reload caddy`:"))
+        (code::plain("tasks.example.com {\n\tencode zstd gzip {\n\t\tmatch header Content-Type text/html*\n\t}\n\treverse_proxy 127.0.0.1:3000\n}", "Caddyfile"))
+        p {
+            "The " a href={ (REPOSITORY) "/tree/main/deploy" } { "files of the demo" } " have the ones for nginx and IIS, for a \
+            server that can't be reached from the internet, and how to keep the links to choose a password out of the log of the proxy."
+        }
+        (text("Never open port 3000 to others. The application only believes the address of each person, which limits \
+            the attempts to sign in, when a proxy on its same computer says it."))
+        h2 { "A new version" }
+        (code::plain("sudo cp /opt/tasks/tasks /opt/tasks/tasks.before\nsudo install tasks /opt/tasks/tasks\nsudo systemctl restart tasks", "Terminal"))
+        (text("The requests in progress finish first, and nobody has to sign in again. To go back, put the other one \
+            in its place and restart it. The tables stay as the new one left them, so in a new version only add \
+            columns and tables, and remove the old ones in a later version."))
+        h2 { "Backups" }
+        (text("Everything is in the database: the tasks, the accounts and the emails that wait. Make a copy every \
+            night, take it to another computer and try to restore it before you need it:"))
+        (code::plain("sudo -u postgres pg_dump --format=custom tasks > tasks.dump\n\n# On another computer, with the same user and an empty database:\nsudo -u postgres pg_restore --exit-on-error --dbname=tasks < tasks.dump", "Terminal"))
+        (text("Keep `/etc/tasks.env` too, somewhere safe. And start the copy without `SMTP_HOST`, or it will send \
+            again the emails that were waiting."))
+        h2 { "Several on the same server" }
+        (text("Each one needs its own port. It is in `src/main.rs`, in the call to `zingy::serve`, and in the Caddyfile."))
+    }
+}
+
 fn security() -> Html {
     html! {
         h2 { "What is already done" }
@@ -596,7 +711,63 @@ fn security() -> Html {
             li { "Check who is asking in every address, also in those that only answer a part of a page." }
             li { "Check everything that arrives. A field with a maximum in the browser can be sent without it." }
             li { "Pass values to the database as parameters, never inside the text of the query." }
-            li { "Be behind a proxy with HTTPS. " a href={ (REPOSITORY) "/tree/main/deploy" } { "There are settings for IIS, nginx and Caddy." } }
+            li { "Be behind a proxy with HTTPS. " a href="/docs/deploying" { "Deploying" } " has the steps." }
         }
+    }
+}
+
+fn copies() -> Html {
+    let shared = |what: &str, how: &str| [html! { (inline(what)) }, html! { (inline(how)) }];
+    html! {
+        (text("One copy is enough for most applications. With two, on one computer or on several, one goes on \
+            while the other is updated or fails. They need the same database, and a proxy in front that shares \
+            the requests out between them."))
+        h2 { "What to turn on" }
+        (text("Two things are kept in the memory of each copy unless you ask for them in the database, where all \
+            the copies find them. Each one makes its own table when you call its `prepare`:"))
+        (code::rust("let accounts = Accounts::new(db.clone(), site, address).share_limits();\naccounts.prepare().await?;\nlet live = Live::shared(db);\nlive.prepare().await?;"))
+        ul {
+            li { (inline("[`Live`]: what someone changes reaches the pages of the other copies in about a \
+                second. While a copy has pages open, it asks the database one small question each second, \
+                the same for one page as for a thousand.")) }
+            li { (inline("The limits on attempts of [`Accounts`]. Without it, whoever is guessing a password has \
+                as many attempts in each copy. For your own limits, use `SharedAttempts` instead of \
+                [`Attempts`]. If the database doesn't answer, nobody can try.")) }
+        }
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/copies.rs" } { "copies.rs, in the examples" } ", has both in a whole application." }
+        h2 { "What is shared, and what isn't" }
+        (Table::new(["What", "With several copies"])
+            .row(shared("Accounts, sessions and links", "In the database. Whoever signs in with one copy has signed in with all."))
+            .row(shared("The link of the first account", "Each copy that starts makes a new one, and only the last one works. Start one first, or use the last one that they write."))
+            .row(shared("[`Jobs`] and the emails they send", "In the database. Each job is done by one copy, and what is repeated isn't repeated in each one."))
+            .row(shared("[`Migrations`]", "One copy applies them while the others wait."))
+            .row(shared("`Live::new` and `Attempts::new`", "In the memory of each copy."))
+            .row(shared("How many passwords are checked at once", "Four in each copy: it protects the memory of its own process."))
+            .row(shared("What your application keeps in a `static`, in its state or in a file", "Only in that copy. Keep it in the database, or in a folder that all of them can reach."))
+            .row(shared("Tasks of yours with `tokio::spawn` and a pause", "Each copy does them. Use `Jobs::every`, or mark in the database what is already done."))
+        )
+        p {}
+        h2 { "The proxy" }
+        (text("Each request can go to any copy, also the ones of the same person: they don't need to be sticky. \
+            The page that listens for changes keeps one request open. If its copy closes, the browser asks \
+            again, reaches another one, and reloads only what has changed meanwhile.\n\nIf a \
+            copy is closed, the proxy has to try another. nginx does it by itself with the servers of an \
+            `upstream`. Caddy only with `lb_try_duration 5s` inside its `reverse_proxy`: without it, some \
+            requests fail, and the pages take a minute to listen again. Neither repeats what changes \
+            something if a copy had already received it.\n\nThe limits on attempts count the address of whoever asks, and [`ClientIp`] only \
+            believes a proxy on the same computer. With the proxy on another one, everybody has its address and \
+            shares the limit: put a proxy on each computer, next to its copies, that receives the address."))
+        h2 { "Updating without a pause" }
+        ol {
+            li { "Close one copy, as systemd or Docker do: it finishes what it is answering, and the pages that listened go to another one." }
+            li { "Start its new version. It applies its migrations before it answers." }
+            li { "When it answers, do the same with the next one." }
+        }
+        p {}
+        (text("Meanwhile, the previous version works with the tables of the new one. So a migration can add a \
+            table, or a column that can be empty or has a default value, but not remove or rename what the \
+            previous version uses. Do that in the next update, when nobody uses it. The same goes for what a \
+            job keeps: a copy leaves alone the jobs whose name it doesn't know, but one that it knows and can't \
+            read fails at once."))
     }
 }

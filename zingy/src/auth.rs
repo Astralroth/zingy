@@ -1,6 +1,12 @@
 //! Building blocks for signing in: passwords, session cookies and a limit on
 //! attempts. Where users and sessions are stored is up to the application.
 
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod shared;
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+pub use shared::SharedAttempts;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
@@ -93,15 +99,7 @@ impl SessionToken {
 
     /// Reads the session cookie of a request.
     pub fn from_headers(headers: &HeaderMap) -> Option<Self> {
-        let cookies = headers.get_all(header::COOKIE).iter();
-        let mut pairs = cookies
-            // Others can have any text, and all of them share the header.
-            .flat_map(|v| v.as_bytes().split(|b| *b == b';'));
-        let token = pairs.find_map(|pair| {
-            let (name, value) = std::str::from_utf8(pair).ok()?.trim().split_once('=')?;
-            (name == COOKIE).then_some(value)
-        })?;
-        Some(Self(token.to_owned()))
+        cookie(headers, COOKIE).map(|token| Self(token.to_owned()))
     }
 
     pub fn digest(&self) -> Vec<u8> {
@@ -110,18 +108,28 @@ impl SessionToken {
 
     /// `Set-Cookie` header that starts the session.
     pub fn cookie(&self, duration: Duration) -> HeaderValue {
-        set_cookie(&self.0, duration.as_secs())
+        set_cookie(COOKIE, &self.0, duration.as_secs())
     }
 
     /// `Set-Cookie` header that removes the session from the browser.
     pub fn clear_cookie() -> HeaderValue {
-        set_cookie("", 0)
+        set_cookie(COOKIE, "", 0)
     }
 }
 
-fn set_cookie(value: &str, max_age: u64) -> HeaderValue {
+pub(crate) fn cookie<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let cookies = headers.get_all(header::COOKIE).iter();
+    // Others can have any text, and all of them share the header.
+    let mut pairs = cookies.flat_map(|v| v.as_bytes().split(|b| *b == b';'));
+    pairs.find_map(|pair| {
+        let (own, value) = std::str::from_utf8(pair).ok()?.trim().split_once('=')?;
+        (own == name).then_some(value)
+    })
+}
+
+pub(crate) fn set_cookie(name: &str, value: &str, max_age: u64) -> HeaderValue {
     let cookie =
-        format!("{COOKIE}={value}; Path=/; Max-Age={max_age}; Secure; HttpOnly; SameSite=Lax");
+        format!("{name}={value}; Path=/; Max-Age={max_age}; Secure; HttpOnly; SameSite=Lax");
     HeaderValue::from_str(&cookie).expect("the token is hexadecimal")
 }
 
@@ -135,7 +143,8 @@ pub fn redirect(request: &HeaderMap, url: &str) -> Response {
 }
 
 /// Limits how many times something can be tried, such as signing in to an
-/// account. It is kept in memory: each copy of the application has its own.
+/// account. It is kept in memory: each copy of the application has its own. With the feature of
+/// your database, `SharedAttempts` counts the ones of all the copies together.
 #[derive(Clone)]
 pub struct Attempts {
     max: u32,

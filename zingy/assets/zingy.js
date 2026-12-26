@@ -1,6 +1,23 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
 // toasts, tabs, theme, autocomplete, copying, seeing passwords, editing in place, numbers, quick search, local times and retrying what didn't load.
 (() => {
+  // Screen readers can't reach what is outside of an open window, so it says the message too. They
+  // only read what changes in something that was already there.
+  const sayInside = (text) => {
+    const dialog = [...document.querySelectorAll("dialog:modal")].at(-1);
+    if (!dialog) return;
+    let status = dialog.querySelector(":scope > .toast-said");
+    if (!status) {
+      status = document.createElement("p");
+      status.className = "unseen toast-said";
+      status.setAttribute("role", "status");
+      dialog.append(status);
+    }
+    status.textContent = "";
+    setTimeout(() => (status.textContent = text), 100);
+    setTimeout(() => status.textContent === text && (status.textContent = ""), 5000);
+  };
+
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
     toast.className = `alert ${tone}`;
@@ -11,6 +28,7 @@
     toasts.hidePopover();
     toasts.showPopover();
     setTimeout(() => toast.remove(), 5000);
+    sayInside(text);
   };
 
   const selectTab = (tab) => {
@@ -49,6 +67,18 @@
     ask(discard, discardButton, "danger", () => dialog.close());
   };
 
+  // The browser gives the focus back to what had it, but one that comes back with errors is another
+  // window, which only knows of the one it replaces.
+  let opener;
+  document.addEventListener("htmx:beforeSwap", ({ detail: { target } }) => {
+    if (target.id === "modal" && !target.querySelector("dialog[open]")) opener = document.activeElement;
+  });
+  const giveFocusBack = () => {
+    if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
+    // Its list may have been replaced meanwhile.
+    (opener?.isConnected ? opener : opener?.id && document.getElementById(opener.id))?.focus();
+  };
+
   document.addEventListener("htmx:afterSwap", (e) => {
     if (e.detail.target.id !== "modal") return;
     const dialog = e.detail.target.querySelector("dialog");
@@ -61,7 +91,10 @@
       event.preventDefault();
       closeModal(dialog);
     });
-    dialog.addEventListener("close", () => dialog.remove());
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      giveFocusBack();
+    });
     dialog.showModal();
     // A group of options can't have the focus itself.
     (dialog.querySelector("fieldset[aria-invalid=true] input, [aria-invalid=true]:not(fieldset)") ??
@@ -308,7 +341,8 @@
   }, true);
   const closeMenus = (e) => {
     for (const menu of document.querySelectorAll(".menu:popover-open")) {
-      if (!menu.contains(e.target)) menu.hidePopover();
+      // When the window changes its size, or a phone is turned, the target is the window.
+      if (e.target === window || !menu.contains(e.target)) menu.hidePopover();
     }
   };
   document.addEventListener("scroll", closeMenus, true);
@@ -360,9 +394,12 @@
   });
   addEventListener("afterprint", () => document.querySelectorAll("time[data-relative]").forEach(showTime));
 
+  const countText = (field) => {
+    const counter = field.parentElement.querySelector(".counter");
+    if (counter) counter.textContent = `${field.value.length} / ${field.maxLength}`;
+  };
   document.addEventListener("input", (e) => {
-    const counter = e.target.matches("textarea[maxlength]") && e.target.parentElement.querySelector(".counter");
-    if (counter) counter.textContent = `${e.target.value.length} / ${e.target.maxLength}`;
+    if (e.target.matches("textarea[maxlength]")) countText(e.target);
   });
 
   // Alert::closable, and Checklist. Without storage, it appears again on the next page.
@@ -382,6 +419,8 @@
     try {
       localStorage.setItem(`zingy-closed-${alert.dataset.key}`, "");
     } catch {}
+    // Its button is gone, and the keyboard would go back to the start.
+    if (alert.matches(".alert")) (alert.closest("dialog") ?? document.querySelector("main"))?.focus({ preventScroll: true });
   });
 
   // The button has the text of what it will do next.
@@ -436,12 +475,14 @@
     if (form && form.lastElementChild.hidden) form.firstElementChild.focus();
   });
 
-  document.addEventListener("change", (e) => {
-    const range = e.target.closest?.(".range");
-    if (!range) return;
+  const limitRange = (range) => {
     const [from, to] = range.querySelectorAll("input");
     from.max = to.value;
     to.min = from.value;
+  };
+  document.addEventListener("change", (e) => {
+    const range = e.target.closest?.(".range");
+    if (range) limitRange(range);
   });
 
   // PictureLink. With Ctrl or another button, it is a link like any other.
@@ -503,11 +544,20 @@
     }
   }
 
+  const describeSlider = (input) => {
+    const text = input.value + input.dataset.unit;
+    input.parentElement.querySelector("output").textContent = text;
+    input.setAttribute("aria-valuetext", text);
+  };
   document.addEventListener("input", (e) => {
-    if (!e.target.matches(".slider input")) return;
-    const text = e.target.value + e.target.dataset.unit;
-    e.target.parentElement.querySelector("output").textContent = text;
-    e.target.setAttribute("aria-valuetext", text);
+    if (e.target.matches(".slider input")) describeSlider(e.target);
+  });
+  // After going back to a page or reloading it, the browser fills in the fields as they were left,
+  // without an event.
+  addEventListener("pageshow", () => {
+    document.querySelectorAll("textarea[maxlength]").forEach(countText);
+    document.querySelectorAll(".range").forEach(limitRange);
+    document.querySelectorAll(".slider input").forEach(describeSlider);
   });
 
   // Table::column_choice. By name, because their order can change in another version.
@@ -983,6 +1033,12 @@
     form.querySelector(".wizard-next").hidden = last;
     for (const button of form.querySelectorAll("[type=submit]")) button.hidden = !last;
   };
+  // Firefox can't give the focus to a title that hasn't been drawn yet.
+  const focusTitle = (step) => {
+    const title = step.querySelector(":scope > legend");
+    title.getBoundingClientRect();
+    title.focus();
+  };
   let movedAt = -Infinity;
   const moveStep = (wizard, by) => {
     const next = Number(wizard.dataset.current) + by;
@@ -991,7 +1047,7 @@
     if (by > 0 && !fields.every((field) => !field.checkVisibility() || field.reportValidity())) return;
     showStep(wizard, next);
     movedAt = performance.now();
-    stepsOf(wizard)[next].querySelector("legend").focus();
+    focusTitle(stepsOf(wizard)[next]);
   };
   const openWizards = (elt) => {
     for (const wizard of elt.querySelectorAll(".wizard:not([data-current])")) {
@@ -1003,7 +1059,7 @@
       const focused = document.activeElement;
       showStep(wizard, Math.max(wrong, 0));
       if (wizard.contains(focused) && focused.closest("fieldset[hidden]")) {
-        wizard.querySelector(":scope > fieldset:not([hidden]) > legend").focus();
+        focusTitle(wizard.querySelector(":scope > fieldset:not([hidden])"));
       }
     }
   };
@@ -1647,6 +1703,7 @@
   });
   // The one in the address.
   const openQuestion = (arrived) => {
+    if (location.hash.length < 2) return;
     let question;
     try {
       question = document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -1888,9 +1945,16 @@
   const addTyped = (input) => {
     input.value = addTags(input.closest(".tags"), tagsIn(input.value)).join(", ");
   };
+  // How this left each text. Some browsers tell twice about the same change, and the second time
+  // would delete what the first one said.
+  const leftTags = new WeakMap();
   const editTags = (e) => {
     const input = e.target;
-    if (!input.matches?.(".tag-text") || e.isComposing) return;
+    if (!input.matches?.(".tag-text") || e.isComposing || leftTags.get(input) === input.value) return;
+    splitTags(input, e);
+    leftTags.set(input, input.value);
+  };
+  const splitTags = (input, e) => {
     const { value } = input;
     // Chosen among the suggestions. The correction of a word looks the same.
     const isPicked = e.type === "input" && (!e.inputType || e.inputType === "insertReplacementText");
