@@ -22,6 +22,9 @@ To upgrade, write `zingy = "0.4"` in `Cargo.toml`. Nothing has been removed or h
 - Fixed: with a finger, the page behind a window no longer moves.
 - Fixed: replacing a list whose menu had been opened no longer breaks the security policy.
 - Fixed: on paper, heatmaps and chosen options keep their colors, charts aren't cut between pages, and the lines of `Schedule` no longer appear over the first page.
+- Fixed: with high contrast, the current step of `Steps` is told apart in every typeface.
+- Fixed: in Firefox and Safari, reloading a page no longer leaves an `Autocomplete` empty but sending what had been chosen before.
+- Fixed: in Firefox, the next step of a `Wizard` gets the focus, and what `TagsField` says after adding several at once isn't deleted.
 
 ## 0.3.0
 

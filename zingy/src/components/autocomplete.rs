@@ -85,8 +85,11 @@ impl Autocomplete {
                         }
                     }
                     // Without a name, it isn't sent.
-                    input type="hidden";
-                } @else { input type="hidden" name=(self.name) value=(self.value); }
+                    input type="hidden" autocomplete="off";
+                } @else {
+                    // Or else, after reloading, Firefox and Safari fill it in without its text.
+                    input type="hidden" name=(self.name) value=(self.value) autocomplete="off";
+                }
                 input id={ "field-" (id) } type="text" name="q" value=(if self.several.is_none() { &self.text } else { "" }) autocomplete="off"
                     role="combobox" aria-autocomplete="list" aria-expanded="false"
                     aria-controls={ "options-" (id) }

@@ -127,7 +127,8 @@ const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 /// of the proxy, and 100 attempts in 15 minutes stop anyone else from signing in for a while. The
 /// same happens in `/forgot` with 30.
 ///
-/// The session cookie needs HTTPS, except in `localhost`.
+/// The session cookie needs HTTPS, except in `localhost`. In Safari, also there: while you develop,
+/// use another browser, or put a proxy with a certificate in front.
 #[derive(Clone)]
 pub struct Accounts(Arc<Settings>);
 

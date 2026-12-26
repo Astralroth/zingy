@@ -1033,6 +1033,12 @@
     form.querySelector(".wizard-next").hidden = last;
     for (const button of form.querySelectorAll("[type=submit]")) button.hidden = !last;
   };
+  // Firefox can't give the focus to a title that hasn't been drawn yet.
+  const focusTitle = (step) => {
+    const title = step.querySelector(":scope > legend");
+    title.getBoundingClientRect();
+    title.focus();
+  };
   let movedAt = -Infinity;
   const moveStep = (wizard, by) => {
     const next = Number(wizard.dataset.current) + by;
@@ -1041,7 +1047,7 @@
     if (by > 0 && !fields.every((field) => !field.checkVisibility() || field.reportValidity())) return;
     showStep(wizard, next);
     movedAt = performance.now();
-    stepsOf(wizard)[next].querySelector("legend").focus();
+    focusTitle(stepsOf(wizard)[next]);
   };
   const openWizards = (elt) => {
     for (const wizard of elt.querySelectorAll(".wizard:not([data-current])")) {
@@ -1053,7 +1059,7 @@
       const focused = document.activeElement;
       showStep(wizard, Math.max(wrong, 0));
       if (wizard.contains(focused) && focused.closest("fieldset[hidden]")) {
-        wizard.querySelector(":scope > fieldset:not([hidden]) > legend").focus();
+        focusTitle(wizard.querySelector(":scope > fieldset:not([hidden])"));
       }
     }
   };
@@ -1697,6 +1703,7 @@
   });
   // The one in the address.
   const openQuestion = (arrived) => {
+    if (location.hash.length < 2) return;
     let question;
     try {
       question = document.getElementById(decodeURIComponent(location.hash.slice(1)));
@@ -1938,9 +1945,16 @@
   const addTyped = (input) => {
     input.value = addTags(input.closest(".tags"), tagsIn(input.value)).join(", ");
   };
+  // How this left each text. Some browsers tell twice about the same change, and the second time
+  // would delete what the first one said.
+  const leftTags = new WeakMap();
   const editTags = (e) => {
     const input = e.target;
-    if (!input.matches?.(".tag-text") || e.isComposing) return;
+    if (!input.matches?.(".tag-text") || e.isComposing || leftTags.get(input) === input.value) return;
+    splitTags(input, e);
+    leftTags.set(input, input.value);
+  };
+  const splitTags = (input, e) => {
     const { value } = input;
     // Chosen among the suggestions. The correction of a word looks the same.
     const isPicked = e.type === "input" && (!e.inputType || e.inputType === "insertReplacementText");
