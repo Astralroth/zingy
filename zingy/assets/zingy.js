@@ -6,10 +6,10 @@
   const sayInside = (text) => {
     const dialog = [...document.querySelectorAll("dialog:modal")].at(-1);
     if (!dialog) return;
-    let status = dialog.querySelector(":scope > .said");
+    let status = dialog.querySelector(":scope > .toast-said");
     if (!status) {
       status = document.createElement("p");
-      status.className = "unseen said";
+      status.className = "unseen toast-said";
       status.setAttribute("role", "status");
       dialog.append(status);
     }
@@ -67,6 +67,18 @@
     ask(discard, discardButton, "danger", () => dialog.close());
   };
 
+  // The browser gives the focus back to what had it, but one that comes back with errors is another
+  // window, which only knows of the one it replaces.
+  let opener;
+  document.addEventListener("htmx:beforeSwap", ({ detail: { target } }) => {
+    if (target.id === "modal" && !target.querySelector("dialog[open]")) opener = document.activeElement;
+  });
+  const giveFocusBack = () => {
+    if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
+    // Its list may have been replaced meanwhile.
+    (opener?.isConnected ? opener : opener?.id && document.getElementById(opener.id))?.focus();
+  };
+
   document.addEventListener("htmx:afterSwap", (e) => {
     if (e.detail.target.id !== "modal") return;
     const dialog = e.detail.target.querySelector("dialog");
@@ -79,7 +91,10 @@
       event.preventDefault();
       closeModal(dialog);
     });
-    dialog.addEventListener("close", () => dialog.remove());
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      giveFocusBack();
+    });
     dialog.showModal();
     // A group of options can't have the focus itself.
     (dialog.querySelector("fieldset[aria-invalid=true] input, [aria-invalid=true]:not(fieldset)") ??
