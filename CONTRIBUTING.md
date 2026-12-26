@@ -25,7 +25,15 @@ cargo test --workspace
 cargo test -p demo -- --ignored    # only if it touches the data: needs the three databases
 ```
 
-GitHub runs them all again on Linux, databases included, and the tests on Windows. If you only
+If it changes something public of the library, this says what breaks for whoever already uses it. Avoid it, or
+write it in `zingy/CHANGELOG.md` with what they have to change:
+
+```sh
+cargo install --locked cargo-semver-checks
+cargo semver-checks check-release -p zingy --all-features --release-type minor
+```
+
+[docs/versions.md](docs/versions.md) explains what counts. GitHub runs the tests all again on Linux, databases included, and the tests on Windows. If you only
 have one of the databases, add `sql_server`, `postgres` or `mysql` at the end to run its own.
 
 What the scripts do is checked in a real browser, with Node 20 or later. The first time,

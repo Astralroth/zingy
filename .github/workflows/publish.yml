@@ -42,6 +42,15 @@ jobs:
       # Everything is built before asking for the permission, which nothing built can use.
       - run: cargo publish --dry-run --locked -p zingy --all-features
       - run: cargo publish --dry-run --locked -p cargo-zingy
+      # If the number of the version doesn't say that something breaks, nothing is published.
+      - name: What breaks, compared with the last version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' zingy/Cargo.toml | head -1)
+          published=$(curl --silent --show-error --fail --retry 5 https://index.crates.io/zi/ng/zingy)
+          if ! grep -qF "\"vers\":\"$version\"" <<< "$published"; then
+            cargo install --quiet --locked cargo-semver-checks@0.52.0
+            cargo semver-checks check-release -p zingy --all-features
+          fi
       - uses: rust-lang/crates-io-auth-action@v1
         id: auth
       - name: Publish what isn't there yet

@@ -65,6 +65,7 @@ type Draw = Box<dyn Fn(Option<&str>) -> Html + Send + Sync>;
 
 /// What [`Fields`] says about what is wrong. Change them with [`Fields::texts`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct FormTexts {
     /// Emails say [`Self::email`], which has an example.
     pub required: String,

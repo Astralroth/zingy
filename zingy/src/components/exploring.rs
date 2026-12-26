@@ -296,6 +296,7 @@ type ComparedRow = (String, Vec<ComparedValue>);
 /// What one of the things in a [`Comparison`] has of a feature. A `bool` or a text become
 /// one; for a row with both, use `ComparedValue::from`.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ComparedValue {
     Has(bool),
     Text(String),

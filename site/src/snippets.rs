@@ -174,15 +174,14 @@ fn own_theme(routes: Router) -> Router {
 }
 
 fn in_french() -> Site {
+    let mut errors = ErrorTexts::default();
+    errors.offline = "Le serveur ne répond pas.".into();
     Site::new("Commandes")
         .lang("fr")
         .menu_text("Menu")
         .skip_text("Aller au contenu")
         .cancel_text("Annuler")
-        .error_texts(ErrorTexts {
-            offline: "Le serveur ne répond pas.".into(),
-            ..ErrorTexts::default()
-        })
+        .error_texts(errors)
 }
 
 fn protected(routes: Router) -> Router {

@@ -3,6 +3,7 @@ use maud::{Html, html};
 
 /// Visual intent of a component.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Tone {
     #[default]
     Neutral,

@@ -2663,13 +2663,14 @@ fn mail_server(rejects_first: bool) -> (u16, std::sync::mpsc::Receiver<String>) 
 }
 
 fn mail_settings(port: u16) -> MailSettings {
-    MailSettings {
-        host: "127.0.0.1".into(),
-        port,
-        security: Security::None,
-        login: None,
-        from: "Zingy <zingy@example.com>".into(),
-    }
+    let settings = MailSettings::read(|name| match name {
+        "SMTP_HOST" => Some("127.0.0.1".into()),
+        "SMTP_PORT" => Some(port.to_string()),
+        "SMTP_SECURITY" => Some("none".into()),
+        "SMTP_FROM" => Some("Zingy <zingy@example.com>".into()),
+        _ => None,
+    });
+    settings.unwrap().unwrap()
 }
 
 // Waiting for the emails blocks one thread, and another one sends them.
@@ -2689,10 +2690,8 @@ async fn sends_emails_about_requests() {
     );
 
     // If the server can't encrypt, nothing is sent.
-    let encrypted = MailSettings {
-        security: Security::StartTls,
-        ..mail_settings(port)
-    };
+    let mut encrypted = mail_settings(port);
+    encrypted.security = Security::StartTls;
     let encrypted = Mailer::new(&encrypted).unwrap();
     assert!(encrypted.send(&test).await.is_err());
     assert!(emails.try_recv().is_err());

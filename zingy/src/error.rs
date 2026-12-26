@@ -6,6 +6,7 @@ use axum::{
 
 /// Error any route can return.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum WebError {
     NotFound,
     /// Whoever has signed in isn't allowed to do it.

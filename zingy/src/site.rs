@@ -9,6 +9,7 @@ const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"
 
 /// What appears when an action fails.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ErrorTexts {
     pub forbidden: String,
     /// What it acts on isn't there any more.
