@@ -1,5 +1,6 @@
 use crate::assets::{STARTED, VERSION};
 use crate::components::{Autocomplete, Banner};
+use crate::language::{Language, language, say};
 use maud::{DOCTYPE, Html, html};
 
 // No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
@@ -22,12 +23,28 @@ pub struct ErrorTexts {
 impl Default for ErrorTexts {
     fn default() -> Self {
         Self {
-            forbidden: "You don't have permission to do that.".into(),
-            missing: "That item no longer exists.".into(),
-            busy: "The server is taking too long. Check whether it was done before trying again."
-                .into(),
-            failed: "The action could not be completed.".into(),
-            offline: "Can't reach the server.".into(),
+            forbidden: say(
+                "You don't have permission to do that.",
+                "No tienes permiso para hacer eso.",
+            )
+            .into(),
+            missing: say("That item no longer exists.", "Ese elemento ya no existe.").into(),
+            busy: say(
+                "The server is taking too long. Check whether it was done before trying again.",
+                "El servidor está tardando demasiado. Comprueba si se hizo antes de volver a \
+                 intentarlo.",
+            )
+            .into(),
+            failed: say(
+                "The action could not be completed.",
+                "No se pudo completar la acción.",
+            )
+            .into(),
+            offline: say(
+                "Can't reach the server.",
+                "No hay conexión con el servidor.",
+            )
+            .into(),
         }
     }
 }
@@ -56,27 +73,32 @@ impl Site {
     pub fn new(name: impl Into<String>) -> Self {
         Self {
             name: name.into(),
-            lang: "en".into(),
+            lang: say("en", "es").into(),
             links: Vec::new(),
             account: None,
             banner: None,
             description: None,
             styles: Vec::new(),
-            cancel: "Cancel".into(),
+            cancel: say("Cancel", "Cancelar").into(),
             discard: [
-                "What you typed will be lost.".into(),
-                "Close without saving".into(),
+                say(
+                    "What you typed will be lost.",
+                    "Se perderá lo que escribiste.",
+                )
+                .into(),
+                say("Close without saving", "Cerrar sin guardar").into(),
             ],
-            menu: "Menu".into(),
+            menu: say("Menu", "Menú").into(),
             live: None,
             search: None,
-            search_text: "Go to…".into(),
-            skip: "Skip to the content".into(),
+            search_text: say("Go to…", "Ir a…").into(),
+            skip: say("Skip to the content", "Saltar al contenido").into(),
             errors: ErrorTexts::default(),
         }
     }
 
-    /// Language of the content, such as `es`. Defaults to `en`.
+    /// Language of the content, such as `es`. Defaults to the one of
+    /// [`set_language`](crate::set_language), which is `en` if it isn't called.
     pub fn lang(mut self, code: impl Into<String>) -> Self {
         self.lang = code.into();
         self
@@ -106,7 +128,8 @@ impl Site {
     }
 
     /// Address of a style sheet of your own. It goes after the one of Zingy, so it can change
-    /// its colors: they are variables, such as `--primary`. It can be called several times.
+    /// its colors, typeface and spacing: they are variables, such as `--primary`, and
+    /// `examples/theme.css` has them all. It can be called several times.
     pub fn stylesheet(mut self, url: impl Into<String>) -> Self {
         self.styles.push(url.into());
         self
@@ -189,7 +212,8 @@ impl Site {
         let v = VERSION.as_str();
         html! {
             (DOCTYPE)
-            html lang=(self.lang) {
+            // zingy.js writes the dates in it. Without it, in the language of whoever is looking.
+            html lang=(self.lang) data-language=[(language() == Language::Spanish).then_some("es")] {
                 head {
                     meta charset="utf-8";
                     meta name="viewport" content="width=device-width, initial-scale=1";
@@ -216,7 +240,7 @@ impl Site {
                             button.button.neutral.open-menu type="button" aria-controls="main-menu" aria-expanded="false" { (self.menu) }
                         }
                         div id="main-menu" {
-                            nav aria-label="Main" {
+                            nav aria-label=(say("Main", "Principal")) {
                                 @for (text, url) in &self.links {
                                     a href=(url) aria-current=[(url == active).then_some("page")] { (text) }
                                 }

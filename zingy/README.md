@@ -69,6 +69,8 @@ form and its errors, is the next step.
   every day, and keeps it in your database until it is done.
 - **Emails**: with the feature `mail`, `Mailer` sends them through your mail server. `Accounts` can use it
   for the links to choose a password, and `Jobs` tries again when the server fails.
+- **Excel files**: with the feature `excel`, `Excel` makes one with your rows for people to download, with
+  dates, amounts and texts that are never formulas.
 - **Tests**: with the feature `testing`, `zingy::testing` asks your application as a browser would.
 - **Typed htmx**: `Hx` for the requests, and `Actions` for the messages and events of the answers.
 - **The page around them**: `Site` has the menu, the search, the errors and light and dark.

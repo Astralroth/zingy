@@ -6,8 +6,8 @@ them. Everyone who signs in sees the notes, and only editors change them.
 How the pieces fit together:
 
 ```text
-browser ──htmx──> notes.rs (routes and HTML) ──> data/mod.rs ──> memory.rs, sqlserver.rs
-                                                                 or postgres.rs
+browser ──htmx──> notes.rs (routes and HTML) ──> data/mod.rs ──> memory.rs, sqlserver.rs,
+                                                                 postgres.rs or mysql.rs
 ```
 
 A handler answers with the whole page the first time and, afterwards, only with the piece of
@@ -49,6 +49,23 @@ It goes at the end of `MIGRATIONS` in `demo/src/data/postgres.rs`, with its size
 ```rust
     ("003_notes", include_str!("../../migrations/postgres/003_notes.sql")),
 ```
+
+For MySQL, `demo/migrations/mysql/012_notes.sql`:
+
+```sql
+CREATE TABLE notes (
+    id   INT AUTO_INCREMENT PRIMARY KEY,
+    text VARCHAR(200) NOT NULL
+) ENGINE = InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_as_ci;
+```
+
+It goes at the end of `MIGRATIONS` in `demo/src/data/mysql.rs`:
+
+```rust
+    ("012_notes", include_str!("../../migrations/mysql/012_notes.sql")),
+```
+
+There, each `CREATE` or `ALTER` needs its own migration: MySQL can't undo half of one.
 
 They are applied on the next start. Once one has run anywhere, don't edit it: add another.
 
@@ -118,7 +135,20 @@ In `demo/src/data/postgres.rs`, also with `Note` in `use super::{…}`:
 
 There, `change` counts the rows that `RETURNING` gives back.
 
-Always pass values as `@P1` or `$1`, never inside the text of the query: that is what stops
+In `demo/src/data/mysql.rs`, also with `Note` in `use super::{…}`, `list_notes` is the same as in
+PostgreSQL. The others don't have `RETURNING`:
+
+```rust
+    pub async fn create_note(&self, text: &str) -> Result<(), WebError> {
+        self.change("INSERT INTO notes (text) VALUES (?)", &[text.into()]).await
+    }
+
+    pub async fn delete_note(&self, id: i32) -> Result<(), WebError> {
+        self.change("DELETE FROM notes WHERE id = ?", &[id.into()]).await
+    }
+```
+
+Always pass values as `@P1`, `$1` or `?`, never inside the text of the query: that is what stops
 SQL injection.
 
 In `demo/src/data/memory.rs`, add `Note` to `use super::{…}`, this field to `struct Data`:
@@ -304,4 +334,5 @@ Then add `keeps_notes,` to the `in_memory!` list, and `keeps_notes(app).await;` 
 cargo test -p demo
 cargo test -p demo -- --ignored sql_server
 cargo test -p demo -- --ignored postgres    # with TEST_PG_PASSWORD
+cargo test -p demo -- --ignored mysql       # with TEST_MYSQL_PASSWORD
 ```

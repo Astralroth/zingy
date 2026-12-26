@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 use std::collections::HashMap;
 
@@ -48,10 +49,10 @@ impl EditableTable {
             name_title: name_title.into(),
             columns: Vec::new(),
             rows: Vec::new(),
-            empty: "No data".into(),
+            empty: say("No data", "Sin datos").into(),
             texts: [
-                "Changed, not saved".into(),
-                "{button} ({count} changed)".into(),
+                say("Changed, not saved", "Con cambios sin guardar").into(),
+                say("{button} ({count} changed)", "{button} (cambios: {count})").into(),
             ],
         }
     }
@@ -330,7 +331,7 @@ impl Comparison {
             highlight: None,
             groups: vec![(None, Vec::new())],
             actions: Vec::new(),
-            texts: ["Yes".into(), "No".into()],
+            texts: [say("Yes", "Sí").into(), say("No", "No").into()],
         }
     }
     /// Makes a column stand out, counting from 0, and says why, such as "Recommended".
@@ -454,9 +455,12 @@ impl Facets {
         Self {
             form: form.into(),
             target: target.into(),
-            label: "Filters".into(),
+            label: say("Filters", "Filtros").into(),
             facets: Vec::new(),
-            texts: ["Show more".into(), "Show less".into()],
+            texts: [
+                say("Show more", "Ver más").into(),
+                say("Show less", "Ver menos").into(),
+            ],
             content: None,
         }
     }

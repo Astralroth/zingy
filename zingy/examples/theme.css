@@ -1,0 +1,52 @@
+/* Your colors, typeface and spacing. Each line has the value that Zingy already gives it: to change
+   one, take it out of its comment and write yours. What stays inside follows Zingy. */
+:root {
+  /* Colors: the first one for light, the second one for dark. */
+  /* The page, and the cards and fields on it. */
+  /* --background: light-dark(#f6f7f9, #14171c); */
+  /* --surface: light-dark(#fff, #1d2128); */
+  /* What is read, and what matters less. */
+  /* --text: light-dark(#1b2028, #e8ebf0); */
+  /* --muted: light-dark(#5a6472, #a3adbb); */
+  /* --border: light-dark(#d5dae1, #39404b); */
+  /* Of fields: they must stand out, since nothing else shows where they are. */
+  /* --field-border: light-dark(#7c8794, #707b8a); */
+  /* Links, the main button and the focus, and the text on that button. */
+  /* --primary: light-dark(#1a5fb4, #8fc0ff); */
+  /* --on-primary: light-dark(#fff, #10233b); */
+  /* The tones. */
+  /* --success: light-dark(#17693a, #7fd8a0); */
+  /* --warning: light-dark(#8a5300, #f0bf6a); */
+  /* --danger: light-dark(#b3261e, #ff9d94); */
+  /* The stars of a rating. */
+  /* --star: light-dark(#a86400, #f5b942); */
+  /* Of the checkboxes that are ticked. `auto` is the one of the browser. */
+  /* --checkbox: auto; */
+  /* Of the parts in charts, always in this order. Any two can be told apart with color
+     blindness, and seen on the surface: check that again after changing them. */
+  /* --series-1: light-dark(#0946c8, #4a7bd7); */
+  /* --series-2: light-dark(#f56506, #eb7239); */
+  /* --series-3: light-dark(#359f83, #4daa85); */
+  /* --series-4: light-dark(#855204, #926919); */
+  /* --series-5: light-dark(#b40f7d, #af5080); */
+  /* Under what floats, such as a menu, and over the page behind a dialog. */
+  /* --shadow: 0 6px 20px rgb(0 0 0 / .2); */
+  /* --backdrop: rgb(0 0 0 / .5); */
+
+  /* Typefaces. `inherit` is the same as the text, and `initial`, the one of each system for code. */
+  /* --font-text: system-ui, sans-serif; */
+  /* --font-headings: inherit; */
+  /* --font-code: initial; */
+  /* 1.1 makes everything 10% larger. */
+  /* --text-size: 1; */
+
+  /* Room inside and between things: .75 fits more on the screen, and 1.25, less. */
+  /* --density: 1; */
+  /* The widest that the content gets. */
+  /* --page-width: 64rem; */
+  /* How round the corners are: of cards, buttons and fields; of what goes inside them, such as
+     the options of a menu; and of dialogs. */
+  /* --radius: 8px; */
+  /* --radius-small: 6px; */
+  /* --radius-large: 12px; */
+}
