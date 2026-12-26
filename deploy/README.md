@@ -82,9 +82,9 @@ The log must say `Using PostgreSQL` and `Listening on http://127.0.0.1:3000`. If
 `Using sample data in memory`, `DB_HOST` is missing and nothing is kept. If something is wrong, it
 says what and tries again every 5 seconds.
 
-Reminders are sent from 8 to 20 in the time zone of the server, which is often UTC:
-`timedatectl` shows it, and `sudo timedatectl set-timezone America/Santiago` changes it. Then
-restart Zingy.
+Reminders are sent from 8 to 20 in the time zone of the server, which is often UTC. To use another
+one, add it to `/etc/zingy.env`, such as `TZ='America/Santiago'`, and restart Zingy. It needs the
+package `tzdata`: without it, the time is still UTC and nothing says so.
 
 ### Emails and lost passwords
 
@@ -102,7 +102,8 @@ Windows, open a terminal as administrator in the folder of the program:
 
 ## Updating, and going back
 
-A new version updates its tables when it starts, so make a backup first. On Linux:
+A new version updates its tables when it starts, so make a backup first. On Linux, with the new
+program already built:
 
 ```sh
 sudo cp /opt/zingy/zingy /opt/zingy/zingy.before
@@ -126,7 +127,8 @@ In PostgreSQL, on another computer with the same version or a newer one. Create 
 database as [above](#on-linux), with the same names, and then:
 
 ```sh
-sudo -u postgres pg_restore --exit-on-error --single-transaction --dbname=zingy < zingy-20261225-033000.dump
+sudo -u postgres pg_restore --exit-on-error --single-transaction \
+  --dbname=zingy < zingy-20261225-033000.dump
 ```
 
 It has the accounts, the requests, the attached files and the emails that were waiting. It doesn't
