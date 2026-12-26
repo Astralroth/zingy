@@ -716,12 +716,6 @@ fn security() -> Html {
             }
         }
         p { a href={ (REPOSITORY) "/blob/main/demo/src/account.rs" } { "account.rs, in the demo" } ", puts them together." }
-        h2 { "Files that people send" }
-        (text("[`Antivirus`] looks for viruses in them, with the ClamAV of your server. In Ubuntu, install it with \
-            `sudo apt install clamav-daemon`. Ask it before keeping each file:"))
-        (code::rust("let antivirus = Antivirus::new(\"/run/clamav/clamd.ctl\");\nif let Scan::Virus(name) = antivirus.scan(&file).await? {\n    // Tell them, and don't keep it.\n}"))
-        (text("It only finds what it knows. So send files back always as a download, with `Content-Disposition: \
-            attachment`: opened as a page of yours, one could act as whoever opens it."))
         h2 { "What your application must do" }
         ul {
             li { "Check who is asking in every address, also in those that only answer a part of a page." }

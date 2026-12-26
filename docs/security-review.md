@@ -21,7 +21,7 @@ is only seen by whoever wrote it, editors and administrators.
 | Second step | `accounts/second_step.rs`, `second_step/store.rs`, `second_step/totp.rs` | Nobody gets past it, and a code works once |
 | Limits on attempts | `accounts/limits.rs`, `auth/shared.rs`, `zingy/src/client.rs` | They can't be avoided with headers, nor with many requests at once |
 | Roles and what each one sees | `demo/src/account.rs`, `demo/src/requests.rs` | Also in the answers that are only a part of a page |
-| Attached files | `demo/src/requests/files.rs`, `zingy/src/antivirus.rs` | They never open as a page |
+| Attached files | `demo/src/requests/files.rs` | They never open as a page |
 | Live updates | `zingy/src/live.rs` | They only have names of events, never data |
 | Figures | `zingy/src/metrics.rs` | Nothing without the token, and nothing about people |
 | Connections | `zingy/src/serve.rs` | A few can't leave everybody else out |

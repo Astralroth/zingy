@@ -87,7 +87,7 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Scripts and styles by parts, so that a page only loads those of its components. Measured: all of
       them are 63 KB compressed, downloaded once per version. On a slow phone, without them the first page
       would come 0.3 seconds sooner, and the next ones no sooner. It isn't worth it for now.
-- [x] Scan attached files for viruses, with `Antivirus`.
+- [ ] Scan attached files for viruses, or keep them outside the database.
 - [ ] A security review by someone who hasn't written the code. `docs/security-review.md` is their map.
 
 **Done when** it holds the expected load on two copies, and the review has nothing serious left.
