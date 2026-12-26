@@ -33,6 +33,9 @@ const phones = (device) => [
   },
 ];
 
+// The pages of `zingy::Accounts` need PostgreSQL, with the same variable as the tests of the data.
+const hasPostgres = Boolean(process.env.TEST_PG_PASSWORD);
+
 export default defineConfig({
   testMatch: "*.js",
   forbidOnly: Boolean(process.env.CI),
@@ -75,9 +78,10 @@ export default defineConfig({
       name: "exported",
       testDir: "exported",
       fullyParallel: true,
-      use: { baseURL: "http://127.0.0.1:3042" },
+      use: { baseURL: "http://127.0.0.1:3043" },
     },
     ...(phone ? phones(devices[phone]) : []),
+    ...(hasPostgres ? [{ name: "accounts", testDir: "accounts", use: { baseURL: "http://localhost:3042" } }] : []),
   ],
   webServer: [
     {
@@ -90,8 +94,8 @@ export default defineConfig({
     {
       ...server,
       name: "exported",
-      command: "cargo run --locked -p site -- export target/exported zingy && node browser/serve.js target/exported zingy 3042",
-      url: "http://127.0.0.1:3042/zingy/",
+      command: "cargo run --locked -p site -- export target/exported zingy && node browser/serve.js target/exported zingy 3043",
+      url: "http://127.0.0.1:3043/zingy/",
     },
     {
       ...server,
@@ -103,5 +107,12 @@ export default defineConfig({
       // The link of the first account arrives in the tests as SETUP_TOKEN.
       wait: { stderr: /setup\?token=(?<setup_token>\w+)[\s\S]*Listening on/ },
     },
+    ...(hasPostgres ? [{
+      ...server,
+      name: "accounts",
+      command: "cargo run --locked -p examples --bin accounts-for-browser",
+      env: { PORT: "3042" },
+      wait: { stdout: /setup\?token=(?<accounts_token>\w+)/ },
+    }] : []),
   ],
 });

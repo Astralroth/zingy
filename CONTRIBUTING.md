@@ -22,11 +22,11 @@ cargo dev                  # http://127.0.0.1:3000, and starts again after each 
 cargo fmt
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo test -p demo -- --ignored    # only if it touches the data: needs both databases
+cargo test -p demo -- --ignored    # only if it touches the data: needs the three databases
 ```
 
 GitHub runs them all again on Linux, databases included, and the tests on Windows. If you only
-have SQL Server or PostgreSQL, add `sql_server` or `postgres` at the end to run its own.
+have one of the databases, add `sql_server`, `postgres` or `mysql` at the end to run its own.
 
 What the scripts do is checked in a real browser, with Node 20 or later. The first time,
 `npm ci` and `npx playwright install chromium`, in the folder `browser/`. Then:

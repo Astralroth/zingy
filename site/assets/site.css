@@ -21,7 +21,7 @@
 .c-string { color: var(--code-string); }
 .c-type, .c-macro { color: var(--code-type); }
 .c-number { color: var(--code-number); }
-:is(p, li, td, dd, h2, .lead) > code { font-family: ui-monospace, "Cascadia Code", monospace; font-size: .9em; overflow-wrap: anywhere; }
+:is(p, li, td, dd, h2, .lead) > code { font-family: var(--font-code, ui-monospace, "Cascadia Code", monospace); font-size: .9em; overflow-wrap: anywhere; }
 
 /* Pages with the menu at the side: the title goes with the content. */
 main:has(> .with-side-nav) { max-width: 78rem; }
@@ -56,7 +56,7 @@ main > .with-side-nav > div { min-width: 0; }
 .api dd p { margin: 0 0 .5rem; }
 .api .signature, h2 > code { padding: 0; background: none; }
 /* Inside of it: SignatureField has a class with the same name. */
-.api .signature { font: .85rem/1.55 ui-monospace, "Cascadia Code", monospace; white-space: pre-wrap; }
+.api .signature { font: .85rem/1.55 var(--font-code, ui-monospace, "Cascadia Code", monospace); white-space: pre-wrap; }
 .near { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 3rem; }
 .near .after { margin-left: auto; text-align: right; }
 .near .muted { display: block; font-size: .85rem; }
@@ -75,7 +75,7 @@ main:has(> .landing) > h1 { margin: 0; padding: clamp(2.5rem, 7vw, 5.5rem) var(-
 .landing :is(.hero, .closing) > .row .button { padding: .7rem 1.2rem; font-weight: 600; color: var(--ink); background: none; border: 2px solid var(--ink); }
 .landing :is(.hero, .closing) > .row .button:first-child { color: var(--zest); background: var(--ink); }
 .landing :is(.hero, .closing) :is(.button, a):focus-visible { outline-color: var(--ink); }
-.show { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); margin-top: 2.75rem; background: var(--surface); border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
+.show { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); margin-top: 2.75rem; background: var(--surface); border: 2px solid var(--ink); border-radius: var(--radius-large); overflow: hidden; }
 .show .source { margin: 0; }
 .show .source pre { height: 100%; padding: 1.5rem; border: 0; border-radius: 0; }
 .show .result { padding: 1.5rem; background: var(--background); border-left: 1px solid var(--border); }
@@ -84,9 +84,9 @@ main:has(> .landing) > h1 { margin: 0; padding: clamp(2.5rem, 7vw, 5.5rem) var(-
 .how li:last-child { grid-area: 1 / 2 / 3; }
 .how h3::before { content: counter(step); display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; margin-right: .6rem; font-size: .9rem; color: var(--ink); background: var(--zest); border-radius: 50%; }
 .pieces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
-.piece { min-width: 0; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.piece { min-width: 0; padding: 1.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-large); }
 .piece.wide { grid-column: span 2; }
-.piece h3 { font: .85rem ui-monospace, "Cascadia Code", monospace; }
+.piece h3 { font: .85rem var(--font-code, ui-monospace, "Cascadia Code", monospace); }
 .stack { display: grid; align-content: start; gap: 1rem; min-width: 0; }
 .stack > :last-child { flex: 1; }
 .care { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 1.5rem 2rem; margin: 1.5rem 0 0; }

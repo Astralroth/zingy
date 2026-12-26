@@ -22,6 +22,20 @@ jobs:
   chromium:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Only for the pages of `zingy::Accounts`.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          # It only exists while this runs.
+          POSTGRES_PASSWORD: Only-for-tests-1
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
     defaults:
       run:
         working-directory: browser
@@ -32,6 +46,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       # It builds the site and the demo first.
       - run: npm test
+        env:
+          TEST_PG_PASSWORD: Only-for-tests-1
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -1,5 +1,5 @@
 // Every page of the site, on a wide screen and on a phone.
-import { isWide, expect, open, test, watch } from "../test.js";
+import { isWide, expect, linksIn, open, test, watch } from "../test.js";
 
 const check = async (page, urls) => {
   expect(urls.length).toBeGreaterThan(0);
@@ -14,12 +14,6 @@ const check = async (page, urls) => {
   }
   expect(problems).toEqual([]);
   expect(wide, "pages that move sideways").toEqual([]);
-};
-
-const linksIn = async (page, url, start) => {
-  await open(page, url);
-  const links = await page.locator(`main a[href^="${start}"]`).evaluateAll((all) => all.map((a) => a.getAttribute("href")));
-  return [...new Set(links.map((link) => link.split("#")[0]))];
 };
 
 test("the start and the guide", async ({ page }) => {

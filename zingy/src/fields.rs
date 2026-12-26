@@ -1,6 +1,7 @@
 use crate::components::{
     Alert, Checkbox, CheckboxGroup, Field, NumberField, RadioGroup, Select, TextArea, Tone,
 };
+use crate::language::say;
 use axum::http::StatusCode;
 use maud::{Html, Output, ToHtml, html};
 use std::{fmt, str::FromStr};
@@ -83,13 +84,29 @@ pub struct FormTexts {
 impl Default for FormTexts {
     fn default() -> Self {
         Self {
-            required: "Fill in this field.".into(),
-            too_short: "Use {min} characters or more.".into(),
-            too_long: "Use {max} characters or fewer.".into(),
-            email: "Enter a valid email, like ana@example.com.".into(),
-            number: "Enter a whole number.".into(),
-            range: "Enter a number from {min} to {max}.".into(),
-            choose: "Choose one of the options.".into(),
+            required: say("Fill in this field.", "Completa este campo.").into(),
+            too_short: say(
+                "Use {min} characters or more.",
+                "Usa {min} caracteres o más.",
+            )
+            .into(),
+            too_long: say(
+                "Use {max} characters or fewer.",
+                "Usa {max} caracteres o menos.",
+            )
+            .into(),
+            email: say(
+                "Enter a valid email, like ana@example.com.",
+                "Escribe un correo válido, como ana@example.com.",
+            )
+            .into(),
+            number: say("Enter a whole number.", "Escribe un número entero.").into(),
+            range: say(
+                "Enter a number from {min} to {max}.",
+                "Escribe un número entre {min} y {max}.",
+            )
+            .into(),
+            choose: say("Choose one of the options.", "Elige una de las opciones.").into(),
         }
     }
 }
@@ -137,8 +154,9 @@ impl Fields {
         (value, fields)
     }
 
-    /// What the fields that come after say when they are wrong, such as in another language.
-    /// Keep them in a function of the application and call this first in each form.
+    /// What the fields that come after say when they are wrong, in words of your own. Keep them
+    /// in a function of the application and call this first in each form. To change only the
+    /// language, there is [`set_language`](crate::set_language).
     pub fn texts(&mut self, texts: FormTexts) {
         *self.texts = texts;
     }

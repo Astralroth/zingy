@@ -5,6 +5,11 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+# For the tests in `browser/`, not to learn from.
+[[bin]]
+name = "accounts-for-browser"
+path = "../browser/accounts-server.rs"
+
 [dependencies]
 axum.workspace = true
 maud.workspace = true
@@ -13,7 +18,7 @@ serde.workspace = true
 sqlx = { version = "0.9", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "tls-native-tls"] }
 tokio.workspace = true
 # `testing` is here because `check` is shared: yours goes in `[dev-dependencies]`.
-zingy = { path = "../zingy", features = ["accounts", "mail", "postgres", "testing"] }
+zingy = { path = "../zingy", features = ["accounts", "excel", "jobs", "mail", "postgres", "testing"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["io-util"] }
