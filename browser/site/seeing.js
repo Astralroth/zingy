@@ -196,7 +196,7 @@ test("larger, no page moves sideways nor cuts a text", async ({ page }) => {
 
 test("whoever asks the browser for larger letters gets them", async ({ page }) => {
   await open(page, "/");
-  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.querySelector("main p")).fontSize));
+  const size = () => page.evaluate(() => parseFloat(getComputedStyle(document.body).fontSize));
   const before = await size();
   // The same as in the settings of the browser.
   await page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
