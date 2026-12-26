@@ -21,13 +21,12 @@ use maud::{Html, ToHtml, html};
 /// ```
 /// use zingy::accounts::AccountTexts;
 ///
-/// let texts = AccountTexts {
-///     sign_in: "Log in".into(),
-///     sign_out: "Log out".into(),
-///     ..AccountTexts::default()
-/// };
+/// let mut texts = AccountTexts::default();
+/// texts.sign_in = "Log in".into();
+/// texts.sign_out = "Log out".into();
 /// ```
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct AccountTexts {
     pub sign_in: String,
     pub sign_out: String,

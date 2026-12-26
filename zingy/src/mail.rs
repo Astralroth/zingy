@@ -56,6 +56,7 @@ pub enum Security {
 
 /// The mail server and how to sign in.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MailSettings {
     pub host: String,
     pub port: u16,

@@ -94,7 +94,8 @@ So that a second application doesn't begin by copying the demo.
 ## 4. Stable (1.0)
 
 - [ ] Go through every public name, and remove or join the components nobody uses.
-- [ ] Promise that a 1.x version never breaks what already works.
+- [ ] Promise that a 1.x version never breaks what already works. The proposal is in `docs/versions.md`, and
+      nothing is published if its number doesn't say that it breaks something.
 - [x] Publish it on crates.io.
 - [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version, and about
       `chrono`, which is no longer maintained.

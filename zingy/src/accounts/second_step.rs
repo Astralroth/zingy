@@ -150,6 +150,7 @@ impl SecondStep {
 /// In the emails, `{site}` is the name of the application, `{name}` the one of the person and
 /// `{link}` the page to choose another password. Paragraphs are separated by an empty line.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct SecondStepTexts {
     /// Title of its part in the page of the account, and of its own page.
     pub title: String,

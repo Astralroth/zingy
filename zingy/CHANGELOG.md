@@ -1,5 +1,10 @@
 # Changes
 
+## Not published yet
+
+- The types with texts (`AccountTexts`, `SecondStepTexts`, `FormTexts` and `ErrorTexts`) and `MailSettings` can no longer be written with braces. Begin with the usual ones and change yours, and from now on a new text won't need a change of yours: `let mut texts = AccountTexts::default(); texts.sign_in = "Log in".into();`. For `MailSettings`, `from_env` or `read`.
+- A `match` on `WebError`, `Tone` or `ComparedValue` needs a `_`, for the ones that may come.
+
 ## 0.5.0
 
 To upgrade, write `zingy = "0.5"` in `Cargo.toml`. Nothing has been removed or has changed its signature. Two things can need a change of yours: if you write all the texts of `AccountTexts` or `SecondStepTexts`, and if you use HTTP/2 without a proxy. Both are below. While you update several copies one by one, an older one leaves the new emails for the others.
