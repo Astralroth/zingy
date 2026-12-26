@@ -6,7 +6,7 @@ mod tests;
 mod totp;
 
 use super::{
-    Account, Accounts, Session, Verified, go_on, hex, is_local, login_url, no_store,
+    Account, Accounts, News, Session, Verified, go_on, hex, is_local, login_url, no_store,
     pages::{Sent, again, is_password, own_form, value, whose},
     with_next,
 };
@@ -204,15 +204,9 @@ pub struct SecondStepTexts {
     /// The one of [`Accounts::remove_second_step`].
     pub removed_subject: String,
     pub removed_email: String,
-}
-
-/// What has happened to the second step of someone.
-#[derive(Clone, Copy, Debug)]
-#[cfg_attr(feature = "jobs", derive(serde::Serialize, serde::Deserialize))]
-pub(super) enum StepNews {
-    On,
-    Off,
-    Removed,
+    /// Someone has signed in with a recovery code.
+    pub recovery_subject: String,
+    pub recovery_email: String,
 }
 
 impl Default for SecondStepTexts {
@@ -394,18 +388,22 @@ impl Default for SecondStepTexts {
                  elige otra contraseña aquí:\n\n{link}",
             )
             .into(),
-        }
-    }
-}
-
-impl SecondStepTexts {
-    /// The subject and the text of the email that tells it.
-    #[cfg(all(feature = "mail", feature = "jobs"))]
-    pub(super) fn of(&self, news: StepNews) -> [&String; 2] {
-        match news {
-            StepNews::On => [&self.on_subject, &self.on_email],
-            StepNews::Off => [&self.off_subject, &self.off_email],
-            StepNews::Removed => [&self.removed_subject, &self.removed_email],
+            recovery_subject: say(
+                "A recovery code was used in {site}",
+                "Se usó un código de recuperación en {site}",
+            )
+            .into(),
+            recovery_email: say(
+                "Hello, {name}:\n\nSomeone has just signed in to your account in {site} with \
+                 your password and one of your recovery codes, which no longer works.\n\nIf it \
+                 was you, there is nothing else to do. If it wasn't, they have both: tell \
+                 whoever runs {site} at once, and choose another password here:\n\n{link}",
+                "Hola, {name}:\n\nAlguien acaba de iniciar sesión en tu cuenta de {site} con tu \
+                 contraseña y uno de tus códigos de recuperación, que ya no funciona.\n\nSi \
+                 fuiste tú, no tienes que hacer nada más. Si no, tiene ambas cosas: avisa \
+                 enseguida a quien administra {site}, y elige otra contraseña aquí:\n\n{link}",
+            )
+            .into(),
         }
     }
 }
@@ -530,17 +528,6 @@ impl Accounts {
         let digest = hex(token);
         let account = store::waiting(&self.0.db, &digest).await?;
         Ok(account.map(|account| (account, digest)))
-    }
-
-    /// Tells someone by email, if it sends them. It has already happened: if it can't be saved,
-    /// the log says so and it goes on.
-    pub(super) async fn tell(&self, account: i64, news: StepNews) {
-        let Some(emails) = &self.0.emails else {
-            return;
-        };
-        if let Err(error) = emails.tell(account, news).await {
-            tracing::error!("account:{account} won't know about its second step: {error}");
-        }
     }
 
     /// Checks a code and uses it up. What it says if it isn't right is for the person.
@@ -829,6 +816,9 @@ async fn enter_code(
     let Some(mut response) = entered.await? else {
         return Ok(expired());
     };
+    if matches!(code, Code::Recovery(_)) {
+        accounts.tell(account.id, News::Recovery).await;
+    }
     let clear = set_cookie(COOKIE, "", 0);
     response.headers_mut().append(header::SET_COOKIE, clear);
     Ok(response)
@@ -912,7 +902,7 @@ async fn turn_on(
         .clear(&account.id.to_string())
         .await;
     tracing::info!("{} turned on the second step", account.actor().0);
-    accounts.tell(account.id, StepNews::On).await;
+    accounts.tell(account.id, News::StepOn).await;
     let cookie = again(&accounts, &account, Verified(true)).await?;
     let view = codes_view(texts, &texts.turned_on, &codes, &next);
     Ok((cookie, view).into_response())
@@ -965,7 +955,7 @@ async fn change(
                 return failed("current", StatusCode::UNPROCESSABLE_ENTITY, meanwhile);
             };
             tracing::warn!("{who} turned off the second step");
-            accounts.tell(account.id, StepNews::Off).await;
+            accounts.tell(account.id, News::StepOff).await;
             // This session no longer has it. If the role needs it, they set it up again.
             let cookie = again(&accounts, &account, Verified(false)).await?;
             if accounts.requires_step(&account, Verified(false)) {

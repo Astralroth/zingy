@@ -1,9 +1,7 @@
 //! The emails of the accounts, sent in the background: the links to choose a password, and what
-//! happens to the second step.
+//! happens to an account.
 
-use super::{
-    Account, AccountTexts, Accounts, Emails, SecondStepTexts, hex, second_step::StepNews, store,
-};
+use super::{Account, AccountTexts, Accounts, Emails, News, SecondStepTexts, hex, store};
 use crate::{Email, Jobs, Mailer, WebError};
 use maud::html;
 use serde::{Deserialize, Serialize};
@@ -15,7 +13,7 @@ use std::{
 /// What its jobs are called.
 const JOB: &str = "zingy password";
 /// Apart, so that an older copy of the application leaves them for the others.
-const STEP_JOB: &str = "zingy second step";
+const NEWS_JOB: &str = "zingy account news";
 
 /// The content of a job. The link isn't there: whoever reads the table could use it.
 #[derive(Deserialize)]
@@ -30,7 +28,7 @@ enum To {
 #[derive(Serialize, Deserialize)]
 struct Told {
     account: i64,
-    news: StepNews,
+    news: News,
 }
 
 type Texts = (AccountTexts, SecondStepTexts);
@@ -61,9 +59,9 @@ impl Sender {
                 let (accounts, mailer, texts) = links();
                 async move { send_link(&accounts, &mailer, &texts.0, to).await }
             })
-            .on(STEP_JOB, move |told: Told| {
+            .on(NEWS_JOB, move |told: Told| {
                 let (accounts, mailer, texts) = now();
-                async move { send_news(&accounts, &mailer, &texts.1, told).await }
+                async move { send_news(&accounts, &mailer, &texts, told).await }
             });
         Self { jobs, texts }
     }
@@ -80,10 +78,10 @@ impl Emails for Sender {
     fn tell(
         &self,
         account: i64,
-        news: StepNews,
+        news: News,
     ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>> {
         let told = Told { account, news };
-        self.jobs.add(STEP_JOB, &told).into_future()
+        self.jobs.add(NEWS_JOB, &told).into_future()
     }
 
     fn set_texts(&self, texts: &AccountTexts, step: Option<&SecondStepTexts>) {
@@ -138,16 +136,23 @@ async fn send_link(
 async fn send_news(
     accounts: &Accounts,
     mailer: &Mailer,
-    texts: &SecondStepTexts,
+    (own, step): &Texts,
     Told { account, news }: Told,
 ) -> Result<(), WebError> {
     let account = store::get(&accounts.0.db, account).await?;
     let Some(account) = account.filter(|account| account.active) else {
         return Ok(());
     };
+    let texts = match news {
+        News::Password => [&own.changed_subject, &own.changed_email],
+        News::StepOn => [&step.on_subject, &step.on_email],
+        News::StepOff => [&step.off_subject, &step.off_email],
+        News::StepRemoved => [&step.removed_subject, &step.removed_email],
+        News::Recovery => [&step.recovery_subject, &step.recovery_email],
+    };
     let link = format!("{}/forgot", accounts.0.address);
-    send(accounts, mailer, texts.of(news), &account, &link).await?;
-    tracing::info!("{} was told about their second step", account.actor().0);
+    send(accounts, mailer, texts, &account, &link).await?;
+    tracing::info!("{} was told about {news:?}", account.actor().0);
     Ok(())
 }
 

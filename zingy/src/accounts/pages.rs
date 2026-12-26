@@ -1,6 +1,6 @@
 //! The pages to sign in and out, and the one of each account.
 
-use super::{Account, Accounts, Verified, encode, is_local, no_store, second_step, store};
+use super::{Account, Accounts, News, Verified, encode, is_local, no_store, second_step, store};
 use crate::{
     Actions, ClientIp, Fields, FormTexts, HtmxRequest, Hx, WebError,
     auth::{SessionToken, hash_password, redirect, verify_password},
@@ -84,6 +84,9 @@ pub struct AccountTexts {
     pub forgotten_subject: String,
     /// The email for whoever already has a password.
     pub forgotten: String,
+    /// The email for whoever has just changed theirs. `{link}` is the page to ask for another.
+    pub changed_subject: String,
+    pub changed_email: String,
     /// The button of passwords, when it shows them and when it hides them.
     pub reveal: [String; 2],
     /// From the easiest to guess to the hardest.
@@ -229,6 +232,26 @@ impl Default for AccountTexts {
                  {link}\n\n\
                  Funciona una sola vez, durante 24 horas. Si no lo necesitas, ignora este \
                  correo: tu contraseña sigue siendo la misma.",
+            )
+            .into(),
+            changed_subject: say(
+                "Your password was changed in {site}",
+                "Se cambió tu contraseña en {site}",
+            )
+            .into(),
+            changed_email: say(
+                "Hello, {name}:\n\n\
+                 The password of your account in {site} has just been changed, and the other \
+                 sessions were closed.\n\n\
+                 If it was you, there is nothing else to do. If it wasn't, tell whoever runs \
+                 {site} at once, and choose another one here:\n\n\
+                 {link}",
+                "Hola, {name}:\n\n\
+                 La contraseña de tu cuenta en {site} se acaba de cambiar, y las otras sesiones \
+                 se cerraron.\n\n\
+                 Si fuiste tú, no tienes que hacer nada más. Si no, avisa enseguida a quien \
+                 administra {site}, y elige otra aquí:\n\n\
+                 {link}",
             )
             .into(),
             reveal: [say("Show", "Mostrar").into(), say("Hide", "Ocultar").into()],
@@ -664,10 +687,15 @@ async fn choose_password(
         }
     };
     let hash = hash_password(password).await?;
+    let before = store::find(db, &account.email).await?;
+    let had_one = before.is_some_and(|(_, hash)| !hash.is_empty());
     let Some(account) = store::set_password(db, &account, &hash, Some(&digest)).await? else {
         return Ok(old());
     };
     tracing::info!("{} chose a password with a link", account.actor().0);
+    if had_one {
+        accounts.tell(account.id, News::Password).await;
+    }
     let limits = &accounts.0.limits;
     limits
         .clear(&account.email.to_lowercase(), &client.key())
@@ -770,6 +798,7 @@ async fn change_password(
     };
     limit.clear(&key).await;
     tracing::info!("{} changed their password", account.actor().0);
+    accounts.tell(account.id, News::Password).await;
     let cookie = again(&accounts, &account, verified).await?;
     let toast = Actions::new().toast(Tone::Success, &texts.password_changed);
     let fields = Fields::new(|f| accounts.change_fields(f, &account));

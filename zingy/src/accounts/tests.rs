@@ -952,6 +952,26 @@ pub(super) mod with_a_database {
             app.get(link).await.assert_status(404);
             assert_eq!(enter(&phone, "ana@example.com", PASSWORD).await, 422);
             assert_eq!(enter(&phone, "ana@example.com", OTHER).await, 200);
+
+            // They are told, in case it wasn't them. Also from the page of the account.
+            let form = [
+                ("current", OTHER),
+                ("password", PASSWORD),
+                ("repeat", PASSWORD),
+            ];
+            let mut emails = copy.sent(db).await;
+            let answer = phone.post("/account").hx().form(form).await;
+            answer.assert_status(200);
+            emails.extend(copy.sent(db).await);
+            assert_eq!(emails.len(), 2);
+            for email in emails {
+                assert!(email.contains("Subject: Your password was changed in Tasks"));
+                assert!(
+                    email.contains("https://tasks.example.com/forgot"),
+                    "{email}"
+                );
+                assert!(!email.contains(OTHER) && !email.contains(PASSWORD));
+            }
             clean(db).await;
         }
 

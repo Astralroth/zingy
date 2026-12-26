@@ -885,7 +885,7 @@ mod with_a_database {
         let (answer, secret) = set_up(db, &app, PAGE).await;
         answer.assert_status(200);
         // The job doesn't have the address.
-        let job = "zingy_jobs WHERE name = 'zingy second step' AND content NOT LIKE '%@%'";
+        let job = "zingy_jobs WHERE name = 'zingy account news' AND content NOT LIKE '%@%'";
         assert_eq!(count(db, job).await, 1);
         let emails = copy.sent(db).await;
         assert!(emails[0].contains("RCPT TO:<ana@example.com>"));
@@ -908,6 +908,20 @@ mod with_a_database {
         assert!(!accounts.remove_second_step(eva.id).await.unwrap());
         let subject = "The second step was removed in Tasks";
         expect(copy.sent(db).await, subject, "has removed");
+
+        // Signing in with a recovery code, but not with one of the app.
+        let (_, secret, codes) = with_step(accounts, "ivo@example.com", "editor").await;
+        waits(&app, "ivo@example.com").await;
+        let right = code(db, &secret).await;
+        send_code(&app, &right).await.assert_status(200);
+        assert!(copy.sent(db).await.is_empty());
+        let other = app.another_person();
+        waits(&other, "ivo@example.com").await;
+        send_code(&other, "AAAA-AAAA").await.assert_status(422);
+        assert!(copy.sent(db).await.is_empty());
+        send_code(&other, &codes[0]).await.assert_status(200);
+        let subject = "A recovery code was used in Tasks";
+        expect(copy.sent(db).await, subject, "no longer works");
 
         // To nobody who can no longer sign in.
         let (mut leo, ..) = with_step(accounts, "leo@example.com", "editor").await;

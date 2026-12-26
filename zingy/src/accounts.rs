@@ -10,7 +10,6 @@ mod store;
 mod tests;
 
 pub use pages::AccountTexts;
-use second_step::StepNews;
 pub use second_step::{SecondStep, SecondStepTexts};
 
 use crate::{
@@ -158,14 +157,27 @@ trait Emails: Send + Sync {
         to: serde_json::Value,
     ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
 
-    /// Adds the job that tells someone what has happened to their second step.
+    /// Adds the job that tells someone what has happened to their account.
     fn tell(
         &self,
         account: i64,
-        news: StepNews,
+        news: News,
     ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
 
     fn set_texts(&self, texts: &AccountTexts, step: Option<&SecondStepTexts>);
+}
+
+/// What has happened to an account, that its owner has to know in case it wasn't them.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "jobs", derive(serde::Serialize, serde::Deserialize))]
+enum News {
+    /// They already had another one.
+    Password,
+    StepOn,
+    StepOff,
+    StepRemoved,
+    /// They have signed in with a recovery code.
+    Recovery,
 }
 
 /// How many times each thing can be tried every 15 minutes, unless it says otherwise.
@@ -564,6 +576,17 @@ impl Accounts {
         second_step::store::all(&self.0.db).await
     }
 
+    /// Tells someone by email, if it sends them. It has already happened: if it can't be saved,
+    /// the log says so and it goes on.
+    async fn tell(&self, account: i64, news: News) {
+        let Some(emails) = &self.0.emails else {
+            return;
+        };
+        if let Err(error) = emails.tell(account, news).await {
+            tracing::error!("account:{account} won't be told about {news:?}: {error}");
+        }
+    }
+
     /// Takes the [`SecondStep`] away from someone who has lost their app and their recovery
     /// codes, closes their sessions and writes it in the log. Then their password is enough to
     /// sign in, so make sure first that it is them who ask for it. `false` if they had none. With
@@ -574,7 +597,7 @@ impl Accounts {
         let removed = second_step::store::remove(&self.0.db, id).await?;
         if removed {
             tracing::warn!("the application removed the second step of account:{id}");
-            self.tell(id, StepNews::Removed).await;
+            self.tell(id, News::StepRemoved).await;
         }
         Ok(removed)
     }
