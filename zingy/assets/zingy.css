@@ -1040,6 +1040,13 @@ main:focus { outline: none; }
   .skip, .topbar, .toolbar, .views, .button, .pagination, .selection, .choice, [role=tablist], #toasts { display: none !important; }
   main { max-width: none; padding: 0; }
   .table { overflow: visible; }
-  tr, .stats > *, .timeline li { break-inside: avoid; }
-  h2 { break-after: avoid; }
+  tr, .stats > *, .timeline li, .field, .repeated-row, .board li { break-inside: avoid; }
+  :is(h2, h3) { break-inside: avoid; break-after: avoid; }
+  :is(.columns-chart, .line-chart, .stacked-columns, .scatter, .donut, .gauge, .heatmap, .treemap, .key-figures > li, .schedule) { break-inside: avoid; }
+  /* Browsers leave out what is behind a text, and here it says something. */
+  .heatmap, .joined label, .steps li, .checkbox input[role=switch], .pivot td { print-color-adjust: exact; }
+  /* What can only be pressed. */
+  .close-alert, .chosen button, .help { display: none; }
+  /* Chromium draws them in the first page, over something else. */
+  .schedule .lines { display: none; }
 }
