@@ -74,8 +74,9 @@ test("options go from one list to the other", async ({ page }) => {
   await expect(chosen.getByRole("listitem")).toHaveText([/Ana Rojas/, /Eva Díaz/]);
   await expect(part.getByRole("status")).toContainText("1");
   expect((await sent(part, "member")).sort()).toEqual(["1", "3"]);
-  // With two clicks, the other way.
-  await chosen.getByText("Ana Rojas").dblclick();
+  // With two clicks, the other way. As fast as a person: with no time between them, WebKit moves the
+  // page to show what had the focus, and the second one falls out.
+  await chosen.getByText("Ana Rojas").dblclick({ delay: 40 });
   await expect(chosen.getByRole("listitem")).toHaveText([/Eva Díaz/]);
   expect(await sent(part, "member")).toEqual(["3"]);
 });
