@@ -38,8 +38,9 @@ npm test -- site/lists.js          # only one file
 npm test -- --headed --workers 1   # to see it
 ```
 
-It uses the ports 3040 and 3041, and the data only exists in memory. With another Chromium, put
-its path in `BROWSER_PATH`.
+It uses the ports 3040, 3041 and 3043, and the data only exists in memory. With another Chromium, put
+its path in `BROWSER_PATH`. With `BROWSER_NAME=firefox` or `webkit`, after
+`npx playwright install firefox webkit`, the same tests run in the others.
 
 With `TEST_PG_PASSWORD`, it also checks the pages of `zingy::Accounts`, on port 3042 and in a
 PostgreSQL on this computer: it deletes and creates the database `zingy_browser_accounts`. Without

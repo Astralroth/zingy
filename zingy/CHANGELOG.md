@@ -15,6 +15,11 @@
 - Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.
 - With high contrast, the charts keep the colors of the system even if the application has its own.
 - Excel files, with the feature `excel`: `Excel` makes one with typed columns (`Cell`) and answers with it as a download. What people write is never a formula, and there is a limit of rows.
+- Fixed: a menu left open closes when a phone is turned.
+- Fixed: a slider, the counter of a text and the limits of two dates agree with what the browser fills in after going back or reloading.
+- Fixed: with a finger, the page behind a window no longer moves.
+- Fixed: replacing a list whose menu had been opened no longer breaks the security policy.
+- Fixed: on paper, heatmaps and chosen options keep their colors, charts aren't cut between pages, and the lines of `Schedule` no longer appear over the first page.
 
 ## 0.3.0
 

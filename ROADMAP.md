@@ -33,11 +33,14 @@ What is already written, tested where it will be used.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer. Done with PostgreSQL, between containers.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
+      Tried with an emulated phone and, in part, with WebKitGTK.
+- [ ] Say which versions of each browser it needs, after checking them.
 - [x] What a machine can check of accessibility: axe on the components and main pages, only the
       keyboard, emulated high contrast, less movement, zoom and text spacing. Only with Chromium.
 - [ ] A person with a screen reader and with the high contrast of a real Windows, starting with
       forms, tables, menus and dialogs.
-- [x] Browser tests for what the scripts do, in `browser/`. Only with Chromium so far.
+- [x] Browser tests for what the scripts do, in `browser/`, also with a finger, on paper and with the
+      exported site. Only Chromium is required so far.
 
 **Done when** the demo runs on a server, someone else has used it for a week and every push is
 checked without anybody remembering to.
