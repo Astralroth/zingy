@@ -44,11 +44,10 @@ pub fn chooser() -> Html {
             .as_buttons())
         (Alert::new("The office closes on Friday.", Tone::Warning))
         (Card::new(html! {
-            h3 { "An order" }
             (Field::new("customer", "Customer"))
             (Checkbox::new("gift", "It is a gift").checked(true))
             div.actions { (Button::new("Cancel")) (Button::new("Save").tone(Tone::Primary)) }
-        }))
+        }).title("An order"))
         (table)
     }
 }
