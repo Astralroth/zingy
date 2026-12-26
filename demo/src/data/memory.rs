@@ -37,6 +37,8 @@ struct Data {
     sessions: HashMap<Vec<u8>, (i32, Instant)>,
     /// Password link of each user and when it expires.
     links: HashMap<i32, (Vec<u8>, Instant)>,
+    /// Links to create the first account.
+    setup: HashMap<Vec<u8>, Instant>,
 }
 
 #[derive(Clone)]
@@ -243,6 +245,18 @@ impl Store {
 
     pub fn has_users(&self) -> Result<bool, WebError> {
         Ok(!self.data()?.users.is_empty())
+    }
+
+    pub fn create_setup_link(&self, digest: &[u8], time: Duration) -> Result<(), WebError> {
+        let mut data = self.data()?;
+        data.setup.insert(digest.into(), Instant::now() + time);
+        Ok(())
+    }
+
+    pub fn is_setup_link(&self, digest: &[u8]) -> Result<bool, WebError> {
+        let data = self.data()?;
+        let expires = data.setup.get(digest);
+        Ok(expires.is_some_and(|expires| *expires > Instant::now()))
     }
 
     pub fn create_first_user(&self, name: &str, email: &str, hash: &str) -> Result<bool, WebError> {

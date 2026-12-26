@@ -69,6 +69,10 @@ const MIGRATIONS: &[(&str, &str)] = &[
         "011_turns_rows",
         include_str!("../../migrations/mysql/011_turns_rows.sql"),
     ),
+    (
+        "012_setup_links",
+        include_str!("../../migrations/mysql/012_setup_links.sql"),
+    ),
 ];
 
 /// It isn't a migration, because it is optional: `Migrations` doesn't let one come and go.
@@ -409,6 +413,24 @@ impl Store {
     pub async fn has_users(&self) -> Result<bool, WebError> {
         let rows = self.rows("SELECT id FROM users LIMIT 1", &[]).await?;
         Ok(!rows.is_empty())
+    }
+
+    pub async fn create_setup_link(
+        &self,
+        digest: &[u8],
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        let old = "DELETE FROM setup_links WHERE expires_at <= UTC_TIMESTAMP(6)";
+        self.execute(old, &[]).await?;
+        let sql = "INSERT INTO setup_links (digest, expires_at)
+                   VALUES (?, UTC_TIMESTAMP(6) + INTERVAL ? SECOND)";
+        let values = [digest.into(), seconds(duration)];
+        self.execute(sql, &values).await.map(drop)
+    }
+
+    pub async fn is_setup_link(&self, digest: &[u8]) -> Result<bool, WebError> {
+        let sql = "SELECT 1 FROM setup_links WHERE digest = ? AND expires_at > UTC_TIMESTAMP(6)";
+        Ok(!self.rows(sql, &[digest.into()]).await?.is_empty())
     }
 
     pub async fn create_first_user(

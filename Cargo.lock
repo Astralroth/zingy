@@ -539,6 +539,7 @@ dependencies = [
  "chrono",
  "deadpool",
  "dotenvy",
+ "futures-util",
  "maud",
  "mssql-rs",
  "serde",

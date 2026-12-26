@@ -12,6 +12,7 @@ use axum::{
     http::{Request, StatusCode, request::Builder},
     response::Response,
 };
+use futures_util::StreamExt;
 use std::time::Duration;
 use tower::ServiceExt;
 use zingy::auth::{SessionToken, hash_password};
@@ -30,6 +31,7 @@ struct App {
 }
 
 async fn app(db: Database) -> App {
+    prepare(&db).await;
     let hash = hash_password(PASSWORD.into()).await.unwrap();
     db.create_first_user("Test", EMAIL, &hash).await.unwrap();
     let cookie = session(&db, SESSION).await;
@@ -40,9 +42,15 @@ async fn app(db: Database) -> App {
     }
 }
 
+/// Like `main`, before the first copy of the application starts.
+async fn prepare(db: &Database) {
+    let state = crate::AppState::new(db.clone(), "https://zingy.test/");
+    state.prepare().await.unwrap();
+}
+
+/// Each one is another copy of the application.
 fn router(db: &Database) -> Router {
-    let mut state = crate::AppState::new(db.clone(), "https://zingy.test/");
-    state.setup_token = Some(SETUP.into());
+    let state = crate::AppState::new(db.clone(), "https://zingy.test/");
     zingy::mount(crate::routes(state))
 }
 
@@ -741,9 +749,11 @@ async fn signs_in_and_out(app: &App) {
 }
 
 async fn limits_sign_in_attempts(app: &App) {
-    // With its own router, so that it doesn't block the other checks.
+    // With its own person, so that it doesn't block the other checks.
     let router = router(&app.db);
-    let body = format!("email={EMAIL}&password=wrong");
+    let email = "limits@example.com";
+    new_user(app, email, Role::Viewer).await;
+    let body = format!("email={email}&password=wrong");
     let status = async |body: String| {
         call(&router, form("POST", "/login").body(body.into()).unwrap())
             .await
@@ -752,7 +762,7 @@ async fn limits_sign_in_attempts(app: &App) {
     for _ in 0..10 {
         assert_eq!(status(body.clone()).await, StatusCode::UNPROCESSABLE_ENTITY);
     }
-    let correct = format!("email={EMAIL}&password={}", PASSWORD.replace(' ', "+"));
+    let correct = format!("email={email}&password={}", PASSWORD.replace(' ', "+"));
     assert_eq!(status(correct.clone()).await, StatusCode::TOO_MANY_REQUESTS);
 
     // From another address, behind the proxy, the owner can still sign in.
@@ -2149,8 +2159,64 @@ async fn closes_other_sessions(app: &App) {
     assert!(page().await.contains("anywhere else"));
 }
 
+/// What someone does in one copy of the application is known in the others.
+async fn agrees_with_another_copy(app: &App) {
+    let other = router(&app.db);
+    let email = "copies@example.com";
+    let (_, cookie) = new_user(app, email, Role::Viewer).await;
+
+    // The page that listens in one hears what is changed in the other.
+    let listen = Request::get("/live").header("cookie", &cookie);
+    let heard = call(&other, listen.body(Body::empty()).unwrap()).await;
+    let mut heard = heard.into_body().into_data_stream();
+    let body = "title=Copies&description=x&priority=low";
+    let made = submit(app, "POST", "/requests", &cookie, body).await;
+    let announced = header(&made, "zingy-announced");
+    let number = announced
+        .split(' ')
+        .find_map(|event| event.strip_prefix("requests-changed="))
+        .unwrap();
+    let wanted = format!("\"requests-changed\":{number}");
+    let hears = async {
+        while let Some(event) = heard.next().await {
+            if String::from_utf8_lossy(&event.unwrap()).contains(&wanted) {
+                return;
+            }
+        }
+        panic!("it was closed");
+    };
+    let hears = tokio::time::timeout(Duration::from_secs(10), hears);
+    hears.await.expect("the other copy doesn't know");
+
+    // Half of the attempts in each one.
+    let enter = async |router: &Router, password: &str| {
+        let body = format!("email={email}&password={password}");
+        let request = form("POST", "/login").body(body.into()).unwrap();
+        call(router, request).await.status()
+    };
+    for router in [&app.router, &other] {
+        for _ in 0..5 {
+            let status = enter(router, "wrong").await;
+            assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+        }
+    }
+    let password = PASSWORD.replace(' ', "+");
+    for router in [&app.router, &other] {
+        let status = enter(router, &password).await;
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    }
+}
+
 /// Needs a database without users.
 async fn creates_the_first_account(db: &Database) {
+    prepare(db).await;
+    // Not the copy that made the link.
+    let digest = zingy::auth::digest(SETUP);
+    let link = db.create_setup_link(&digest, SESSION).await;
+    link.unwrap();
+    let old = zingy::auth::digest("old");
+    let link = db.create_setup_link(&old, Duration::ZERO).await;
+    link.unwrap();
     let router = router(db);
     let get =
         async |url: String| call(&router, Request::get(url).body(Body::empty()).unwrap()).await;
@@ -2166,10 +2232,12 @@ async fn creates_the_first_account(db: &Database) {
             .contains("no accounts yet")
     );
     assert_eq!(get("/setup".into()).await.status(), StatusCode::NOT_FOUND);
-    assert_eq!(
-        create("guess", &password, &password).await.status(),
-        StatusCode::NOT_FOUND
-    );
+    for wrong in ["guess", "old"] {
+        assert_eq!(
+            create(wrong, &password, &password).await.status(),
+            StatusCode::NOT_FOUND
+        );
+    }
     assert_eq!(
         get(format!("/setup?token={SETUP}")).await.status(),
         StatusCode::OK
@@ -2909,6 +2977,7 @@ async fn passes_everything(settings: Settings) {
         // After the one above, which looks for its request on the first page of the list.
         crosses_requests_by_category_and_priority(app).await;
         agrees_with_other_databases(app).await;
+        agrees_with_another_copy(app).await;
         keeps_what_it_is_given(app).await;
         does_the_same_thing_once(app).await;
         keeps_emails_after_a_restart(app, &shared).await;

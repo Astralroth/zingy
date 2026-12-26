@@ -31,7 +31,7 @@ use std::{
 use tracing::level_filters::LevelFilter;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_subscriber::{filter::Targets, prelude::*};
-use zingy::{Email, Live, Mailer, auth, mail::MailSettings, prelude::*};
+use zingy::{Email, Live, Mailer, mail::MailSettings, prelude::*};
 
 #[derive(Clone)]
 struct AppState {
@@ -39,8 +39,6 @@ struct AppState {
     limits: account::Limits,
     /// Keeps the lists of other people up to date.
     live: Live,
-    /// Allows creating the first account. `None` if there was one on startup.
-    setup_token: Option<Arc<str>>,
     /// Address people use to open the application, for the links sent to them.
     public_url: Arc<str>,
     /// `None` if there is no mail server.
@@ -62,12 +60,20 @@ impl AppState {
 }
 
 impl AppState {
+    /// Creates the tables that the limits and the live updates need.
+    async fn prepare(&self) -> Result<(), WebError> {
+        self.limits.prepare().await?;
+        self.live.prepare().await
+    }
+
+    /// With a database, the limits and the live updates are the ones of all the copies of the
+    /// application that use it.
     fn new(db: Database, public_url: &str) -> Self {
+        let shared = db.for_zingy();
         Self {
             db,
-            limits: account::Limits::new(),
-            live: Live::new(),
-            setup_token: None,
+            limits: account::Limits::new(shared.clone()),
+            live: shared.map_or_else(Live::new, Live::shared),
             public_url: public_url.trim_end_matches('/').into(),
             outbox: None,
         }
@@ -213,13 +219,10 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         _ => return Err("usage: demo [reset-password EMAIL | test-email ADDRESS]".into()),
     }
 
+    state.prepare().await?;
     if !state.db.has_users().await? {
-        let token = auth::random_token()?;
-        tracing::info!(
-            "Create the first account at {}/setup?token={token}",
-            state.public_url
-        );
-        state.setup_token = Some(token.into());
+        let link = account::setup_link(&state).await?;
+        tracing::info!("Create the first account at {link}");
     }
     let mut sending = None;
     if let Some(settings) = &mail {
@@ -229,8 +232,10 @@ async fn run(env_file: dotenvy::Result<PathBuf>) -> Result<(), Box<dyn std::erro
         state.outbox = Some(outbox);
     }
     let reminders = tokio::spawn(requests::reminders::keep_sending(state.clone()));
+    let live = state.live.clone();
     let served = zingy::serve(routes(state), &format!("{host}:{port}")).await;
     reminders.abort();
+    live.finish().await;
     if let Some(sending) = sending {
         sending.stop().await;
     }

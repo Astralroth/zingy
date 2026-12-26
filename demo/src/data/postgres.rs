@@ -16,7 +16,7 @@ use std::{pin::Pin, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 2] = [
+const MIGRATIONS: [(&str, &str); 3] = [
     (
         "001_tables",
         include_str!("../../migrations/postgres/001_tables.sql"),
@@ -24,6 +24,10 @@ const MIGRATIONS: [(&str, &str); 2] = [
     (
         SAMPLE,
         include_str!("../../migrations/postgres/002_sample_customers.sql"),
+    ),
+    (
+        "003_setup_links",
+        include_str!("../../migrations/postgres/003_setup_links.sql"),
     ),
 ];
 
@@ -274,6 +278,28 @@ impl Store {
     pub async fn has_users(&self) -> Result<bool, WebError> {
         let rows = self.rows("SELECT id FROM users LIMIT 1", &[]).await?;
         Ok(!rows.is_empty())
+    }
+
+    pub async fn create_setup_link(
+        &self,
+        digest: &[u8],
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        let values = [digest.into(), seconds(duration)];
+        let steps: [Step; 2] = [
+            ("DELETE FROM setup_links WHERE expires_at <= now()", &[]),
+            (
+                "INSERT INTO setup_links (digest, expires_at)
+                 VALUES ($1, now() + $2 * interval '1 second')",
+                &values,
+            ),
+        ];
+        self.steps(QUERY_TIME, &steps).await.map(drop)
+    }
+
+    pub async fn is_setup_link(&self, digest: &[u8]) -> Result<bool, WebError> {
+        let sql = "SELECT 1 FROM setup_links WHERE digest = $1 AND expires_at > now()";
+        Ok(!self.rows(sql, &[digest.into()]).await?.is_empty())
     }
 
     pub async fn create_first_user(

@@ -73,12 +73,12 @@ So that a second application doesn't begin by copying the demo.
 ## 3. Safer and larger (0.3)
 
 - [x] A second step to sign in, with an authenticator app, optional or required for some roles.
-- [ ] Tell people by email when their second step is turned on, turned off or removed.
+- [x] Tell people by email when their second step is turned on, turned off or removed.
 - [ ] Permissions finer than the three roles, if a real application needs them.
 - [x] Several copies of the application at once: live updates and the limit on attempts can be shared
       through the database.
-- [ ] The demo with several copies: its link of the first account, its limits and its live updates
-      are still in the memory of each one.
+- [x] The demo with several copies: its link of the first account, its limits and its live updates
+      are in the database.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
 - [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
 - [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.

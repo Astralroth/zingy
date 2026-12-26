@@ -18,49 +18,98 @@ use std::time::Duration;
 use zingy::{
     Actor, ClientIp,
     auth::{
-        Attempts, SessionToken, digest, hash_password, random_token, redirect, verify_password,
+        Attempts, SessionToken, SharedAttempts, digest, hash_password, random_token, redirect,
+        verify_password,
     },
     prelude::*,
 };
+
+const WINDOW: Duration = Duration::from_secs(15 * 60);
+
+/// Where a limit counts its attempts.
+#[derive(Clone)]
+enum Limit {
+    /// With the sample data there is only one copy of the application.
+    Own(Attempts),
+    /// The ones of all the copies.
+    Shared(SharedAttempts),
+}
+
+impl Limit {
+    async fn allow(&self, key: &str) -> Result<bool, WebError> {
+        match self {
+            Self::Own(attempts) => Ok(attempts.allow(key)),
+            Self::Shared(attempts) => attempts.allow(key).await,
+        }
+    }
+
+    async fn clear(&self, key: &str) {
+        match self {
+            Self::Own(attempts) => attempts.clear(key),
+            Self::Shared(attempts) => {
+                if let Err(error) = attempts.clear(key).await {
+                    // What they came for is already done.
+                    tracing::warn!("the attempts can't be cleared, and still count: {error}");
+                }
+            }
+        }
+    }
+}
 
 /// How many times each thing can be tried every 15 minutes.
 #[derive(Clone)]
 pub struct Limits {
     /// Per account and address: whoever is guessing doesn't lock out the owner.
-    pair: Attempts,
+    pair: Limit,
     /// Per account, for attacks from many addresses.
-    account: Attempts,
+    account: Limit,
     /// Per address, for attacks on many accounts. High, because a whole office
     /// can share one.
-    address: Attempts,
-    change: Attempts,
+    address: Limit,
+    change: Limit,
 }
 
 impl Limits {
-    pub fn new() -> Self {
-        let limit = |max| Attempts::new(max, Duration::from_secs(15 * 60));
+    pub fn new(shared: Option<zingy::Database>) -> Self {
+        let limit = |name: &str, max| match &shared {
+            // The other copies can have an older version: never change the names.
+            Some(db) => {
+                let name = format!("demo {name}");
+                Limit::Shared(SharedAttempts::new(db.clone(), name, max, WINDOW))
+            }
+            None => Limit::Own(Attempts::new(max, WINDOW)),
+        };
         Self {
-            pair: limit(10),
-            account: limit(50),
-            address: limit(100),
-            change: limit(10),
+            pair: limit("pair", 10),
+            account: limit("account", 50),
+            address: limit("address", 100),
+            change: limit("change", 10),
         }
     }
 
-    fn allow(&self, email: &str, address: &str) -> bool {
-        self.address.allow(address)
-            && self.pair.allow(&format!("{email} {address}"))
-            && self.account.allow(email)
+    pub async fn prepare(&self) -> Result<(), WebError> {
+        match &self.pair {
+            // They all have the same table.
+            Limit::Shared(attempts) => attempts.prepare().await,
+            Limit::Own(_) => Ok(()),
+        }
     }
 
-    fn clear(&self, email: &str, address: &str) {
-        self.pair.clear(&format!("{email} {address}"));
-        self.account.clear(email);
+    async fn allow(&self, email: &str, address: &str) -> Result<bool, WebError> {
+        Ok(self.address.allow(address).await?
+            && self.pair.allow(&format!("{email} {address}")).await?
+            && self.account.allow(email).await?)
+    }
+
+    async fn clear(&self, email: &str, address: &str) {
+        self.pair.clear(&format!("{email} {address}")).await;
+        self.account.clear(email).await;
     }
 }
 
 pub const SESSION: Duration = Duration::from_secs(12 * 60 * 60);
-const PASSWORD_LINK: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long the links to choose a password, or to create the first account, work.
+const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 const TOO_MANY: &str = "Too many attempts. Try again in 15 minutes.";
 
 /// Pages available without signing in.
@@ -237,7 +286,7 @@ async fn login(
     }
     let key = email.to_lowercase();
     let address = client.key();
-    if !state.limits.allow(&key, &address) {
+    if !state.limits.allow(&key, &address).await? {
         tracing::warn!("sign-in blocked from {address}: too many attempts");
         return failed(StatusCode::TOO_MANY_REQUESTS, TOO_MANY);
     }
@@ -251,7 +300,7 @@ async fn login(
         tracing::warn!("sign-in failed from {address}: {account}");
         return failed(StatusCode::UNPROCESSABLE_ENTITY, WRONG);
     };
-    state.limits.clear(&key, &address);
+    state.limits.clear(&key, &address).await;
     start_session(&state, &user, &input.next).await
 }
 
@@ -327,10 +376,17 @@ fn setup_form(input: &Setup, (name, email, password): SetupErrors) -> Html {
     )
 }
 
+/// A link to create the first account. Each copy of the application has its own, for 24 hours, and
+/// any of them accepts it.
+pub async fn setup_link(state: &AppState) -> Result<String, WebError> {
+    let token = random_token()?;
+    state.db.create_setup_link(&digest(&token), LINK).await?;
+    Ok(format!("{}/setup?token={token}", state.public_url))
+}
+
 /// The page only exists for whoever has the link, until the first account is created.
 async fn check_setup(state: &AppState, token: &str) -> Result<(), WebError> {
-    let valid = state.setup_token.as_deref() == Some(token);
-    if valid && !state.db.has_users().await? {
+    if state.db.is_setup_link(&digest(token)).await? && !state.db.has_users().await? {
         Ok(())
     } else {
         Err(WebError::NotFound)
@@ -399,7 +455,7 @@ pub async fn password_link(state: &AppState, user_id: i32) -> Result<String, Web
     let token = random_token()?;
     state
         .db
-        .create_password_link(&digest(&token), user_id, PASSWORD_LINK)
+        .create_password_link(&digest(&token), user_id, LINK)
         .await?;
     Ok(format!("{}/password?token={token}", state.public_url))
 }
@@ -468,7 +524,8 @@ async fn choose_password(
     state.record(&user, "Chose a password with a link").await;
     state
         .limits
-        .clear(&user.email.to_lowercase(), &client.key());
+        .clear(&user.email.to_lowercase(), &client.key())
+        .await;
     start_session(&state, &user, "/").await
 }
 
@@ -606,7 +663,7 @@ async fn change_password(
     }
     // Whoever finds a session open can't keep guessing the password.
     let key = user.id.to_string();
-    if !state.limits.change.allow(&key) {
+    if !state.limits.change.allow(&key).await? {
         return failed(StatusCode::TOO_MANY_REQUESTS, Some(TOO_MANY), errors);
     }
     let hash = state
@@ -618,7 +675,7 @@ async fn change_password(
         let error = Some("That is not your current password.");
         return failed(StatusCode::UNPROCESSABLE_ENTITY, error, errors);
     }
-    state.limits.change.clear(&key);
+    state.limits.change.clear(&key).await;
     let hash = hash_password(input.new.password).await?;
     let session = SessionToken::from_headers(&headers).map(|token| token.digest());
     state
