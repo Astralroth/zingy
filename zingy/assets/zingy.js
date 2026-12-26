@@ -1,6 +1,23 @@
 // The only things the server can't do on its own: modals, menus, confirmations,
 // toasts, tabs, theme, autocomplete, copying, seeing passwords, editing in place, numbers, quick search, local times and retrying what didn't load.
 (() => {
+  // Screen readers can't reach what is outside of an open window, so it says the message too. They
+  // only read what changes in something that was already there.
+  const sayInside = (text) => {
+    const dialog = [...document.querySelectorAll("dialog:modal")].at(-1);
+    if (!dialog) return;
+    let status = dialog.querySelector(":scope > .toast-said");
+    if (!status) {
+      status = document.createElement("p");
+      status.className = "unseen toast-said";
+      status.setAttribute("role", "status");
+      dialog.append(status);
+    }
+    status.textContent = "";
+    setTimeout(() => (status.textContent = text), 100);
+    setTimeout(() => status.textContent === text && (status.textContent = ""), 5000);
+  };
+
   const showToast = (tone, text) => {
     const toast = document.createElement("div");
     toast.className = `alert ${tone}`;
@@ -11,6 +28,7 @@
     toasts.hidePopover();
     toasts.showPopover();
     setTimeout(() => toast.remove(), 5000);
+    sayInside(text);
   };
 
   const selectTab = (tab) => {
@@ -49,6 +67,18 @@
     ask(discard, discardButton, "danger", () => dialog.close());
   };
 
+  // The browser gives the focus back to what had it, but one that comes back with errors is another
+  // window, which only knows of the one it replaces.
+  let opener;
+  document.addEventListener("htmx:beforeSwap", ({ detail: { target } }) => {
+    if (target.id === "modal" && !target.querySelector("dialog[open]")) opener = document.activeElement;
+  });
+  const giveFocusBack = () => {
+    if (document.activeElement !== document.body || document.querySelector("dialog[open]")) return;
+    // Its list may have been replaced meanwhile.
+    (opener?.isConnected ? opener : opener?.id && document.getElementById(opener.id))?.focus();
+  };
+
   document.addEventListener("htmx:afterSwap", (e) => {
     if (e.detail.target.id !== "modal") return;
     const dialog = e.detail.target.querySelector("dialog");
@@ -61,7 +91,10 @@
       event.preventDefault();
       closeModal(dialog);
     });
-    dialog.addEventListener("close", () => dialog.remove());
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      giveFocusBack();
+    });
     dialog.showModal();
     // A group of options can't have the focus itself.
     (dialog.querySelector("fieldset[aria-invalid=true] input, [aria-invalid=true]:not(fieldset)") ??
@@ -382,6 +415,8 @@
     try {
       localStorage.setItem(`zingy-closed-${alert.dataset.key}`, "");
     } catch {}
+    // Its button is gone, and the keyboard would go back to the start.
+    if (alert.matches(".alert")) (alert.closest("dialog") ?? document.querySelector("main")).focus({ preventScroll: true });
   });
 
   // The button has the text of what it will do next.
