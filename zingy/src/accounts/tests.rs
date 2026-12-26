@@ -760,7 +760,7 @@ pub(super) mod with_a_database {
     }
 
     #[cfg(all(feature = "mail", feature = "jobs"))]
-    mod by_email {
+    pub(in crate::accounts) mod by_email {
         use super::*;
         use crate::{
             Jobs, Mailer,
@@ -825,15 +825,15 @@ pub(super) mod with_a_database {
         }
 
         /// A copy of the application that sends emails, once its jobs start.
-        struct Copy {
-            accounts: Accounts,
-            app: TestApp,
+        pub(in crate::accounts) struct Copy {
+            pub accounts: Accounts,
+            pub app: TestApp,
             jobs: Jobs,
             emails: Received,
         }
 
         impl Copy {
-            fn new(db: &Database) -> Self {
+            pub(in crate::accounts) fn new(db: &Database) -> Self {
                 let (port, emails) = mail_server();
                 let settings = MailSettings {
                     host: "127.0.0.1".into(),
@@ -867,7 +867,7 @@ pub(super) mod with_a_database {
             }
 
             /// Does the jobs that are waiting, and returns the emails.
-            async fn sent(&self, db: &Database) -> Vec<String> {
+            pub(in crate::accounts) async fn sent(&self, db: &Database) -> Vec<String> {
                 let running: Running = self.jobs.start();
                 let end = std::time::Instant::now() + Duration::from_secs(30);
                 while count(db, "zingy_jobs WHERE failed_at = 0").await > 0 {
@@ -952,6 +952,26 @@ pub(super) mod with_a_database {
             app.get(link).await.assert_status(404);
             assert_eq!(enter(&phone, "ana@example.com", PASSWORD).await, 422);
             assert_eq!(enter(&phone, "ana@example.com", OTHER).await, 200);
+
+            // They are told, in case it wasn't them. Also from the page of the account.
+            let form = [
+                ("current", OTHER),
+                ("password", PASSWORD),
+                ("repeat", PASSWORD),
+            ];
+            let mut emails = copy.sent(db).await;
+            let answer = phone.post("/account").hx().form(form).await;
+            answer.assert_status(200);
+            emails.extend(copy.sent(db).await);
+            assert_eq!(emails.len(), 2);
+            for email in emails {
+                assert!(email.contains("Subject: Your password was changed in Tasks"));
+                assert!(
+                    email.contains("https://tasks.example.com/forgot"),
+                    "{email}"
+                );
+                assert!(!email.contains(OTHER) && !email.contains(PASSWORD));
+            }
             clean(db).await;
         }
 

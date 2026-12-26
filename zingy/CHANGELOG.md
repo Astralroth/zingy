@@ -1,5 +1,11 @@
 # Changes
 
+## Not published yet
+
+- With `Accounts::emails`, each person is told by email, in case it wasn't them, when their password changes, when their second step is turned on, turned off or removed, and when someone signs in with one of their recovery codes. `AccountTexts` has two more texts and `SecondStepTexts` eight: if you write all of them, finish with `..AccountTexts::default()` and `..SecondStepTexts::default()`.
+- Figures for whatever watches the application, such as Prometheus: `Metrics` counts the requests, how long they take, the errors and the connections of the database, and `gauge` adds yours. Only whoever has the token can read them.
+- `serve` closes the connections that say nothing: 30 seconds for the first request, 3 minutes between one and the next, and one without anything new in the middle of a file. Before, they stayed open forever, and closing the application waited for them. It only speaks HTTP/1.1, also if your application turns on the feature `http2` of Axum.
+
 ## 0.4.0
 
 To upgrade, write `zingy = "0.4"` in `Cargo.toml`. Nothing has been removed or has changed its signature. With `Accounts`, `prepare` updates its tables: see the second step.

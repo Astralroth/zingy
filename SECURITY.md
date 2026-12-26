@@ -35,5 +35,6 @@ These are known limits, not reports:
 - The limit on attempts restarts with the application, and each copy has its own, unless
   `Accounts::share_limits` keeps it in the database.
 
-Nobody from outside has reviewed the code yet. Take it into account before using it with
+Nobody from outside has reviewed the code yet. [docs/security-review.md](docs/security-review.md) is a map
+for whoever does. Take it into account before using it with
 sensitive data.

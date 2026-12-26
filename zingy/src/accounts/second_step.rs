@@ -6,7 +6,7 @@ mod tests;
 mod totp;
 
 use super::{
-    Account, Accounts, Session, Verified, go_on, hex, is_local, login_url, no_store,
+    Account, Accounts, News, Session, Verified, go_on, hex, is_local, login_url, no_store,
     pages::{Sent, again, is_password, own_form, value, whose},
     with_next,
 };
@@ -57,7 +57,8 @@ const RECOVERY_CODES: usize = 10;
 ///
 /// # What closes sessions
 ///
-/// Setting it up or turning it off closes the other sessions of that person. When the application
+/// Setting it up or turning it off closes the other sessions of that person. With the emails of
+/// `Accounts::emails`, they are also told by email, in case it wasn't them. When the application
 /// begins to use this, the ones that were open stay open, except for the required roles.
 ///
 /// # If someone loses the app
@@ -125,6 +126,10 @@ impl SecondStep {
         self
     }
 
+    pub(super) fn own_texts(&self) -> &SecondStepTexts {
+        &self.texts
+    }
+
     pub(super) fn check(&self) -> Result<(), WebError> {
         match &self.key {
             Some(key) if key.trim().len() < 32 => Err(WebError::Internal(
@@ -139,8 +144,11 @@ impl SecondStep {
     }
 }
 
-/// What the pages of the [`SecondStep`] say. The rest comes from
+/// What the pages and the emails of the [`SecondStep`] say. The rest comes from
 /// [`AccountTexts`](super::AccountTexts).
+///
+/// In the emails, `{site}` is the name of the application, `{name}` the one of the person and
+/// `{link}` the page to choose another password. Paragraphs are separated by an empty line.
 #[derive(Clone, Debug)]
 pub struct SecondStepTexts {
     /// Title of its part in the page of the account, and of its own page.
@@ -188,6 +196,17 @@ pub struct SecondStepTexts {
     /// Too many from many addresses.
     pub too_many: String,
     pub expired: String,
+    /// The emails that tell someone what has happened to theirs.
+    pub on_subject: String,
+    pub on_email: String,
+    pub off_subject: String,
+    pub off_email: String,
+    /// The one of [`Accounts::remove_second_step`].
+    pub removed_subject: String,
+    pub removed_email: String,
+    /// Someone has signed in with a recovery code.
+    pub recovery_subject: String,
+    pub recovery_email: String,
 }
 
 impl Default for SecondStepTexts {
@@ -319,6 +338,70 @@ impl Default for SecondStepTexts {
                 "It took too long, or your account has just changed. Sign in again.",
                 "Pasó demasiado tiempo, o tu cuenta acaba de cambiar. Vuelve a iniciar \
                  sesión.",
+            )
+            .into(),
+            on_subject: say(
+                "The second step is on in {site}",
+                "El segundo paso está activado en {site}",
+            )
+            .into(),
+            on_email: say(
+                "Hello, {name}:\n\nThe second step of your account in {site} has just been \
+                 turned on. From now on, signing in asks for a code of your app.\n\nIf it was \
+                 you, there is nothing else to do. If it wasn't, someone knows your password: \
+                 tell whoever runs {site} at once, and choose another one here:\n\n{link}",
+                "Hola, {name}:\n\nEl segundo paso de tu cuenta en {site} se acaba de activar. \
+                 Desde ahora, al iniciar sesión se pide un código de tu aplicación.\n\nSi fuiste \
+                 tú, no tienes que hacer nada más. Si no, alguien sabe tu contraseña: avisa \
+                 enseguida a quien administra {site}, y elige otra aquí:\n\n{link}",
+            )
+            .into(),
+            off_subject: say(
+                "The second step is off in {site}",
+                "El segundo paso está desactivado en {site}",
+            )
+            .into(),
+            off_email: say(
+                "Hello, {name}:\n\nThe second step of your account in {site} has just been \
+                 turned off. Now your password is enough to sign in.\n\nIf it was you, there \
+                 is nothing else to do. If it wasn't, someone knows your password: choose \
+                 another one here, and set up the second step again:\n\n{link}",
+                "Hola, {name}:\n\nEl segundo paso de tu cuenta en {site} se acaba de \
+                 desactivar. Ahora basta tu contraseña para iniciar sesión.\n\nSi fuiste tú, no \
+                 tienes que hacer nada más. Si no, alguien sabe tu contraseña: elige otra aquí, \
+                 y vuelve a configurar el segundo paso:\n\n{link}",
+            )
+            .into(),
+            removed_subject: say(
+                "The second step was removed in {site}",
+                "Se quitó el segundo paso en {site}",
+            )
+            .into(),
+            removed_email: say(
+                "Hello, {name}:\n\nWhoever runs {site} has removed the second step of your \
+                 account. Now your password is enough to sign in. Set it up again as soon as \
+                 you can, in the page of your account.\n\nIf you didn't ask for it, tell them \
+                 at once, and choose another password here:\n\n{link}",
+                "Hola, {name}:\n\nQuien administra {site} quitó el segundo paso de tu cuenta. \
+                 Ahora basta tu contraseña para iniciar sesión. Vuelve a configurarlo cuanto \
+                 antes, en la página de tu cuenta.\n\nSi no lo pediste, avísale enseguida, y \
+                 elige otra contraseña aquí:\n\n{link}",
+            )
+            .into(),
+            recovery_subject: say(
+                "A recovery code was used in {site}",
+                "Se usó un código de recuperación en {site}",
+            )
+            .into(),
+            recovery_email: say(
+                "Hello, {name}:\n\nSomeone has just signed in to your account in {site} with \
+                 your password and one of your recovery codes, which no longer works.\n\nIf it \
+                 was you, there is nothing else to do. If it wasn't, they have both: tell \
+                 whoever runs {site} at once, and choose another password here:\n\n{link}",
+                "Hola, {name}:\n\nAlguien acaba de iniciar sesión en tu cuenta de {site} con tu \
+                 contraseña y uno de tus códigos de recuperación, que ya no funciona.\n\nSi \
+                 fuiste tú, no tienes que hacer nada más. Si no, tiene ambas cosas: avisa \
+                 enseguida a quien administra {site}, y elige otra contraseña aquí:\n\n{link}",
             )
             .into(),
         }
@@ -733,6 +816,9 @@ async fn enter_code(
     let Some(mut response) = entered.await? else {
         return Ok(expired());
     };
+    if matches!(code, Code::Recovery(_)) {
+        accounts.tell(account.id, News::Recovery).await;
+    }
     let clear = set_cookie(COOKIE, "", 0);
     response.headers_mut().append(header::SET_COOKIE, clear);
     Ok(response)
@@ -816,6 +902,7 @@ async fn turn_on(
         .clear(&account.id.to_string())
         .await;
     tracing::info!("{} turned on the second step", account.actor().0);
+    accounts.tell(account.id, News::StepOn).await;
     let cookie = again(&accounts, &account, Verified(true)).await?;
     let view = codes_view(texts, &texts.turned_on, &codes, &next);
     Ok((cookie, view).into_response())
@@ -868,6 +955,7 @@ async fn change(
                 return failed("current", StatusCode::UNPROCESSABLE_ENTITY, meanwhile);
             };
             tracing::warn!("{who} turned off the second step");
+            accounts.tell(account.id, News::StepOff).await;
             // This session no longer has it. If the role needs it, they set it up again.
             let cookie = again(&accounts, &account, Verified(false)).await?;
             if accounts.requires_step(&account, Verified(false)) {

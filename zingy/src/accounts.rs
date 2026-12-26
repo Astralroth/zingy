@@ -148,8 +148,8 @@ struct Settings {
     second_step: Option<SecondStep>,
 }
 
-/// What sends the links by email. Only the features `mail` and `jobs` have one: like this, the
-/// rest doesn't need to know about them.
+/// What sends the emails. Only the features `mail` and `jobs` have one: like this, the rest
+/// doesn't need to know about them.
 trait Emails: Send + Sync {
     /// Adds the job that sends a link to an account, given its id or an email that may have none.
     fn add(
@@ -157,7 +157,27 @@ trait Emails: Send + Sync {
         to: serde_json::Value,
     ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
 
-    fn set_texts(&self, texts: &AccountTexts);
+    /// Adds the job that tells someone what has happened to their account.
+    fn tell(
+        &self,
+        account: i64,
+        news: News,
+    ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
+
+    fn set_texts(&self, texts: &AccountTexts, step: Option<&SecondStepTexts>);
+}
+
+/// What has happened to an account, that its owner has to know in case it wasn't them.
+#[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "jobs", derive(serde::Serialize, serde::Deserialize))]
+enum News {
+    /// They already had another one.
+    Password,
+    StepOn,
+    StepOff,
+    StepRemoved,
+    /// They have signed in with a recovery code.
+    Recovery,
 }
 
 /// How many times each thing can be tried every 15 minutes, unless it says otherwise.
@@ -293,7 +313,12 @@ impl Accounts {
     }
 
     fn set(mut self, change: impl FnOnce(&mut Settings)) -> Self {
-        change(Arc::make_mut(&mut self.0));
+        let settings = Arc::make_mut(&mut self.0);
+        change(settings);
+        if let Some(emails) = &settings.emails {
+            let step = settings.second_step.as_ref().map(SecondStep::own_texts);
+            emails.set_texts(&settings.texts, step);
+        }
         self
     }
 
@@ -317,12 +342,7 @@ impl Accounts {
     /// What its pages and its emails say, in words of your own. To change only the language,
     /// there is [`set_language`](crate::set_language).
     pub fn texts(self, texts: AccountTexts) -> Self {
-        self.set(|settings| {
-            if let Some(emails) = &settings.emails {
-                emails.set_texts(&texts);
-            }
-            settings.texts = texts;
-        })
+        self.set(|settings| settings.texts = texts)
     }
 
     /// How long a session lasts, even if it is being used. Defaults to 12 hours.
@@ -351,8 +371,12 @@ impl Accounts {
     /// theirs. Call it before [`Self::routes`] and [`Jobs::start`](crate::Jobs::start). The other
     /// settings can come before or after.
     ///
-    /// The emails are jobs called `zingy password`: don't use that name for yours. They only keep
-    /// the id of the account, or the email that was typed. The link is created when it is sent.
+    /// With a [`SecondStep`], it also tells each person when theirs is turned on, turned off or
+    /// removed, in case it wasn't them.
+    ///
+    /// The emails are jobs called `zingy password` and `zingy second step`: don't use those names
+    /// for yours. They only keep the id of the account, or the email that was typed. The link is
+    /// created when it is sent.
     ///
     /// # Panics
     ///
@@ -552,15 +576,28 @@ impl Accounts {
         second_step::store::all(&self.0.db).await
     }
 
+    /// Tells someone by email, if it sends them. It has already happened: if it can't be saved,
+    /// the log says so and it goes on.
+    async fn tell(&self, account: i64, news: News) {
+        let Some(emails) = &self.0.emails else {
+            return;
+        };
+        if let Err(error) = emails.tell(account, news).await {
+            tracing::error!("account:{account} won't be told about {news:?}: {error}");
+        }
+    }
+
     /// Takes the [`SecondStep`] away from someone who has lost their app and their recovery
     /// codes, closes their sessions and writes it in the log. Then their password is enough to
-    /// sign in, so make sure first that it is them who ask for it. `false` if they had none.
+    /// sign in, so make sure first that it is them who ask for it. `false` if they had none. With
+    /// `emails`, they are told.
     ///
     /// If the account isn't there, it is [`WebError::NotFound`].
     pub async fn remove_second_step(&self, id: i64) -> Result<bool, WebError> {
         let removed = second_step::store::remove(&self.0.db, id).await?;
         if removed {
             tracing::warn!("the application removed the second step of account:{id}");
+            self.tell(id, News::StepRemoved).await;
         }
         Ok(removed)
     }

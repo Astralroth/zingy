@@ -87,6 +87,8 @@ mod with_a_database {
         replaces_the_recovery_codes(&db).await;
         removes_the_one_of_someone(&db).await;
         encrypts_with_a_key(&db).await;
+        #[cfg(all(feature = "mail", feature = "jobs"))]
+        tells_by_email(&db).await;
     }
 
     fn optional(db: &Database) -> Accounts {
@@ -853,6 +855,88 @@ mod with_a_database {
         phone.get("/").await.assert_redirect(PAGE);
         let missing = accounts.remove_second_step(-1).await;
         assert!(matches!(missing, Err(WebError::NotFound)));
+        clean(db).await;
+    }
+
+    /// What each person receives when theirs changes, whoever changes it.
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    async fn tells_by_email(db: &Database) {
+        use crate::{Jobs, accounts::tests::with_a_database::by_email::Copy};
+        Jobs::new(db.clone()).prepare().await.unwrap();
+        let mut copy = Copy::new(db);
+        // It comes after the emails, and so do its texts.
+        let step = SecondStep::optional().texts(SecondStepTexts {
+            off_subject: "Sin segundo paso en {site}".into(),
+            ..SecondStepTexts::default()
+        });
+        copy.accounts = copy.accounts.second_step(step);
+        let (accounts, app) = (&copy.accounts, new_app(&copy.accounts));
+        let expect = |emails: Vec<String>, subject: &str, says: &str| {
+            assert_eq!(emails.len(), 1, "{subject}");
+            let email = &emails[0];
+            assert!(email.contains(&format!("Subject: {subject}")), "{email}");
+            assert!(email.contains(says), "{email}");
+            assert!(email.contains("https://tasks.example.com/forgot"));
+            assert!(!email.contains('{'), "{email}");
+        };
+
+        let ana = someone(accounts, "ana@example.com", "editor").await;
+        app.set_cookie(accounts.start_session(&ana).await.unwrap());
+        let (answer, secret) = set_up(db, &app, PAGE).await;
+        answer.assert_status(200);
+        // The job doesn't have the address.
+        let job = "zingy_jobs WHERE name = 'zingy account news' AND content NOT LIKE '%@%'";
+        assert_eq!(count(db, job).await, 1);
+        let emails = copy.sent(db).await;
+        assert!(emails[0].contains("RCPT TO:<ana@example.com>"));
+        expect(emails, "The second step is on in Tasks", "Hello, Ana");
+        app.set_cookie(answer.header("set-cookie").unwrap());
+        let wrong = change_it(&app, "off", "12345", PASSWORD).await;
+        wrong.assert_status(422);
+        assert!(copy.sent(db).await.is_empty());
+        let right = code(db, &secret).await;
+        let off = change_it(&app, "off", &right, PASSWORD).await;
+        off.assert_status(200);
+        expect(
+            copy.sent(db).await,
+            "Sin segundo paso en Tasks",
+            "is enough",
+        );
+
+        let (eva, ..) = with_step(accounts, "eva@example.com", "editor").await;
+        assert!(accounts.remove_second_step(eva.id).await.unwrap());
+        assert!(!accounts.remove_second_step(eva.id).await.unwrap());
+        let subject = "The second step was removed in Tasks";
+        expect(copy.sent(db).await, subject, "has removed");
+
+        // Signing in with a recovery code, but not with one of the app.
+        let (_, secret, codes) = with_step(accounts, "ivo@example.com", "editor").await;
+        waits(&app, "ivo@example.com").await;
+        let right = code(db, &secret).await;
+        send_code(&app, &right).await.assert_status(200);
+        assert!(copy.sent(db).await.is_empty());
+        let other = app.another_person();
+        waits(&other, "ivo@example.com").await;
+        send_code(&other, "AAAA-AAAA").await.assert_status(422);
+        assert!(copy.sent(db).await.is_empty());
+        send_code(&other, &codes[0]).await.assert_status(200);
+        let subject = "A recovery code was used in Tasks";
+        expect(copy.sent(db).await, subject, "no longer works");
+
+        // To nobody who can no longer sign in.
+        let (mut leo, ..) = with_step(accounts, "leo@example.com", "editor").await;
+        assert!(accounts.remove_second_step(leo.id).await.unwrap());
+        leo = accounts.get(leo.id).await.unwrap();
+        leo.active = false;
+        assert_eq!(accounts.update(&leo).await.unwrap(), Saved::Yes);
+        assert!(copy.sent(db).await.is_empty());
+
+        // Without the table, it is turned off all the same.
+        let (eva, _, codes) = with_step(accounts, "mia@example.com", "editor").await;
+        app.set_cookie(accounts.start_session(&eva).await.unwrap());
+        run(db, "DROP TABLE zingy_jobs").await;
+        let off = change_it(&app, "off", &codes[0], PASSWORD).await;
+        off.assert_status(200).assert_text("The second step is off");
         clean(db).await;
     }
 

@@ -73,19 +73,21 @@ So that a second application doesn't begin by copying the demo.
 ## 3. Safer and larger (0.3)
 
 - [x] A second step to sign in, with an authenticator app, optional or required for some roles.
-- [ ] Tell people by email when their second step is turned on, turned off or removed.
+- [x] Tell people by email when their password changes, their second step is turned on, turned off or
+      removed, or a recovery code is used.
 - [ ] Permissions finer than the three roles, if a real application needs them.
 - [x] Several copies of the application at once: live updates and the limit on attempts can be shared
       through the database.
-- [ ] The demo with several copies: its link of the first account, its limits and its live updates
-      are still in the memory of each one.
+- [x] The demo with several copies: its link of the first account, its limits and its live updates
+      are in the database.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
-- [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
-- [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
-- [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
-- [ ] Scripts and styles by parts, so that a page only loads those of its components.
-- [ ] Scan attached files for viruses, or keep them outside the database.
-- [ ] A security review by someone who hasn't written the code.
+- [x] Load tests, with the numbers published in `docs/performance.md`. The tool is in `load/`.
+- [x] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
+- [x] Figures for monitoring, besides `/health`: response times, errors and connections in use.
+- [ ] Scripts and styles by parts, so that a page only loads those of its components. Measured: all of
+      them are 63 KB compressed, downloaded once per version. On a slow phone, without them the first page
+      would come 0.3 seconds sooner, and the next ones no sooner. It isn't worth it for now.
+- [ ] A security review by someone who hasn't written the code. `docs/security-review.md` is their map.
 
 **Done when** it holds the expected load on two copies, and the review has nothing serious left.
 
@@ -94,7 +96,8 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Go through every public name, and remove or join the components nobody uses.
 - [ ] Promise that a 1.x version never breaks what already works.
 - [x] Publish it on crates.io.
-- [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version.
+- [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version, and about
+      `chrono`, which is no longer maintained.
 
 **Done when** two applications have been in use for months and updating them takes minutes.
 
@@ -103,6 +106,7 @@ So that a second application doesn't begin by copying the demo.
 - WebAssembly. Interaction is htmx and a little JavaScript.
 - Pages drawn in the browser, or that work offline.
 - More components without a screen that needs them.
+- Scanning attached files for viruses. They are always sent as a download, except pictures.
 
 ## To decide
 

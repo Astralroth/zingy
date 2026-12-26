@@ -15,7 +15,7 @@ use std::{pin::Pin, process::Command, time::Duration};
 use zingy::WebError;
 
 /// Applied in order, once each. Never edit one that has already run: add another.
-const MIGRATIONS: [(&str, &str); 12] = [
+const MIGRATIONS: [(&str, &str); 13] = [
     (
         "001_customers",
         include_str!("../../migrations/001_customers.sql"),
@@ -60,6 +60,10 @@ const MIGRATIONS: [(&str, &str); 12] = [
     (
         "012_email_choices",
         include_str!("../../migrations/012_email_choices.sql"),
+    ),
+    (
+        "013_setup_links",
+        include_str!("../../migrations/013_setup_links.sql"),
     ),
 ];
 
@@ -392,6 +396,28 @@ impl Store {
             .rows("SELECT TOP 1 id FROM users", &[])
             .await?
             .is_empty())
+    }
+
+    pub async fn create_setup_link(
+        &self,
+        digest: &[u8],
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        let sql = "SET XACT_ABORT ON;
+                   BEGIN TRANSACTION;
+                   DELETE FROM setup_links WHERE expires_at <= SYSUTCDATETIME();
+                   INSERT INTO setup_links (digest, expires_at)
+                   VALUES (@P1, DATEADD(SECOND, @P2, SYSUTCDATETIME()));
+                   COMMIT;";
+        self.execute(sql, &[&digest, &(duration.as_secs() as i32)])
+            .await
+            .map(drop)
+    }
+
+    pub async fn is_setup_link(&self, digest: &[u8]) -> Result<bool, WebError> {
+        let sql = "SELECT 1 AS n FROM setup_links
+                   WHERE digest = @P1 AND expires_at > SYSUTCDATETIME()";
+        Ok(!self.rows(sql, &[&digest]).await?.is_empty())
     }
 
     pub async fn create_first_user(

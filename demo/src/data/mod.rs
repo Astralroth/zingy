@@ -436,6 +436,17 @@ impl Database {
     pub async fn has_users(&self) -> Result<bool, WebError> {
         forward!(self.has_users())
     }
+    /// Any copy of the application accepts it.
+    pub async fn create_setup_link(
+        &self,
+        digest: &[u8],
+        duration: Duration,
+    ) -> Result<(), WebError> {
+        forward!(self.create_setup_link(digest, duration))
+    }
+    pub async fn is_setup_link(&self, digest: &[u8]) -> Result<bool, WebError> {
+        forward!(self.is_setup_link(digest))
+    }
     /// Creates an administrator. Returns `false`, without creating it, if there
     /// was already a user.
     pub async fn create_first_user(

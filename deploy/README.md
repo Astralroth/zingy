@@ -143,6 +143,21 @@ sign-ins and changes to users.
 
 Watch `/health` with whatever monitoring you use.
 
+With `METRICS_TOKEN` in the settings, `/metrics` says how many requests there are, how long they
+take, how many fail and how many connections of the database are in use, for Prometheus. Write there
+a random text, such as the one of `openssl rand -hex 32`. In Prometheus, on the same computer:
+
+```yaml
+scrape_configs:
+  - job_name: zingy
+    authorization:
+      credentials: the same text
+    static_configs:
+      - targets: ["127.0.0.1:3000"]
+```
+
+Each copy of the application has its own figures: list all of them in `targets`, and not the proxy.
+
 ## MySQL
 
 It needs MySQL 8.4. MariaDB doesn't work. The database and its login:
@@ -227,7 +242,7 @@ EXEC sp_configure 'min server memory (MB)', 1024; RECONFIGURE;
 
 - Only open ports 80 and 443. Never the one of the database (1433, 5432 or 3306) or Zingy's (3000).
 - Sign-in attempts are limited, every 15 minutes, to 10 per account from one address, 50 per
-  account and 100 per address. The count restarts with the application.
+  account and 100 per address. They are counted in the database, for all the copies together.
 - `X-Forwarded-For` is only trusted from a proxy on the same computer. With another proxy or
   a CDN in front of yours, configure yours to trust it (`trusted_proxies` in Caddy,
   `set_real_ip_from` in nginx), or everyone will share the same limit.
