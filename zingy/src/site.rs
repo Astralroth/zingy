@@ -3,8 +3,9 @@ use crate::components::{Autocomplete, Banner};
 use crate::language::{Language, language, say};
 use maud::{DOCTYPE, Html, html};
 
-// No `eval`, no attribute inheritance, and 422 and 429 display the form with its errors.
-const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422|429","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
+// No `eval`, no attribute inheritance, no `style` copied from what is replaced, such as an open menu
+// (the security policy blocks it), and 422 and 429 display the form with its errors.
+const HTMX_CONFIG: &str = r#"{"allowEval":false,"includeIndicatorStyles":false,"disableInheritance":true,"historyCacheSize":0,"refreshOnHistoryMiss":true,"attributesToSettle":["class","width","height"],"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422|429","swap":true},{"code":"[45]..","swap":false,"error":true}]}"#;
 
 /// What appears when an action fails.
 #[derive(Clone, Debug)]
