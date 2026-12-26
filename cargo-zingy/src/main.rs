@@ -17,7 +17,7 @@ const DEPENDENCIES: &str = r#"axum = "0.8"
 maud = { version = "0.28", features = ["axum"] }
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-zingy = "0.3"
+zingy = "0.4"
 "#;
 
 /// Where the tasks are kept.
@@ -62,7 +62,7 @@ const WITH_DATABASE: &str = include_str!("../template/database/main.rs");
 const WITH_ACCOUNTS: &str = include_str!("../template/accounts/main.rs");
 const PEOPLE: &str = include_str!("../template/accounts/people.rs");
 
-const ZINGY: &str = "zingy = \"0.3\"";
+const ZINGY: &str = "zingy = \"0.4\"";
 
 /// What accounts add to the settings of the database.
 const ACCOUNTS_SETTINGS: &str = include_str!("../template/accounts/settings.env");
