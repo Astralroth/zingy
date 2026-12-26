@@ -7,7 +7,7 @@ what, and how to change yours. One that only changes the last number, such as 0.
 
 ## From 1.0
 
-This is the proposal. It counts once 1.0 is published.
+It is already decided, and it counts once 1.0 is published.
 
 An application that compiles and works with a version 1.x goes on doing so with the next ones, without
 changing it. That includes:

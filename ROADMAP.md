@@ -95,11 +95,11 @@ So that a second application doesn't begin by copying the demo.
 
 - [x] Go through every public name. All the components stay, also the ones that no screen of the demo uses
       yet: from 1.0, all of them are part of the promise.
-- [ ] Promise that a 1.x version never breaks what already works. The proposal is in `docs/versions.md`, and
-      nothing is published if its number doesn't say that it breaks something.
+- [x] Promise that a 1.x version never breaks what already works. It is in `docs/versions.md`, it counts
+      from 1.0, and nothing is published if its number doesn't say that it breaks something.
 - [x] Publish it on crates.io.
-- [ ] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version, and about
-      `chrono`, which is no longer maintained.
+- [x] Decide what to do about `mssql-rs`, axum, Maud and htmx when they change version, and about
+      `chrono`, which is no longer maintained. It is in `docs/versions.md` too.
 
 **Done when** two applications have been in use for months and updating them takes minutes.
 
