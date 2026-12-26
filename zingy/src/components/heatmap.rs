@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// Table that shows with a stronger color where there is more, such as the hours of each
@@ -19,7 +20,7 @@ impl Heatmap {
             label: label.into(),
             columns: columns.into_iter().map(Into::into).collect(),
             rows: Vec::new(),
-            texts: ["Less".into(), "More".into()],
+            texts: [say("Less", "Menos").into(), say("More", "Más").into()],
         }
     }
     /// Adds a row, with a number for each column. The ones missing count as 0.

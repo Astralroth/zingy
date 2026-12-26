@@ -1,5 +1,5 @@
 use super::{Button, Tone};
-use crate::Hx;
+use crate::{Hx, language::say};
 use maud::{Html, html};
 
 /// Label + control + error, with the ids that link them.
@@ -53,7 +53,7 @@ impl Field {
             autocomplete: None,
             hint: None,
             suggestions: Vec::new(),
-            reveal: ["Show".into(), "Hide".into()],
+            reveal: [say("Show", "Mostrar").into(), say("Hide", "Ocultar").into()],
             error: None,
         }
     }
@@ -558,10 +558,10 @@ impl HxForm {
         Self {
             hx,
             fields,
-            save: "Save".into(),
-            cancel: Some("Cancel".into()),
+            save: say("Save", "Guardar").into(),
+            cancel: Some(say("Cancel", "Cancelar").into()),
             encoding: None,
-            sending: "Sending".into(),
+            sending: say("Sending", "Enviando").into(),
         }
     }
     pub fn save_text(mut self, text: impl Into<String>) -> Self {
@@ -626,7 +626,7 @@ impl SearchBox {
             url: url.into(),
             target: target.into(),
             value: String::new(),
-            label: "Search".into(),
+            label: say("Search", "Buscar").into(),
             include: None,
         }
     }

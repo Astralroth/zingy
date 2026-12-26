@@ -6,7 +6,7 @@
 use axum::{
     Form, Router,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{delete, get},
 };
@@ -51,7 +51,9 @@ fn view(tasks: &Tasks, error: Option<&str>) -> Html {
 }
 
 async fn page(State(tasks): State<Tasks>) -> Html {
-    Site::new("Tasks").page("Tasks", "/", view(&tasks, None))
+    Site::new("Tasks")
+        .stylesheet("/theme.css")
+        .page("Tasks", "/", view(&tasks, None))
 }
 
 async fn add(State(tasks): State<Tasks>, Form(input): Form<Input>) -> Response {
@@ -77,11 +79,18 @@ async fn finish(State(tasks): State<Tasks>, Path(id): Path<u32>) -> Html {
     view(&tasks, None)
 }
 
+/// Your colors, typeface and spacing.
+async fn theme() -> impl IntoResponse {
+    let css = [(header::CONTENT_TYPE, "text/css; charset=utf-8")];
+    (css, include_str!("theme.css"))
+}
+
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let routes = Router::new()
         .route("/", get(page).post(add))
         .route("/{id}", delete(finish))
+        .route("/theme.css", get(theme))
         .with_state(Tasks::default());
     println!("Open http://localhost:3000");
     zingy::serve(routes, "127.0.0.1:3000").await

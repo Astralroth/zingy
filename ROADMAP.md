@@ -9,10 +9,10 @@ Zingy is public, and its applications will be able to use SQL Server, MySQL or P
 ## Today
 
 - The library: components, typed htmx attributes, forms declared once, live updates, accounts
-  and sessions, security headers, migrations and work in the background for the three databases, emails, and tools to test an application,
-  without WebAssembly.
+  and sessions, security headers, migrations and work in the background for the three databases, emails, Excel
+  files, Spanish and English, and tools to test an application, without WebAssembly.
 - The demo: requests, customers, users with three roles, emails, attached files, calendar, board
-  and summary, with its data in memory, in SQL Server or in PostgreSQL.
+  and summary, with its data in memory, in SQL Server, in PostgreSQL or in MySQL.
 - `cargo dev`, guides to start a project and to add a screen, and files to deploy behind Caddy,
   nginx or IIS.
 
@@ -26,9 +26,9 @@ What is already written, tested where it will be used.
 - [x] How to report a security problem, and how to contribute.
 - [ ] Install it from scratch on a real server, Windows or Linux, following only
       `deploy/README.md`, and correct whatever it doesn't say.
-- [ ] Live updates through the chosen proxy, with two people at once.
-- [ ] Compress what is sent. Of the three proxies, only the Caddy file asks for it, and the scripts
-      and styles go from 230 KB to 60.
+- [x] Live updates through a proxy, with two people at once: nginx and Caddy. IIS is missing.
+- [x] Compress what is sent: the library its scripts and styles, and the proxy the pages. IIS is
+      missing.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
@@ -49,14 +49,14 @@ So that a second application doesn't begin by copying the demo.
 - [x] The same small application in SQL Server, PostgreSQL and MySQL, in `examples/`.
 - [x] A site with the guide, an example of each component and the API, in `site/`.
 - [x] Put the site on the internet, in GitHub Pages.
-- [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
+- [x] MySQL in the whole demo, with its own migrations and the same tests.
 - [x] Accounts and sessions in the library, for the three databases.
 - [x] Emails in the library, optional, also for the links to choose a password.
-- [ ] Move from the demo to the library the Excel files, also optional.
-- [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
+- [x] Move from the demo to the library the Excel files, also optional.
+- [x] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.
-- [ ] Colors, spacing and typeface that can be changed from one short file.
+- [x] Colors, spacing and typeface that can be changed from one short file.
 - [ ] A list of changes per version, and the oldest version of Rust that works.
 
 **Done when** a second real application is built on Zingy without copying files from the demo.
@@ -68,7 +68,8 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Several copies of the application at once: live updates and the limit on attempts are kept
       in the memory of each one today.
 - [x] Emails that survive a restart: in a database, they wait there until they are sent.
-- [ ] Load tests, with the numbers published: people at once, memory and response times.
+- [ ] Load tests, with the numbers published. The tool is in `load/`: they are still to be measured.
+- [ ] Close the connections that say nothing, for whoever uses Zingy without a proxy in front.
 - [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
 - [ ] Scripts and styles by parts, so that a page only loads those of its components.
 - [ ] Scan attached files for viruses, or keep them outside the database.

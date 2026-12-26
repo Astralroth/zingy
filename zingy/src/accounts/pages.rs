@@ -5,6 +5,7 @@ use crate::{
     Actions, ClientIp, Fields, FormTexts, HtmxRequest, Hx, WebError,
     auth::{SessionToken, hash_password, redirect, verify_password},
     components::{Alert, Button, Card, Field, HxForm, PasswordStrength, Tone},
+    language::say,
 };
 use axum::{
     Extension, Form, Router,
@@ -21,8 +22,8 @@ use maud::{Html, ToHtml, html};
 /// use zingy::accounts::AccountTexts;
 ///
 /// let texts = AccountTexts {
-///     sign_in: "Iniciar sesión".into(),
-///     sign_out: "Cerrar sesión".into(),
+///     sign_in: "Log in".into(),
+///     sign_out: "Log out".into(),
 ///     ..AccountTexts::default()
 /// };
 /// ```
@@ -93,73 +94,157 @@ pub struct AccountTexts {
 impl Default for AccountTexts {
     fn default() -> Self {
         Self {
-            sign_in: "Sign in".into(),
-            sign_out: "Sign out".into(),
-            name: "Name".into(),
-            email: "Email".into(),
-            password: "Password".into(),
-            wrong: "Wrong email or password.".into(),
-            too_many: "Too many attempts. Try again in 15 minutes.".into(),
-            no_accounts: "There are no accounts yet. Open the setup link shown in the server's \
-                          console."
-                .into(),
-            first_account: "Create the first account".into(),
-            create_account: "Create account".into(),
-            choose_password: "Choose your password".into(),
-            save_password: "Save password".into(),
-            old_link: "This link has expired or was already used. Ask for another one.".into(),
-            your_account: "Your account".into(),
-            change_password: "Change password".into(),
-            change_closes: "Changing it closes your sessions on other devices.".into(),
-            current_password: "Current password".into(),
-            wrong_current: "That is not your current password.".into(),
-            changed_meanwhile: "Your password or your sessions have just changed in another \
-                                place. Reload the page."
-                .into(),
-            new_password: "New password (12 characters or more)".into(),
-            repeat_password: "Repeat the password".into(),
-            no_match: "The passwords don't match.".into(),
-            password_changed: "Your password was changed.".into(),
-            other_sessions: "Other sessions".into(),
-            no_others: "You aren't signed in anywhere else.".into(),
-            one_other: "You have another session open, on another device or browser.".into(),
-            many_others: "You have {count} other sessions open, on other devices or browsers."
-                .into(),
-            close_others: "Close the others".into(),
-            close_question: "Close your other sessions? Whoever is using them will have to sign \
-                             in again."
-                .into(),
-            others_closed: "Your other sessions were closed.".into(),
-            forgot: "Forgot your password?".into(),
-            recover: "Recover your account".into(),
-            recover_text: "Enter your email and we'll send you a link to choose a new password."
-                .into(),
-            send_link: "Send the link".into(),
-            link_sent: "If that email has an account, you'll receive a link in a few minutes. \
-                        Look in the spam folder too."
-                .into(),
-            invitation_subject: "Your account in {site}".into(),
-            invitation: "Hello, {name}:\n\n\
-                         You have an account in {site}. To choose your password and sign in, open \
-                         this link:\n\n\
-                         {link}\n\n\
-                         It works once, for 24 hours. If you weren't expecting it, ignore this \
-                         email."
-                .into(),
-            forgotten_subject: "Choose a new password in {site}".into(),
-            forgotten: "Hello, {name}:\n\n\
-                        Someone has asked for a link to choose a new password for your account in \
-                        {site}. To choose it, open this link:\n\n\
-                        {link}\n\n\
-                        It works once, for 24 hours. If you don't need it, ignore this email: your \
-                        password is still the same."
-                .into(),
-            reveal: ["Show".into(), "Hide".into()],
+            sign_in: say("Sign in", "Iniciar sesión").into(),
+            sign_out: say("Sign out", "Cerrar sesión").into(),
+            name: say("Name", "Nombre").into(),
+            email: say("Email", "Correo").into(),
+            password: say("Password", "Contraseña").into(),
+            wrong: say(
+                "Wrong email or password.",
+                "Correo o contraseña incorrectos.",
+            )
+            .into(),
+            too_many: say(
+                "Too many attempts. Try again in 15 minutes.",
+                "Demasiados intentos. Vuelve a intentarlo en 15 minutos.",
+            )
+            .into(),
+            no_accounts: say(
+                "There are no accounts yet. Open the setup link shown in the server's console.",
+                "Todavía no hay cuentas. Abre el enlace que muestra la consola del servidor.",
+            )
+            .into(),
+            first_account: say("Create the first account", "Crea la primera cuenta").into(),
+            create_account: say("Create account", "Crear cuenta").into(),
+            choose_password: say("Choose your password", "Elige tu contraseña").into(),
+            save_password: say("Save password", "Guardar contraseña").into(),
+            old_link: say(
+                "This link has expired or was already used. Ask for another one.",
+                "Este enlace venció o ya se usó. Pide otro.",
+            )
+            .into(),
+            your_account: say("Your account", "Tu cuenta").into(),
+            change_password: say("Change password", "Cambiar contraseña").into(),
+            change_closes: say(
+                "Changing it closes your sessions on other devices.",
+                "Al cambiarla se cierran tus sesiones en otros dispositivos.",
+            )
+            .into(),
+            current_password: say("Current password", "Contraseña actual").into(),
+            wrong_current: say(
+                "That is not your current password.",
+                "Esa no es tu contraseña actual.",
+            )
+            .into(),
+            changed_meanwhile: say(
+                "Your password or your sessions have just changed in another place. Reload the \
+                 page.",
+                "Tu contraseña o tus sesiones acaban de cambiar en otro lugar. Recarga la página.",
+            )
+            .into(),
+            new_password: say(
+                "New password (12 characters or more)",
+                "Nueva contraseña (12 caracteres o más)",
+            )
+            .into(),
+            repeat_password: say("Repeat the password", "Repite la contraseña").into(),
+            no_match: say(
+                "The passwords don't match.",
+                "Las contraseñas no coinciden.",
+            )
+            .into(),
+            password_changed: say("Your password was changed.", "Se cambió tu contraseña.").into(),
+            other_sessions: say("Other sessions", "Otras sesiones").into(),
+            no_others: say(
+                "You aren't signed in anywhere else.",
+                "No tienes otras sesiones abiertas.",
+            )
+            .into(),
+            one_other: say(
+                "You have another session open, on another device or browser.",
+                "Tienes otra sesión abierta, en otro dispositivo o navegador.",
+            )
+            .into(),
+            many_others: say(
+                "You have {count} other sessions open, on other devices or browsers.",
+                "Tienes otras {count} sesiones abiertas, en otros dispositivos o navegadores.",
+            )
+            .into(),
+            close_others: say("Close the others", "Cerrar las otras").into(),
+            close_question: say(
+                "Close your other sessions? Whoever is using them will have to sign in again.",
+                "¿Cerrar tus otras sesiones? Quien las esté usando tendrá que volver a iniciar \
+                 sesión.",
+            )
+            .into(),
+            others_closed: say(
+                "Your other sessions were closed.",
+                "Se cerraron tus otras sesiones.",
+            )
+            .into(),
+            forgot: say("Forgot your password?", "¿Olvidaste tu contraseña?").into(),
+            recover: say("Recover your account", "Recupera tu cuenta").into(),
+            recover_text: say(
+                "Enter your email and we'll send you a link to choose a new password.",
+                "Escribe tu correo y te enviaremos un enlace para elegir una nueva contraseña.",
+            )
+            .into(),
+            send_link: say("Send the link", "Enviar el enlace").into(),
+            link_sent: say(
+                "If that email has an account, you'll receive a link in a few minutes. Look in \
+                 the spam folder too.",
+                "Si ese correo tiene una cuenta, recibirás un enlace en unos minutos. Mira \
+                 también en la carpeta de spam.",
+            )
+            .into(),
+            invitation_subject: say("Your account in {site}", "Tu cuenta en {site}").into(),
+            invitation: say(
+                "Hello, {name}:\n\n\
+                 You have an account in {site}. To choose your password and sign in, open this \
+                 link:\n\n\
+                 {link}\n\n\
+                 It works once, for 24 hours. If you weren't expecting it, ignore this email.",
+                "Hola, {name}:\n\n\
+                 Tienes una cuenta en {site}. Para elegir tu contraseña e iniciar sesión, abre \
+                 este enlace:\n\n\
+                 {link}\n\n\
+                 Funciona una sola vez, durante 24 horas. Si no lo esperabas, ignora este correo.",
+            )
+            .into(),
+            forgotten_subject: say(
+                "Choose a new password in {site}",
+                "Elige una nueva contraseña en {site}",
+            )
+            .into(),
+            forgotten: say(
+                "Hello, {name}:\n\n\
+                 Someone has asked for a link to choose a new password for your account in \
+                 {site}. To choose it, open this link:\n\n\
+                 {link}\n\n\
+                 It works once, for 24 hours. If you don't need it, ignore this email: your \
+                 password is still the same.",
+                "Hola, {name}:\n\n\
+                 Alguien pidió un enlace para elegir una nueva contraseña para tu cuenta en \
+                 {site}. Para elegirla, abre este enlace:\n\n\
+                 {link}\n\n\
+                 Funciona una sola vez, durante 24 horas. Si no lo necesitas, ignora este \
+                 correo: tu contraseña sigue siendo la misma.",
+            )
+            .into(),
+            reveal: [say("Show", "Mostrar").into(), say("Hide", "Ocultar").into()],
             strength: [
-                "Very easy to guess: try several words".into(),
-                "Easy to guess: add more words".into(),
-                "Hard to guess".into(),
-                "Very hard to guess".into(),
+                say(
+                    "Very easy to guess: try several words",
+                    "Muy fácil de adivinar: prueba con varias palabras",
+                )
+                .into(),
+                say(
+                    "Easy to guess: add more words",
+                    "Fácil de adivinar: agrega más palabras",
+                )
+                .into(),
+                say("Hard to guess", "Difícil de adivinar").into(),
+                say("Very hard to guess", "Muy difícil de adivinar").into(),
             ],
             form: FormTexts::default(),
         }

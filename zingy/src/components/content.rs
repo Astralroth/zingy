@@ -1,4 +1,5 @@
 use super::{Avatar, LinkedText, LocalTime, PictureLink};
+use crate::language::say;
 use maud::{Html, html};
 use std::ops::RangeInclusive;
 
@@ -22,11 +23,11 @@ impl Gallery {
         Self {
             pictures: Vec::new(),
             texts: [
-                "Previous".into(),
-                "Next".into(),
-                "{number} of {total}".into(),
+                say("Previous", "Anterior").into(),
+                say("Next", "Siguiente").into(),
+                say("{number} of {total}", "{number} de {total}").into(),
             ],
-            close: "Close".into(),
+            close: say("Close", "Cerrar").into(),
         }
     }
     /// `description` is its name, also for whoever can't see it. `small` is the address of a
@@ -92,10 +93,10 @@ impl CodeBlock {
             title: None,
             highlighted: Vec::new(),
             texts: [
-                "Copy".into(),
-                "Copied.".into(),
-                "Code".into(),
-                "Highlighted lines:".into(),
+                say("Copy", "Copiar").into(),
+                say("Copied.", "Copiado.").into(),
+                say("Code", "Código").into(),
+                say("Highlighted lines:", "Líneas destacadas:").into(),
             ],
         }
     }
@@ -152,7 +153,7 @@ impl CodeBlock {
                 button.button.neutral type="button" data-copied=(copied) { (button) }
                 @if !marked.is_empty() { p.unseen { (highlighted) " " (marked) } }
                 // With the focus, the arrow keys move it sideways.
-                pre tabindex="0" role="region" aria-label=(name) {
+                pre tabindex="0" role="group" aria-label=(name) {
                     code {
                         @for (i, line) in lines.iter().enumerate() {
                             @if i > 0 { "\n" }
@@ -220,7 +221,7 @@ impl Conversation {
     pub fn new() -> Self {
         Self {
             messages: Vec::new(),
-            you: "(you)".into(),
+            you: say("(you)", "(tú)").into(),
         }
     }
     pub fn message(mut self, message: Message) -> Self {

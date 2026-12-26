@@ -2,7 +2,7 @@
 
 use crate::{
     api::{inline, slug},
-    catalog, code, page, snippets,
+    catalog, code, page, snippets, themes,
 };
 use zingy::prelude::*;
 
@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 13] = [
+pub const CHAPTERS: [Chapter; 16] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -71,16 +71,34 @@ pub const CHAPTERS: [Chapter; 13] = [
         content: emails,
     },
     Chapter {
+        title: "Excel files",
+        url: "/docs/excel",
+        summary: "A list that people can save and open in Excel.",
+        content: excel,
+    },
+    Chapter {
         title: "Tests",
         url: "/docs/tests",
         summary: "Your application, asked as a browser would, without a network.",
         content: tests,
     },
     Chapter {
-        title: "Colors and languages",
+        title: "Colors and typeface",
+        url: "/docs/theme",
+        summary: "Your colors, letters and spacing, in one short file.",
+        content: theme,
+    },
+    Chapter {
+        title: "Styles and light or dark",
         url: "/docs/appearance",
-        summary: "Your colors, your styles and texts in your language.",
+        summary: "Your own styles, and light and dark.",
         content: appearance,
+    },
+    Chapter {
+        title: "Language",
+        url: "/docs/language",
+        summary: "What Zingy says, in Spanish or in words of your own.",
+        content: language,
     },
     Chapter {
         title: "Deploying",
@@ -444,6 +462,30 @@ fn emails() -> Html {
     }
 }
 
+fn excel() -> Html {
+    let example = include_str!("../../examples/src/bin/excel.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Excel`] makes a file with a table, and answers with it. Turn on the feature `excel`. These are \
+            parts of an example that you can run:"))
+        (part("fn routes("))
+        (part("async fn export("))
+        (text("Each [`Cell`] says what it has, so that in Excel the dates are dates and the amounts can be added \
+            up. Go to it with a plain link, not with [`Hx`]: htmx can't download files."))
+        h2 { "What people write" }
+        (text("A text is always a text, never a formula, even if it starts with `=`. What Excel doesn't accept in \
+            a cell, in the name of the sheet or in the one of the file is changed or left out."))
+        h2 { "Dates" }
+        (text("They are given as in the rest of Zingy: a text such as `2026-12-22`, or a date of chrono. Excel has \
+            no time zones, so give the time in the one of whoever is going to read it."))
+        h2 { "When there are many rows" }
+        (text("The whole file is in memory until it is sent, so it can have up to 20,000 rows, or as many as \
+            `max_rows` says. With more, the answer is a text that asks to filter them first. Ask the database for \
+            one more than the limit: that way, it doesn't bring them all."))
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/excel.rs" } { "The whole example" } "." }
+    }
+}
+
 fn tests() -> Html {
     let test = code::item(include_str!("tests.rs"), "async fn adds_a_contact(");
     html! {
@@ -463,33 +505,76 @@ fn tests() -> Html {
     }
 }
 
+fn theme() -> Html {
+    html! {
+        (text("The look is in about thirty CSS variables. To change it, write other values in a style sheet \
+            of yours. Try these two:"))
+        (page::example(themes::chooser()))
+        h2 { "Your file" }
+        (text("Projects made with `cargo zingy new` already have it, in `src/theme.css`. In another one, copy \
+            the one at the end of this page and add it to your [`Site`]:"))
+        (snippet("fn own_look("))
+        (snippet("fn own_theme("))
+        (text("It goes after the styles of Zingy, so it always wins, also in the pages of [`Accounts`]. Its \
+            address must be open to whoever hasn't signed in: add its route after `protect`."))
+        h2 { "Light and dark" }
+        (text("Give each color its two values with `light-dark()`: the page follows the system, or what each \
+            person chooses with [`ThemeButton`]. With only one value, it is the same in both."))
+        h2 { "Letters" }
+        (text("`--font-text`, `--font-headings` and `--font-code` are lists of typefaces, as in `font-family`. \
+            A typeface of your own must come from your server, with `@font-face`: the page loads nothing \
+            from others."))
+        h2 { "Two examples" }
+        (code::plain(themes::WARM, "Warm"))
+        (code::plain(themes::COMPACT, "Compact"))
+        h2 { "Check that it can be read" }
+        (text("The colors of Zingy, and the ones of these two, meet WCAG AA in light and in dark: 4.5 for \
+            texts, and 3 for the edge of the fields and the focus. After changing them, check yours. The \
+            ones of the charts must also be told apart with color blindness."))
+        h2 { "All of them" }
+        (code::plain(include_str!("../../zingy/examples/theme.css"), "theme.css"))
+    }
+}
+
 fn appearance() -> Html {
     html! {
-        h2 { "Your colors" }
-        (text("The colors are CSS variables, each with its value for light and for dark. Write the ones you \
-            want to change in a style sheet of yours, and add it:"))
-        (code::plain(":root {\n  --primary: light-dark(#7a2e8e, #d9a3ea);\n  --on-primary: light-dark(#fff, #2c0f35);\n  --radius: 4px;\n}", "app.css"))
-        (snippet("fn own_look("))
-        (Table::new(["Variable", "What it is for"])
-            .row([html! { code { "--background" } " " code { "--surface" } }, html! { "The page, and the cards on it" }])
-            .row([html! { code { "--text" } " " code { "--muted" } }, html! { "What is read, and what matters less" }])
-            .row([html! { code { "--border" } " " code { "--field-border" } }, html! { "Lines, and the edge of the fields" }])
-            .row([html! { code { "--primary" } " " code { "--on-primary" } }, html! { "Links and the main button, and the text on it" }])
-            .row([html! { code { "--success" } " " code { "--warning" } " " code { "--danger" } }, html! { "The tones" }])
-            .row([html! { code { "--series-1" } " … " code { "--series-5" } }, html! { "The parts of the charts" }])
-            .row([html! { code { "--radius" } }, html! { "How round the corners are" }]))
-        p {}
-        (text("If you change the ones of the charts, check that they can still be told apart with color blindness."))
+        p { "To change the colors, the letters and the spacing, see " a href="/docs/theme" { "Colors and typeface" } "." }
         h2 { "Your styles" }
         (text("The page doesn't accept styles or scripts written inside the HTML, so `style=\"…\"` does \
             nothing. Add a class and write it in your style sheet."))
         h2 { "Light and dark" }
         (text("The page follows the system. With [`ThemeButton`], each person can choose."))
-        h2 { "Your language" }
-        (text("The texts are in English unless you change them. Those of the page are in [`Site`], and each \
-            component has its own, such as `Table::empty_text`:"))
-        (snippet("fn in_spanish("))
-        (text("Dates, times and amounts of money are shown in the format of whoever is looking."))
+    }
+}
+
+fn language() -> Html {
+    html! {
+        (text("What Zingy says by itself is in English: the button to save, a table without rows, what is wrong \
+            with a form, the page to sign in. [`set_language`] changes all of it to Spanish. Call it once, first \
+            of all in `main`, because what was created before keeps its texts:"))
+        (code::rust("#[tokio::main]\nasync fn main() -> std::io::Result<()> {\n    zingy::set_language(Language::Spanish);\n    let routes = Router::new().route(\"/\", get(home));\n    zingy::serve(routes, \"127.0.0.1:3000\").await\n}"))
+        h2 { "What changes" }
+        ul {
+            li { (inline("The texts of every component, also those that only screen readers say.")) }
+            li { (inline("The page: `lang`, the menu, what is asked before losing changes and what appears when an action fails.")) }
+            li { (inline("The errors of [`Fields`] and of [`WebError`], and the pages and the emails of [`Accounts`].")) }
+            li { (inline("In an [`Excel`] file, the name of the sheet, `Yes` and `No`, and what is said if there are too many rows.")) }
+            li { "The names of the months and of the days, and the decimals of the numbers that a component writes: 1,5 MB." }
+        }
+        (text("What you write is yours, and stays as it is: the titles, the labels, and any text that you change \
+            in a component. The log stays in English, and so do the errors for whoever programs."))
+        h2 { "Dates and amounts" }
+        (text("In English, dates, times and how long is left are shown in the language of whoever is looking, \
+            with their format. If you choose Spanish, they are in Spanish for everybody, and as they are written \
+            in the country of whoever has their browser in Spanish."))
+        (text("The separators of a [`MoneyField`] are always the ones of their browser, because they aren't the \
+            same in Chile and in Mexico. The browser also has its own words, which a page can't change: the \
+            button to choose a file, the calendar of a date and what it says about a field that is required."))
+        h2 { "In words of your own" }
+        (text("Each component has methods for its texts, such as `Table::empty_text`. They also win over the \
+            language. For the rest there are [`ErrorTexts`], [`FormTexts`] and [`AccountTexts`]. With all of \
+            them, a page can be in a language that Zingy doesn't know:"))
+        (snippet("fn in_french("))
     }
 }
 
@@ -505,6 +590,8 @@ ExecStart=/opt/tasks/tasks
 EnvironmentFile=/etc/tasks.env
 Restart=always
 RestartSec=5
+# Each page that listens for changes keeps a connection. The usual limit is 1024.
+LimitNOFILE=65536
 # A user of its own, which can't write in any folder.
 DynamicUser=yes
 ProtectSystem=strict
@@ -554,7 +641,7 @@ fn deploying() -> Html {
         (text("Caddy gets the certificate and renews it on its own. The name must already lead to the server, \
             with ports 80 and 443 open. After `sudo apt install caddy`, write this in `/etc/caddy/Caddyfile`, in \
             place of what it has, and run `sudo systemctl reload caddy`:"))
-        (code::plain("tasks.example.com {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:3000\n}", "Caddyfile"))
+        (code::plain("tasks.example.com {\n\tencode zstd gzip {\n\t\tmatch header Content-Type text/html*\n\t}\n\treverse_proxy 127.0.0.1:3000\n}", "Caddyfile"))
         p {
             "The " a href={ (REPOSITORY) "/tree/main/deploy" } { "files of the demo" } " have the ones for nginx and IIS, for a \
             server that can't be reached from the internet, and how to keep the links to choose a password out of the log of the proxy."

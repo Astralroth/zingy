@@ -19,6 +19,12 @@ It is a list of tasks in a hundred lines:
 - `zingy::serve` adds the styles, the scripts, the protection against requests from other sites
   and the log. To see the log, start `tracing_subscriber`, as the demo does.
 
+## Your colors and typeface
+
+`src/theme.css` has the variables that give the look, each with its value inside a comment. Take out
+of it the ones that you want to change, write yours and start it again. The guide has
+[two examples](https://astralroth.github.io/zingy/docs/theme).
+
 ## With a database
 
 ```sh
@@ -62,6 +68,7 @@ shows each one to the administrator, who delivers it.
    ```
 
 3. Replace its `src/main.rs` with
-   [zingy/examples/tasks.rs](../zingy/examples/tasks.rs), and run it with `cargo run`.
+   [zingy/examples/tasks.rs](../zingy/examples/tasks.rs), put
+   [theme.css](../zingy/examples/theme.css) next to it, and run it with `cargo run`.
 
 [components.md](components.md) has the rest of the pieces.

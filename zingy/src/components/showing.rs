@@ -1,3 +1,4 @@
+use crate::language::say;
 use maud::{Html, html};
 
 /// Slides of any content, one at a time. They are moved with fingers, a touchpad, the arrow
@@ -20,9 +21,9 @@ impl Carousel {
             label: label.into(),
             slides: Vec::new(),
             texts: [
-                "Previous".into(),
-                "Next".into(),
-                "{number} of {total}".into(),
+                say("Previous", "Anterior").into(),
+                say("Next", "Siguiente").into(),
+                say("{number} of {total}", "{number} de {total}").into(),
             ],
         }
     }
@@ -93,7 +94,10 @@ impl BeforeAfter {
                 [before.0.into(), before.1.into()],
                 [after.0.into(), after.1.into()],
             ],
-            texts: ["Before".into(), "After".into()],
+            texts: [
+                say("Before", "Antes").into(),
+                say("After", "Después").into(),
+            ],
         }
     }
     /// What is read on each picture. Keep them short.
@@ -146,11 +150,17 @@ impl PrintSheet {
             title: title.into(),
             details: None,
             blocks: Vec::new(),
-            columns: ["Description", "Quantity", "Price", "Amount"].map(Into::into),
+            columns: [
+                say("Description", "Descripción"),
+                say("Quantity", "Cantidad"),
+                say("Price", "Precio"),
+                say("Amount", "Importe"),
+            ]
+            .map(Into::into),
             lines: Vec::new(),
             totals: Vec::new(),
             notes: None,
-            print: "Print".into(),
+            print: say("Print", "Imprimir").into(),
             alone: false,
         }
     }

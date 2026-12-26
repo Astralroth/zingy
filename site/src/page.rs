@@ -156,7 +156,7 @@ pub fn component(group: &Group, component: &Component) -> Html {
         &summary,
         html! {
             div.lead { @if let Some(entry) = own { (api::docs(&entry.docs)) } }
-            section aria-label="Example" { (example((component.example)())) (code::rust(&component.code)) }
+            section aria-labelledby="example" { h2.unseen id="example" { "Example" } (example((component.example)())) (code::rust(&component.code)) }
             @if let Some(entry) = own { (api::reference(entry, false)) }
             @for name in component.related {
                 @if let Some(entry) = api::find(name) { (api::reference(entry, true)) }

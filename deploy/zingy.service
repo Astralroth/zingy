@@ -18,6 +18,8 @@ EnvironmentFile=/etc/zingy.env
 WorkingDirectory=/opt/zingy
 Restart=always
 RestartSec=5
+# Each page open is a connection. The usual limit, 1024, leaves the others out.
+LimitNOFILE=65536
 # To close, Zingy finishes the requests in progress. After this, it is closed anyway.
 TimeoutStopSec=60
 

@@ -13,6 +13,7 @@ mod guide;
 mod landing;
 mod page;
 mod snippets;
+mod themes;
 
 use axum::{Router, extract::Path, extract::Query, http::header, routing::get};
 use std::collections::HashMap;
@@ -24,7 +25,7 @@ fn routes() -> Router {
             (header::CONTENT_TYPE, "text/css; charset=utf-8"),
             (header::CACHE_CONTROL, "no-cache"),
         ];
-        (headers, include_str!("../assets/site.css"))
+        (headers, themes::CSS.as_str())
     };
     let guide = guide::CHAPTERS
         .iter()

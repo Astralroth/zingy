@@ -49,6 +49,20 @@ export const example = async (page, name) => {
   return page.locator(".example").first();
 };
 
+// The addresses in a page that start like that, each one once.
+export const linksIn = async (page, url, start) => {
+  await open(page, url);
+  const links = await page.locator(`main a[href^="${start}"]`).evaluateAll((all) => all.map((a) => a.getAttribute("href")));
+  return [...new Set(links.map((link) => link.split("#")[0]))];
+};
+
+// The page of each component of the site.
+export const componentPages = async (page) => {
+  const all = await linksIn(page, "/components", "/components/");
+  expect(all).toContain("/components/menu");
+  return all.filter((url) => !url.includes("/group/"));
+};
+
 // What a form would send with that name.
 export const sent = (part, name) =>
   part.locator(`[name="${name}"]:not([disabled])`).evaluateAll((fields) => fields.map(({ value }) => value));
