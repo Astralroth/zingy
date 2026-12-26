@@ -1,6 +1,8 @@
 # Changes
 
-## Not published yet
+## 0.5.0
+
+To upgrade, write `zingy = "0.5"` in `Cargo.toml`. Nothing has been removed or has changed its signature. Two things can need a change of yours: if you write all the texts of `AccountTexts` or `SecondStepTexts`, and if you use HTTP/2 without a proxy. Both are below. While you update several copies one by one, an older one leaves the new emails for the others.
 
 - With `Accounts::emails`, each person is told by email, in case it wasn't them, when their password changes, when their second step is turned on, turned off or removed, and when someone signs in with one of their recovery codes. `AccountTexts` has two more texts and `SecondStepTexts` eight: if you write all of them, finish with `..AccountTexts::default()` and `..SecondStepTexts::default()`.
 - Figures for whatever watches the application, such as Prometheus: `Metrics` counts the requests, how long they take, the errors and the connections of the database, and `gauge` adds yours. Only whoever has the token can read them.
