@@ -1,12 +1,26 @@
 # HTTPS in front of Zingy, with Caddy (https://caddyserver.com).
 # It must run on the same computer as Zingy.
 
+# The pages. Zingy sends its own scripts and styles already compressed. Without this list, Caddy
+# also compresses text/event-stream, and old versions hold back what other people change.
+(compress) {
+	encode zstd gzip {
+		match {
+			header Content-Type text/html*
+			header Content-Type text/css*
+			header Content-Type text/javascript*
+			header Content-Type application/json*
+			header Content-Type image/svg+xml*
+		}
+	}
+}
+
 # Recommended: one public name for everyone. Caddy gets and renews the
 # certificate on its own; ports 80 and 443 must be reachable from the internet.
 # On the internal network, make your DNS answer with the server's internal address:
 # the same certificate works and nobody gets a warning.
 customers.example.com {
-	encode
+	import compress
 	header Strict-Transport-Security "max-age=31536000"
 	reverse_proxy 127.0.0.1:3000
 }
@@ -15,6 +29,6 @@ customers.example.com {
 # certificate itself, and every computer has to trust Caddy's root certificate.
 #customers.internal {
 #	tls internal
-#	encode
+#	import compress
 #	reverse_proxy 127.0.0.1:3000
 #}
