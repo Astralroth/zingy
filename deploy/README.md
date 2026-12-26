@@ -35,7 +35,9 @@ not optional: without it, browsers don't keep the session.
 5. Open the setup link to create the first account. It is in the log: the
    `logs` folder on Windows, `journalctl -u zingy` on Linux.
 6. Schedule a backup, and try restoring a copy before you need it: `backup-sqlserver.ps1`, or
-   `pg_dump --format=custom` in PostgreSQL.
+   `pg_dump --format=custom` in PostgreSQL. The copy also has the emails that were waiting then,
+   and doesn't know what was sent later: try it without `SMTP_HOST`, or it will send emails and
+   reminders again.
 
 The log has a line per request, with the address and the number of the user, and also failed
 sign-ins and changes to users.

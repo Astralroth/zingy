@@ -10,7 +10,6 @@ axum = { workspace = true, features = ["multipart"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 deadpool = { version = "0.12", features = ["rt_tokio_1"] }
 dotenvy = "0.15"
-lettre = { version = "0.11.26", default-features = false, features = ["builder", "hostname", "smtp-transport", "tokio1-native-tls"] }
 maud.workspace = true
 mssql-rs = "0.5"
 rust_xlsxwriter = { version = "0.107.0", features = ["chrono"] }
@@ -21,7 +20,7 @@ tokio.workspace = true
 tracing = "0.1"
 tracing-appender = "0.2"
 tracing-subscriber = "0.3"
-zingy = { path = "../zingy" }
+zingy = { path = "../zingy", features = ["jobs", "mail", "postgres", "sqlserver"] }
 
 [dev-dependencies]
 tower.workspace = true

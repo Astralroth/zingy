@@ -42,6 +42,7 @@ fn routes() -> Router {
         .route("/site.css", get(css))
         .merge(answers::routes())
         .fallback(answers::other)
+        .method_not_allowed_fallback(answers::other)
 }
 
 async fn component(Path(name): Path<String>) -> Result<Html, WebError> {

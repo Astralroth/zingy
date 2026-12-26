@@ -8,6 +8,7 @@ mod requests;
 mod settings;
 mod sqlserver;
 
+use crate::outbox::Outbox;
 use chrono::{NaiveDate, NaiveDateTime};
 pub use requests::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, Priority,
@@ -15,7 +16,7 @@ pub use requests::{
 };
 pub use settings::{Engine, Settings};
 use std::time::Duration;
-use zingy::{Actor, WebError};
+use zingy::{Actor, Email, WebError};
 
 pub const PER_PAGE: usize = 8;
 
@@ -214,6 +215,15 @@ impl Database {
         }
     }
 
+    /// The same database, for the parts of Zingy that keep something in it.
+    pub fn for_zingy(&self) -> Option<zingy::Database> {
+        match self {
+            Self::Memory(_) => None,
+            Self::SqlServer(store) => Some(store.for_zingy()),
+            Self::Postgres(store) => Some(store.for_zingy()),
+        }
+    }
+
     #[cfg(test)]
     pub async fn drop_test_database(settings: &Settings) -> Result<(), String> {
         match settings.engine {
@@ -375,10 +385,25 @@ impl Database {
     ) -> Result<(), WebError> {
         forward!(self.delete_attachment(request, id, user_id))
     }
-    /// Requests not finished that are needed by a day, only the first time for each
-    /// deadline.
-    pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
-        forward!(self.take_due_requests(by))
+    /// Adds the emails made from the requests not finished that are needed by a day, only the
+    /// first time for each deadline. It is all or nothing: if it fails, the next time finds the
+    /// same ones.
+    pub async fn remind(
+        &self,
+        by: NaiveDate,
+        outbox: &Outbox,
+        emails: impl FnOnce(&[WorkRequest]) -> Vec<Email> + Send,
+    ) -> Result<(), WebError> {
+        match self {
+            Self::Memory(store) => {
+                for email in emails(&store.take_due_requests(by)?) {
+                    outbox.add(email).await?;
+                }
+                Ok(())
+            }
+            Self::SqlServer(store) => store.remind(by, outbox, emails).await,
+            Self::Postgres(store) => store.remind(by, outbox, emails).await,
+        }
     }
     pub async fn set_emails(&self, user_id: i32, emails: Emails) -> Result<(), WebError> {
         forward!(self.set_emails(user_id, emails))

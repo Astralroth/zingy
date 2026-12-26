@@ -114,6 +114,9 @@ mod with_a_database {
         leaves_a_manager_who_can_enter(&db).await;
         forgets_what_has_expired(&db).await;
         a_sign_in_loses_against_a_change(&db).await;
+        without_emails_there_is_no_page_for_them(&db).await;
+        #[cfg(all(feature = "mail", feature = "jobs"))]
+        by_email::passes_everything(&db).await;
     }
 
     /// A copy of the application, with its own limits.
@@ -674,5 +677,366 @@ mod with_a_database {
         );
         accounts.start_session(&changed.unwrap()).await.unwrap();
         clean(db).await;
+    }
+
+    async fn without_emails_there_is_no_page_for_them(db: &Database) {
+        let accounts = copy(db);
+        assert!(!accounts.sends_emails());
+        let app = app(&accounts);
+        someone(&accounts, "ana@example.com", "editor").await;
+        app.get("/forgot").await.assert_status(404);
+        let form = [("email", "ana@example.com")];
+        app.post("/forgot").form(form).await.assert_status(404);
+        app.get("/login").await.assert_no_html("/forgot");
+        app.get("/password?token=old")
+            .await
+            .assert_no_html("/forgot");
+        clean(db).await;
+    }
+
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    mod by_email {
+        use super::*;
+        use crate::{
+            Jobs, Mailer,
+            jobs::{Running, Timing},
+            mail::{MailSettings, Security},
+        };
+        use std::sync::Mutex;
+
+        type Received = Arc<Mutex<Vec<String>>>;
+
+        const ANSWER: &str = "If that email has an account";
+
+        pub(super) async fn passes_everything(db: &Database) {
+            Jobs::new(db.clone()).prepare().await.unwrap();
+            recovers_an_account(db).await;
+            does_not_tell_who_has_an_account(db).await;
+            limits_the_emails(db).await;
+            does_not_count_what_was_not_saved(db).await;
+            invites_someone(db).await;
+            looks_at_the_account_when_it_sends(db).await;
+            does_not_keep_the_address_with_an_error(db).await;
+        }
+
+        /// A mail server that only takes note of what it receives. It rejects `rejected@`.
+        fn mail_server() -> (u16, Received) {
+            use std::io::{BufRead, BufReader, Write};
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let emails = Received::default();
+            let received = emails.clone();
+            std::thread::spawn(move || {
+                for stream in listener.incoming() {
+                    let mut stream = stream.unwrap();
+                    let lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                    let (mut email, mut content) = (String::new(), false);
+                    stream.write_all(b"220 test\r\n").unwrap();
+                    for line in lines.map_while(Result::ok) {
+                        email += &format!("{line}\n");
+                        let answer = match line.as_str() {
+                            "." => {
+                                content = false;
+                                received.lock().unwrap().push(std::mem::take(&mut email));
+                                "250 ok"
+                            }
+                            _ if content => continue,
+                            "DATA" => {
+                                content = true;
+                                "354 go on"
+                            }
+                            _ if line.starts_with("RCPT TO:<rejected@") => {
+                                "550 <rejected@example.com> is unknown"
+                            }
+                            _ => "250 ok",
+                        };
+                        if write!(stream, "{answer}\r\n").is_err() {
+                            break;
+                        }
+                    }
+                }
+            });
+            (port, emails)
+        }
+
+        /// A copy of the application that sends emails, once its jobs start.
+        struct Copy {
+            accounts: Accounts,
+            app: TestApp,
+            jobs: Jobs,
+            emails: Received,
+        }
+
+        impl Copy {
+            fn new(db: &Database) -> Self {
+                let (port, emails) = mail_server();
+                let settings = MailSettings {
+                    host: "127.0.0.1".into(),
+                    port,
+                    security: Security::None,
+                    login: None,
+                    from: "Tasks <tasks@example.com>".into(),
+                };
+                let soon = Duration::from_millis(50);
+                let jobs = Jobs::new(db.clone()).timing(Timing {
+                    look: soon,
+                    lease: Duration::from_secs(30),
+                    waits: [soon; 5],
+                });
+                let mailer = Mailer::new(&settings).unwrap();
+                let accounts = copy(db).emails(&jobs, mailer);
+                assert!(accounts.sends_emails());
+                Self {
+                    app: app(&accounts),
+                    accounts,
+                    jobs,
+                    emails,
+                }
+            }
+
+            /// What the page answers, which is the same for everybody.
+            async fn forgot(&self, email: &str) -> String {
+                let answer = self.app.post("/forgot").hx().form([("email", email)]).await;
+                answer.assert_status(200).assert_text(ANSWER);
+                answer.body().to_owned()
+            }
+
+            /// Does the jobs that are waiting, and returns the emails.
+            async fn sent(&self, db: &Database) -> Vec<String> {
+                let running: Running = self.jobs.start();
+                let end = std::time::Instant::now() + Duration::from_secs(30);
+                while count(db, "zingy_jobs WHERE failed_at = 0").await > 0 {
+                    assert!(std::time::Instant::now() < end, "the jobs don't end");
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+                running.stop().await;
+                let emails = std::mem::take(&mut *self.emails.lock().unwrap());
+                // Long lines are cut, and `=` is written with its code.
+                emails
+                    .into_iter()
+                    .map(|email| email.replace("=\n", "").replace("=3D", "="))
+                    .collect()
+            }
+        }
+
+        /// The address of the link of an email, which is the same in the text and the HTML.
+        fn link_in(email: &str) -> &str {
+            let start = "https://tasks.example.com/password?token=";
+            let links: Vec<_> = email
+                .match_indices(start)
+                .map(|(at, _)| {
+                    let rest = &email[at..];
+                    let end = |c: char| !c.is_ascii_alphanumeric() && !"_-".contains(c);
+                    let length = start.len() + rest[start.len()..].find(end).unwrap();
+                    &rest[..length]
+                })
+                .collect();
+            assert!(links.len() == 3 && links.iter().all(|link| *link == links[0]));
+            path(links[0])
+        }
+
+        async fn recovers_an_account(db: &Database) {
+            let copy = Copy::new(db);
+            let (app, accounts) = (&copy.app, &copy.accounts);
+            let phone = app.another_person();
+            someone(accounts, "Ana@example.com", "editor").await;
+            assert_eq!(enter(&phone, "ana@example.com", PASSWORD).await, 200);
+            app.get("/login").await.assert_html("href=\"/forgot\"");
+            let old = app.get("/password?token=old").await;
+            old.assert_status(404).assert_html("href=\"/forgot\"");
+            let page = app.get("/forgot").await;
+            page.assert_status(200)
+                .assert_header("cache-control", "no-store")
+                .assert_no_text("Private link");
+            for wrong in ["", "ana"] {
+                let answer = app.post("/forgot").hx().form([("email", wrong)]).await;
+                answer.assert_status(422).assert_no_text(ANSWER);
+            }
+            // Without JavaScript, a whole page.
+            let form = [("email", " ANA@example.com ")];
+            let answer = app.post("/forgot").form(form).await;
+            answer
+                .assert_status(200)
+                .assert_header("cache-control", "no-store")
+                .assert_html("<title>")
+                .assert_text(ANSWER);
+
+            // Until it is sent, there is no link, neither in the job nor in its table.
+            let job = "zingy_jobs WHERE name = 'zingy password' AND content = ";
+            let job = format!("{job}'\"ANA@example.com\"'");
+            assert_eq!(count(db, &job).await, 1);
+            assert_eq!(count(db, "zingy_account_links").await, 0);
+            let emails = copy.sent(db).await;
+            assert_eq!(emails.len(), 1);
+            let email = &emails[0];
+            assert!(email.contains("RCPT TO:<Ana@example.com>"), "{email}");
+            assert!(email.contains("Subject: Choose a new password in Tasks"));
+            assert!(email.contains("24 hours") && email.contains("Hello, Ana"));
+
+            let link = link_in(email);
+            app.get(link).await.assert_status(200);
+            assert!(is_in(&phone).await);
+            let form = [
+                ("token", token(link)),
+                ("password", OTHER),
+                ("repeat", OTHER),
+            ];
+            let answer = app.post("/password").hx().form(form).await;
+            answer.assert_redirect("/");
+            assert!(is_in(app).await && !is_in(&phone).await);
+            app.get(link).await.assert_status(404);
+            assert_eq!(enter(&phone, "ana@example.com", PASSWORD).await, 422);
+            assert_eq!(enter(&phone, "ana@example.com", OTHER).await, 200);
+            clean(db).await;
+        }
+
+        async fn does_not_tell_who_has_an_account(db: &Database) {
+            let copy = Copy::new(db);
+            someone(&copy.accounts, "ana@example.com", "editor").await;
+            let mut eva = someone(&copy.accounts, "eva@example.com", "editor").await;
+            eva = copy.accounts.get(eva.id).await.unwrap();
+            eva.active = false;
+            assert_eq!(copy.accounts.update(&eva).await.unwrap(), Saved::Yes);
+            let mut answers = Vec::new();
+            for email in ["ana@example.com", "eva@example.com", "nobody@example.com"] {
+                answers.push(copy.forgot(email).await);
+            }
+            assert!(answers.iter().all(|answer| *answer == answers[0]));
+            assert_eq!(count(db, "zingy_jobs").await, 3);
+            let emails = copy.sent(db).await;
+            assert_eq!(emails.len(), 1);
+            assert!(emails[0].contains("RCPT TO:<ana@example.com>"));
+            // The others ended well.
+            assert_eq!(count(db, "zingy_jobs").await, 0);
+            assert_eq!(count(db, "zingy_account_links").await, 1);
+            for id in [eva.id, -1] {
+                let refused = copy.accounts.send_password_link(id).await;
+                assert!(matches!(refused, Err(WebError::NotFound)));
+            }
+            assert_eq!(count(db, "zingy_jobs").await, 0);
+            clean(db).await;
+        }
+
+        async fn limits_the_emails(db: &Database) {
+            let copy = Copy::new(db);
+            let ana = someone(&copy.accounts, "ana@example.com", "editor").await;
+            // Over the limit of an email, with an account or without it, the answer is the same.
+            for email in ["ana@example.com", "nobody@example.com"] {
+                let first = copy.forgot(email).await;
+                for again in [
+                    email.to_uppercase(),
+                    email.into(),
+                    email.into(),
+                    email.into(),
+                ] {
+                    assert_eq!(copy.forgot(&again).await, first);
+                }
+            }
+            assert_eq!(count(db, "zingy_jobs").await, 6);
+            for n in 10..30 {
+                copy.forgot(&format!("other{n}@example.com")).await;
+            }
+            let form = [("email", "last@example.com")];
+            let answer = copy.app.post("/forgot").hx().form(form).await;
+            answer.assert_status(429).assert_text("Too many attempts");
+            assert_eq!(count(db, "zingy_jobs").await, 26);
+            // None of it stops them from signing in, nor an administrator from helping.
+            assert_eq!(enter(&copy.app, "ana@example.com", PASSWORD).await, 200);
+            run(db, "DELETE FROM zingy_jobs").await;
+            copy.accounts.send_password_link(ana.id).await.unwrap();
+            assert_eq!(copy.sent(db).await.len(), 1);
+            clean(db).await;
+        }
+
+        /// Otherwise, it would say that the link was sent when there is nothing to send.
+        async fn does_not_count_what_was_not_saved(db: &Database) {
+            let copy = Copy::new(db);
+            someone(&copy.accounts, "ana@example.com", "editor").await;
+            let [away, back] = match db {
+                #[cfg(feature = "sqlserver")]
+                Database::SqlServer(_) => [
+                    "EXEC sp_rename 'zingy_jobs', 'away'",
+                    "EXEC sp_rename 'away', 'zingy_jobs'",
+                ],
+                #[allow(unreachable_patterns)] // With only SQL Server.
+                _ => [
+                    "ALTER TABLE zingy_jobs RENAME TO away",
+                    "ALTER TABLE away RENAME TO zingy_jobs",
+                ],
+            };
+            run(db, away).await;
+            let form = [("email", "ana@example.com")];
+            for _ in 0..4 {
+                let answer = copy.app.post("/forgot").hx().form(form).await;
+                answer.assert_status(500).assert_no_text(ANSWER);
+            }
+            run(db, back).await;
+            copy.forgot("ana@example.com").await;
+            assert_eq!(copy.sent(db).await.len(), 1);
+            clean(db).await;
+        }
+
+        async fn invites_someone(db: &Database) {
+            let mut copy = Copy::new(db);
+            // Also the texts that come after.
+            copy.accounts = copy.accounts.texts(AccountTexts {
+                invitation_subject: "Tu cuenta en {site}".into(),
+                ..AccountTexts::default()
+            });
+            let new = copy.accounts.create("Eva <b>", "eva@example.com", "editor");
+            let eva = new.await.unwrap().unwrap();
+            copy.accounts.send_password_link(eva.id).await.unwrap();
+            let job = format!("zingy_jobs WHERE content = '{}'", eva.id);
+            assert_eq!(count(db, &job).await, 1);
+            let emails = copy.sent(db).await;
+            let email = &emails[0];
+            assert!(email.contains("Subject: Tu cuenta en Tasks"), "{email}");
+            assert!(email.contains("You have an account in Tasks"));
+            assert!(email.contains("Hello, Eva &lt;b&gt;"));
+            let link = link_in(email);
+            let page = copy.app.get(link).await;
+            page.assert_status(200).assert_text("eva@example.com");
+
+            // Without calling `emails`, it says so.
+            let without = super::copy(db).send_password_link(eva.id).await;
+            assert!(matches!(without, Err(WebError::Internal(_))));
+            clean(db).await;
+        }
+
+        /// The account changes while the job waits.
+        async fn looks_at_the_account_when_it_sends(db: &Database) {
+            let copy = Copy::new(db);
+            let accounts = &copy.accounts;
+            let ana = someone(accounts, "ana@example.com", "editor").await;
+            accounts.send_password_link(ana.id).await.unwrap();
+            let mut ana = accounts.get(ana.id).await.unwrap();
+            ana.email = "ana.rojas@example.com".into();
+            assert_eq!(accounts.update(&ana).await.unwrap(), Saved::Yes);
+            let emails = copy.sent(db).await;
+            assert_eq!(emails.len(), 1);
+            assert!(emails[0].contains("RCPT TO:<ana.rojas@example.com>"));
+
+            accounts.send_password_link(ana.id).await.unwrap();
+            let mut ana = accounts.get(ana.id).await.unwrap();
+            ana.active = false;
+            assert_eq!(accounts.update(&ana).await.unwrap(), Saved::Yes);
+            assert!(copy.sent(db).await.is_empty());
+            assert_eq!(count(db, "zingy_jobs").await, 0);
+            clean(db).await;
+        }
+
+        async fn does_not_keep_the_address_with_an_error(db: &Database) {
+            let copy = Copy::new(db);
+            let leo = someone(&copy.accounts, "rejected@example.com", "editor").await;
+            copy.accounts.send_password_link(leo.id).await.unwrap();
+            assert!(copy.sent(db).await.is_empty());
+            let failed = copy.jobs.failed().await.unwrap();
+            assert_eq!(failed.len(), 1);
+            let error = &failed[0].error;
+            assert!(error.contains("is unknown"), "{error}");
+            assert!(!error.contains("rejected@"), "{error}");
+            run(db, "DELETE FROM zingy_jobs").await;
+            clean(db).await;
+        }
     }
 }

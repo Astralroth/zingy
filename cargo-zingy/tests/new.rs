@@ -61,8 +61,12 @@ fn creates_an_application_once() {
     assert!(read("src/main.rs").contains("mod people;") && read("src/main.rs").contains("Shared"));
     assert!(read("src/people.rs").contains("pub async fn page("));
     assert!(read("src/tasks.rs").contains("pub struct Tasks(pub MySqlPool)"));
-    assert!(read("Cargo.toml").contains("features = [\"accounts\", \"mysql\"]"));
+    assert!(
+        read("Cargo.toml").contains("features = [\"accounts\", \"jobs\", \"mail\", \"mysql\"]")
+    );
     assert!(read(".env").contains("/shared'") && read(".env").contains("\nADDRESS='"));
+    assert!(read("src/main.rs").contains("MailSettings::from_env()"));
+    assert!(read(".env").contains("\n#SMTP_HOST='"));
     assert_eq!(read(".env"), read(".env.example"));
     assert!(read(".gitignore").lines().any(|line| line == "/.env"));
     fs::remove_dir_all(folder).unwrap();

@@ -2,7 +2,7 @@
 
 use super::{Account, Accounts, encode, is_local, no_store, store};
 use crate::{
-    Actions, ClientIp, Fields, FormTexts, Hx, WebError,
+    Actions, ClientIp, Fields, FormTexts, HtmxRequest, Hx, WebError,
     auth::{SessionToken, hash_password, redirect, verify_password},
     components::{Alert, Button, Card, Field, HxForm, PasswordStrength, Tone},
 };
@@ -66,6 +66,23 @@ pub struct AccountTexts {
     pub close_others: String,
     pub close_question: String,
     pub others_closed: String,
+    /// The link to the page for whoever has forgotten their password. It is only there, like the
+    /// rest about emails, if they are sent.
+    pub forgot: String,
+    /// Title of that page.
+    pub recover: String,
+    pub recover_text: String,
+    pub send_link: String,
+    /// The same whether the email has an account or not: otherwise, anyone could find out.
+    pub link_sent: String,
+    pub invitation_subject: String,
+    /// The email for whoever hasn't chosen a password yet. In it and in the other, as in their
+    /// subjects, `{site}` is the name of the site and `{name}` the one of the person. `{link}` is
+    /// the link, only in the email. An empty line separates the paragraphs.
+    pub invitation: String,
+    pub forgotten_subject: String,
+    /// The email for whoever already has a password.
+    pub forgotten: String,
     /// The button of passwords, when it shows them and when it hides them.
     pub reveal: [String; 2],
     /// From the easiest to guess to the hardest.
@@ -113,6 +130,30 @@ impl Default for AccountTexts {
                              in again."
                 .into(),
             others_closed: "Your other sessions were closed.".into(),
+            forgot: "Forgot your password?".into(),
+            recover: "Recover your account".into(),
+            recover_text: "Enter your email and we'll send you a link to choose a new password."
+                .into(),
+            send_link: "Send the link".into(),
+            link_sent: "If that email has an account, you'll receive a link in a few minutes. \
+                        Look in the spam folder too."
+                .into(),
+            invitation_subject: "Your account in {site}".into(),
+            invitation: "Hello, {name}:\n\n\
+                         You have an account in {site}. To choose your password and sign in, open \
+                         this link:\n\n\
+                         {link}\n\n\
+                         It works once, for 24 hours. If you weren't expecting it, ignore this \
+                         email."
+                .into(),
+            forgotten_subject: "Choose a new password in {site}".into(),
+            forgotten: "Hello, {name}:\n\n\
+                        Someone has asked for a link to choose a new password for your account in \
+                        {site}. To choose it, open this link:\n\n\
+                        {link}\n\n\
+                        It works once, for 24 hours. If you don't need it, ignore this email: your \
+                        password is still the same."
+                .into(),
             reveal: ["Show".into(), "Hide".into()],
             strength: [
                 "Very easy to guess: try several words".into(),
@@ -132,7 +173,11 @@ pub(super) fn routes<S: Clone + Send + Sync + 'static>(accounts: &Accounts) -> R
     let own = Router::new()
         .route("/account", get(account_page).post(change_password))
         .route("/account/sessions", post(close_others));
-    Router::new()
+    let mut public = Router::new();
+    if accounts.sends_emails() {
+        public = public.route("/forgot", get(forgot_page).post(forgot));
+    }
+    public
         .route("/login", get(login_page).post(login))
         .route("/logout", post(logout))
         .route("/setup", get(setup_page).post(setup))
@@ -218,6 +263,30 @@ impl Accounts {
         own_form("/login", &self.said().sign_in, fields)
     }
 
+    /// The link to the page that sends another one, if there is.
+    fn forgot_link(&self) -> Html {
+        html! {
+            @if self.sends_emails() {
+                p { a href="/forgot" { (self.said().forgot) } }
+            }
+        }
+    }
+
+    fn forgot_fields(&self, f: &mut Fields) -> String {
+        let texts = self.said();
+        f.texts(texts.form.clone());
+        f.html(html! { p { (texts.recover_text) } });
+        let email = Field::new("email", &texts.email)
+            .kind("email")
+            .autocomplete("username")
+            .required();
+        f.add(email, "")
+    }
+
+    fn forgot_form(&self, fields: &Fields) -> Html {
+        own_form("/forgot", &self.said().send_link, fields)
+    }
+
     fn setup_fields(&self, f: &mut Fields, token: &str) -> [String; 4] {
         let texts = self.said();
         f.texts(texts.form.clone());
@@ -287,7 +356,8 @@ impl Accounts {
     fn old_link(&self) -> Response {
         let texts = self.said();
         let alert = Alert::new(&texts.old_link, Tone::Warning);
-        let page = self.public_page(&texts.choose_password, alert);
+        let content = html! { (alert) (self.forgot_link()) };
+        let page = self.public_page(&texts.choose_password, content);
         (StatusCode::NOT_FOUND, page).into_response()
     }
 
@@ -328,8 +398,8 @@ async fn login_page(
     }
     let next = value(&asked, "next");
     let fields = Fields::new(|f| accounts.login_fields(f, &next));
-    let form = Card::new(accounts.login_form(&fields));
-    Ok(accounts.public_page(&texts.sign_in, form))
+    let content = html! { (accounts.login_form(&fields)) (accounts.forgot_link()) };
+    Ok(accounts.public_page(&texts.sign_in, Card::new(content)))
 }
 
 async fn login(
@@ -378,6 +448,52 @@ async fn logout(
     }
     let clear = [(header::SET_COOKIE, SessionToken::clear_cookie())];
     Ok((clear, redirect(&headers, "/login")).into_response())
+}
+
+async fn forgot_page(State(accounts): State<Accounts>) -> Html {
+    let fields = Fields::new(|f| accounts.forgot_fields(f));
+    let form = Card::new(accounts.forgot_form(&fields));
+    accounts.public_page(&accounts.said().recover, form)
+}
+
+/// It never looks for the account: neither the answer nor its time can say whether there is one.
+async fn forgot(
+    State(accounts): State<Accounts>,
+    client: ClientIp,
+    HtmxRequest(htmx): HtmxRequest,
+    Form(sent): Form<Sent>,
+) -> Result<Response, WebError> {
+    let texts = accounts.said();
+    let answer = |status: StatusCode, content: Html| {
+        if htmx {
+            return (status, content).into_response();
+        }
+        let page = accounts.public_page(&texts.recover, Card::new(content));
+        (status, page).into_response()
+    };
+    let (email, mut fields) = match Fields::read(sent, |f| accounts.forgot_fields(f)) {
+        Ok(read) => read,
+        Err(fields) => return Ok(answer(fields.status(), accounts.forgot_form(&fields))),
+    };
+    let (address, limits) = (client.key(), &accounts.0.limits);
+    if !limits.forgot.allow(&address) {
+        tracing::warn!("links to choose a password blocked for {address}: too many attempts");
+        fields.alert(Alert::new(&texts.too_many, Tone::Danger));
+        let form = accounts.forgot_form(&fields);
+        return Ok(answer(StatusCode::TOO_MANY_REQUESTS, form));
+    }
+    // With too many for one email, the answer is the same: someone else may have asked for them.
+    let key = email.to_lowercase();
+    if limits.forgot_email.allow(&key) {
+        let emails = accounts.0.emails.as_ref().ok_or(WebError::NotFound)?;
+        if let Err(error) = emails.add(email.into()).await {
+            // Nothing will be sent, so the next time can't say that it was.
+            limits.forgot_email.clear(&key);
+            return Err(error);
+        }
+    }
+    let sent = Alert::new(&texts.link_sent, Tone::Success);
+    Ok(answer(StatusCode::OK, sent.to_html()))
 }
 
 /// The page only exists for whoever has the link, until the first account is created.

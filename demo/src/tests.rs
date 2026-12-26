@@ -2,8 +2,9 @@ use crate::{
     account::SESSION,
     data::{
         CustomerOrder, Database, Emails, Engine, NewRequest, Priority, Role, Settings, User,
-        UserSaved,
+        UserSaved, WorkRequest,
     },
+    outbox::Outbox,
 };
 use axum::{
     Router,
@@ -13,8 +14,9 @@ use axum::{
 };
 use std::time::Duration;
 use tower::ServiceExt;
-use zingy::WebError;
 use zingy::auth::{SessionToken, hash_password};
+use zingy::mail::{MailSettings, Security};
+use zingy::{Email, Jobs, Mailer, WebError};
 
 const EMAIL: &str = "test@example.com";
 const PASSWORD: &str = "only for tests";
@@ -1368,8 +1370,13 @@ async fn returns_after_signing_in(app: &App) {
     }
 }
 
+async fn outbox(db: &Database, port: u16) -> Outbox {
+    let mailer = Mailer::new(&mail_settings(port)).unwrap();
+    Outbox::new(db, mailer).await.unwrap()
+}
+
 async fn reminds_once_per_deadline(app: &App) {
-    use crate::data::{NewRequest, Priority, Status};
+    use crate::data::Status;
     let today = chrono::Local::now().date_naive();
     let day = |n| today + chrono::Days::new(n);
     let mut ids = Vec::new();
@@ -1383,13 +1390,16 @@ async fn reminds_once_per_deadline(app: &App) {
         };
         ids.push(app.db.create_request(1, &new).await.unwrap());
     }
+    let outbox = outbox(&app.db, 1).await;
     let take = async |by| {
-        let found = app.db.take_due_requests(by).await.unwrap();
+        let mut found = Vec::new();
+        let no_emails = |requests: &[WorkRequest]| {
+            found.extend(requests.iter().map(|r| r.id));
+            Vec::new()
+        };
+        app.db.remind(by, &outbox, no_emails).await.unwrap();
+        found.retain(|id| ids.contains(id));
         found
-            .iter()
-            .map(|r| r.id)
-            .filter(|id| ids.contains(id))
-            .collect::<Vec<_>>()
     };
     assert_eq!(take(day(1)).await, ids[..2]);
     assert_eq!(take(day(1)).await, [0; 0]);
@@ -2334,6 +2344,58 @@ async fn agrees_with_other_databases(app: &App) {
     }
 }
 
+/// The ones that were waiting when the application closed are sent when it starts again.
+async fn keeps_emails_after_a_restart(app: &App, settings: &Settings) {
+    let (port, emails) = mail_server(false);
+    let emails = std::sync::Arc::new(std::sync::Mutex::new(emails));
+    // Without blocking whoever sends them.
+    let received = async || {
+        let emails = emails.clone();
+        let wait = move || emails.lock().unwrap().recv_timeout(Duration::from_secs(15));
+        tokio::task::spawn_blocking(wait).await.unwrap().unwrap()
+    };
+    let today = chrono::Local::now().date_naive();
+    let new = NewRequest {
+        title: "Restart".into(),
+        description: "x".into(),
+        priority: Priority::Low,
+        category_id: None,
+        due: Some(today),
+    };
+    let id = app.db.create_request(1, &new).await.unwrap();
+    let found = |requests: &[WorkRequest]| {
+        assert!(requests.iter().any(|r| r.id == id));
+        vec![Email::new("due@example.com", "Due", "x")]
+    };
+
+    // It closes before sending them.
+    let closed = outbox(&app.db, port).await;
+    let first = Email::new("first@example.com", "First", "x");
+    closed.add(first).await.unwrap();
+    // If the reminder can't be added, it isn't lost.
+    let broken = Outbox::Kept(Jobs::new(app.db.for_zingy().unwrap()));
+    assert!(app.db.remind(today, &broken, found).await.is_err());
+    app.db.remind(today, &closed, found).await.unwrap();
+    let none = |requests: &[WorkRequest]| {
+        assert!(requests.is_empty());
+        Vec::new()
+    };
+    app.db.remind(today, &closed, none).await.unwrap();
+    drop(closed);
+    assert!(emails.lock().unwrap().try_recv().is_err());
+
+    let again = Database::connect(settings).await.unwrap();
+    let sending = outbox(&again, port).await.start();
+    let both = received().await + &received().await;
+    assert!(both.contains("RCPT TO:<first@") && both.contains("RCPT TO:<due@"));
+    sending.stop().await;
+    // Nor are they sent again.
+    let sending = outbox(&again, port).await.start();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    sending.stop().await;
+    assert!(emails.lock().unwrap().try_recv().is_err());
+}
+
 async fn survives_deadlocks(app: &App) {
     let (one, _) = new_user(app, "lock1@example.com", Role::Viewer).await;
     let (two, _) = new_user(app, "lock2@example.com", Role::Viewer).await;
@@ -2346,7 +2408,7 @@ async fn survives_deadlocks(app: &App) {
 }
 
 /// Mail server that keeps what it receives, for one email per connection.
-fn mail_server() -> (u16, std::sync::mpsc::Receiver<String>) {
+fn mail_server(rejects_first: bool) -> (u16, std::sync::mpsc::Receiver<String>) {
     use std::io::{BufRead, BufReader, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
@@ -2370,8 +2432,8 @@ fn mail_server() -> (u16, std::sync::mpsc::Receiver<String>) {
                         content = true;
                         "354 go on"
                     }
-                    // The first one is rejected, which must not stop the rest.
-                    _ if n == 0 && line.starts_with("RCPT") => "550 unknown",
+                    // This must not stop the rest.
+                    _ if rejects_first && n == 0 && line.starts_with("RCPT") => "550 unknown",
                     _ => "250 ok",
                 };
                 if stream
@@ -2386,26 +2448,25 @@ fn mail_server() -> (u16, std::sync::mpsc::Receiver<String>) {
     (port, emails)
 }
 
-// Waiting for the emails blocks one thread, and another one sends them.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn sends_emails_about_requests() {
-    use crate::mail::{Mailer, Security, Settings};
-    let (port, emails) = mail_server();
-    let settings = Settings {
+fn mail_settings(port: u16) -> MailSettings {
+    MailSettings {
         host: "127.0.0.1".into(),
         port,
         security: Security::None,
         login: None,
         from: "Zingy <zingy@example.com>".into(),
-    };
-    assert!(
-        settings
-            .send_test("someone@example.com")
-            .await
-            .unwrap_err()
-            .contains("550")
-    );
-    settings.send_test("someone@example.com").await.unwrap();
+    }
+}
+
+// Waiting for the emails blocks one thread, and another one sends them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sends_emails_about_requests() {
+    let (port, emails) = mail_server(true);
+    let mailer = Mailer::new(&mail_settings(port)).unwrap();
+    let test = Email::new("someone@example.com", "Test", "It works.");
+    let rejected = mailer.send(&test).await.unwrap_err();
+    assert!(rejected.to_string().contains("550"));
+    mailer.send(&test).await.unwrap();
     assert!(
         emails
             .recv()
@@ -2414,25 +2475,27 @@ async fn sends_emails_about_requests() {
     );
 
     // If the server can't encrypt, nothing is sent.
-    let encrypted = Settings {
+    let encrypted = MailSettings {
         security: Security::StartTls,
-        ..settings
+        ..mail_settings(port)
     };
-    assert!(encrypted.send_test("someone@example.com").await.is_err());
+    let encrypted = Mailer::new(&encrypted).unwrap();
+    assert!(encrypted.send(&test).await.is_err());
     assert!(emails.try_recv().is_err());
-    let settings = Settings {
-        security: Security::None,
-        ..encrypted
-    };
 
     let mut app = app(Database::in_memory()).await;
     let (_, viewer) = new_user(&app, "viewer@example.com", Role::Viewer).await;
     let (editor, editor_cookie) = new_user(&app, "editor@example.com", Role::Editor).await;
     new_user(&app, "other@example.com", Role::Viewer).await;
     let mut state = crate::AppState::new(app.db.clone(), "https://zingy.test/");
-    let (mailer, task) = Mailer::start(&settings).unwrap();
-    state.mailer = Some(mailer);
+    let hidden = view(&app, "/account").await.1;
+    let outbox = Outbox::new(&app.db, mailer).await.unwrap();
+    let sending = outbox.start();
+    state.outbox = Some(outbox);
     app.router = zingy::mount(crate::routes(state.clone()));
+    // Whether they want them is only asked if there are any.
+    let shown = view(&app, "/account").await.1;
+    assert!(!hidden.contains("/account/emails") && shown.contains("/account/emails"));
     let received = |count: usize| {
         let wait = Duration::from_secs(10);
         let mut emails: Vec<_> = (0..count)
@@ -2549,21 +2612,19 @@ async fn sends_emails_about_requests() {
         "comment=Thanks",
     )
     .await;
-    drop((app, state));
-    task.await.unwrap();
+    sending.stop().await;
     assert!(received(1)[0].contains("<editor@"));
     assert!(emails.try_recv().is_err());
 }
 
 #[test]
 fn reads_mail_settings() {
-    use crate::mail::{Security, Settings};
     let read = |vars: &[(&str, &str)]| {
         let vars: std::collections::HashMap<_, _> = vars
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect();
-        Settings::read(|name| vars.get(name).cloned())
+        MailSettings::read(|name| vars.get(name).cloned())
     };
     assert!(read(&[]).unwrap().is_none());
     let (host, from) = (("SMTP_HOST", "a"), ("SMTP_FROM", "a@example.com"));
@@ -2579,11 +2640,12 @@ fn reads_mail_settings() {
         &[host, from, login[0]],
         &[host, from, ("SMTP_SECURITY", "ssl")],
         &[host, from, ("SMTP_PORT", "x")],
-        // The password would travel without encryption.
-        &[host, from, login[0], login[1], ("SMTP_SECURITY", "none")],
     ] {
         assert!(read(wrong).is_err());
     }
+    // The password would travel without encryption.
+    let seen = read(&[host, from, login[0], login[1], ("SMTP_SECURITY", "none")]);
+    assert!(seen.is_err() || Mailer::new(&seen.unwrap().unwrap()).is_err());
 }
 
 /// The same checks against SQL Server (LocalDB, or `TEST_DB_HOST`), in a database that is deleted afterwards.
@@ -2683,6 +2745,7 @@ async fn passes_everything(settings: Settings) {
         // After the one above, which looks for its request on the first page of the list.
         crosses_requests_by_category_and_priority(app).await;
         agrees_with_other_databases(app).await;
+        keeps_emails_after_a_restart(app, &shared).await;
         survives_deadlocks(app).await;
         recovers_from_lost_connections(app, &shared).await;
     });

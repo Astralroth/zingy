@@ -5,9 +5,10 @@ use crate::data::{
     Attachment, Category, Entry, MAX_ATTACHMENTS, NewAttachment, NewRequest, PER_PAGE, Page,
     Priority, RequestFilter, Status, WorkRequest, bounds,
 };
+use crate::outbox::Outbox;
 use chrono::{NaiveDate, NaiveDateTime};
-use mssql_rs::{Row, ToSql};
-use zingy::WebError;
+use mssql_rs::{PooledConnection, Row, ToSql};
+use zingy::{Email, WebError};
 
 const SELECT: &str = "
     SELECT r.id, r.title, r.description, r.status, r.created_by, c.name AS requester,
@@ -312,19 +313,38 @@ impl Store {
         self.change(sql, &[&id, &request, &user_id]).await
     }
 
-    pub async fn take_due_requests(&self, by: NaiveDate) -> Result<Vec<WorkRequest>, WebError> {
+    pub async fn remind(
+        &self,
+        by: NaiveDate,
+        outbox: &Outbox,
+        emails: impl FnOnce(&[WorkRequest]) -> Vec<Email> + Send,
+    ) -> Result<(), WebError> {
         let sql = format!(
-            "SET NOCOUNT, XACT_ABORT ON;
-             BEGIN TRANSACTION;
+            "SET NOCOUNT ON;
              DECLARE @due TABLE (id INT PRIMARY KEY);
              UPDATE requests SET reminded_for = due OUTPUT INSERTED.id INTO @due
              WHERE status IN ('open', 'in_progress') AND due <= CONVERT(DATE, @P1, 23)
                AND (reminded_for IS NULL OR reminded_for <> due);
-             {SELECT} WHERE r.id IN (SELECT id FROM @due) ORDER BY r.due, r.id;
-             COMMIT;"
+             {SELECT} WHERE r.id IN (SELECT id FROM @due) ORDER BY r.due, r.id;"
         );
-        let rows = self.rows(&sql, &[&by.to_string()]).await?;
-        rows.iter().map(request).collect()
+        let mark_and_add = async {
+            // Out of the pool: when it is closed without the commit, everything is undone.
+            let mut client = Box::new(PooledConnection::take(self.client().await?));
+            // Apart, because a query with values can't leave a transaction open.
+            let begin = "SET XACT_ABORT ON; BEGIN TRANSACTION;";
+            client.execute(begin, &[]).await.map_err(internal)?;
+            let rows = client.query(sql, &[&by.to_string()]).await;
+            let rows = rows.map_err(internal)?.into_first_result();
+            let due: Vec<_> = rows.iter().map(request).collect::<Result<_, _>>()?;
+            for email in emails(&due) {
+                outbox.add_within(&mut *client, email).await?;
+            }
+            client.execute("COMMIT;", &[]).await.map_err(internal)
+        };
+        // Boxed for the same reason as `Query`.
+        let done = tokio::time::timeout(FILE_TIME, Box::pin(mark_and_add)).await;
+        done.map_err(|_| WebError::Busy("the reminders took too long".into()))?
+            .map(drop)
     }
 
     pub async fn request_entries(&self, id: i32) -> Result<Vec<Entry>, WebError> {

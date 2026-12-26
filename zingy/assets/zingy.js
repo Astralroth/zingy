@@ -243,9 +243,21 @@
   // If what had the focus was replaced, the keyboard goes on from what replaced it
   // instead of going back to the start of the page.
   const hadFocus = new WeakMap();
+  // The button of a form is disabled while it is sent, and then the browser takes its focus away.
+  const senders = new WeakMap();
+  // Only its own request: with any other, whoever has left the button would be brought back to it.
+  document.addEventListener("htmx:beforeRequest", ({ detail: { elt, xhr } }) => {
+    if (document.activeElement?.form === elt) senders.set(xhr, document.activeElement);
+  });
+  const lostBy = (xhr) => {
+    const sender = senders.get(xhr);
+    return document.activeElement === document.body && sender?.matches("form [type=submit]") ? sender : null;
+  };
+  document.addEventListener("htmx:afterRequest", (e) => lostBy(e.detail.xhr)?.focus({ preventScroll: true }));
   document.addEventListener("htmx:beforeSwap", (e) => {
     const { target, xhr } = e.detail;
-    if (document.activeElement === document.body || !target.contains(document.activeElement)) return;
+    const focused = lostBy(xhr) ?? document.activeElement;
+    if (focused === document.body || !target.contains(focused)) return;
     const { parentElement: list, previousElementSibling: last } = target;
     // LoadMore: from the first of the new ones.
     const added = () => (last ? last.nextElementSibling : list.firstElementChild);
@@ -263,10 +275,24 @@
   });
 
   // A list that reloaded on its own while someone was searching in it: the result is for the
-  // new one. htmx:beforeSwap is too late, because it is fired on the old one.
-  document.addEventListener("htmx:beforeOnLoad", (e) => {
-    const { target } = e.detail;
-    if (target?.id && !target.isConnected) e.detail.target = document.getElementById(target.id) ?? target;
+  // new one. The events of htmx after the answer aren't heard here if what asked was in the old
+  // one, such as the link of another page. What the old one asked for itself is of no use now, nor
+  // what someone asked for before what has already arrived.
+  let requests = 0;
+  const asked = new WeakMap();
+  const arrived = new Map();
+  document.addEventListener("htmx:beforeRequest", ({ detail }) => {
+    const order = ++requests;
+    if (detail.elt !== detail.target) asked.set(detail.xhr, order);
+    detail.xhr.addEventListener("readystatechange", () => {
+      const { xhr, elt, target } = detail;
+      if (xhr.readyState !== XMLHttpRequest.DONE || elt === target || !target?.id || target.isConnected) return;
+      if (order < arrived.get(target.id)) return;
+      detail.target = document.getElementById(target.id) ?? target;
+    });
+  });
+  document.addEventListener("htmx:beforeSwap", ({ detail: { shouldSwap, target, xhr } }) => {
+    if (shouldSwap && target.id && asked.has(xhr)) arrived.set(target.id, asked.get(xhr));
   });
 
   // Next to its button, or above if it doesn't fit below.

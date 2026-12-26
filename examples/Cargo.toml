@@ -13,4 +13,7 @@ serde.workspace = true
 sqlx = { version = "0.9", default-features = false, features = ["mysql", "postgres", "runtime-tokio", "tls-native-tls"] }
 tokio.workspace = true
 # `testing` is here because `check` is shared: yours goes in `[dev-dependencies]`.
-zingy = { path = "../zingy", features = ["accounts", "postgres", "testing"] }
+zingy = { path = "../zingy", features = ["accounts", "mail", "postgres", "testing"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["io-util"] }

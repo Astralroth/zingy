@@ -9,7 +9,7 @@ Zingy is public, and its applications will be able to use SQL Server, MySQL or P
 ## Today
 
 - The library: components, typed htmx attributes, forms declared once, live updates, accounts
-  and sessions, security headers, migrations and work in the background for the three databases, and tools to test an application,
+  and sessions, security headers, migrations and work in the background for the three databases, emails, and tools to test an application,
   without WebAssembly.
 - The demo: requests, customers, users with three roles, emails, attached files, calendar, board
   and summary, with its data in memory, in SQL Server or in PostgreSQL.
@@ -33,7 +33,7 @@ What is already written, tested where it will be used.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
 - [ ] A screen reader and Windows high contrast, starting with forms, tables, menus and dialogs.
-- [ ] Browser tests for what the scripts do, which today is only checked by hand.
+- [x] Browser tests for what the scripts do, in `browser/`. Only with Chromium so far.
 
 **Done when** the demo runs on a server, someone else has used it for a week and every push is
 checked without anybody remembering to.
@@ -51,8 +51,8 @@ So that a second application doesn't begin by copying the demo.
 - [x] Put the site on the internet, in GitHub Pages.
 - [ ] MySQL in the whole demo. It needs its own migrations and its own version of many queries.
 - [x] Accounts and sessions in the library, for the three databases.
-- [ ] Move from the demo to the library what every application repeats: emails and Excel files,
-      each one optional.
+- [x] Emails in the library, optional, also for the links to choose a password.
+- [ ] Move from the demo to the library the Excel files, also optional.
 - [ ] Texts in Spanish and English chosen in a single place, instead of one by one in each
       component.
 - [x] A page per component, with its example, its code and its options.
@@ -67,7 +67,7 @@ So that a second application doesn't begin by copying the demo.
 - [ ] Permissions finer than the three roles, if a real application needs them.
 - [ ] Several copies of the application at once: live updates and the limit on attempts are kept
       in the memory of each one today.
-- [ ] Emails that survive a restart: closing the application discards those still waiting.
+- [x] Emails that survive a restart: in a database, they wait there until they are sent.
 - [ ] Load tests, with the numbers published: people at once, memory and response times.
 - [ ] Figures for monitoring, besides `/health`: response times, errors and connections in use.
 - [ ] Scripts and styles by parts, so that a page only loads those of its components.

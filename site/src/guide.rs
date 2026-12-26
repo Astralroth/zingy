@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 11] = [
+pub const CHAPTERS: [Chapter; 12] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -63,6 +63,12 @@ pub const CHAPTERS: [Chapter; 11] = [
         url: "/docs/jobs",
         summary: "Emails, reports and what is repeated, even if the application restarts.",
         content: jobs,
+    },
+    Chapter {
+        title: "Emails",
+        url: "/docs/emails",
+        summary: "Through your mail server, kept until they are sent.",
+        content: emails,
     },
     Chapter {
         title: "Tests",
@@ -156,11 +162,13 @@ fn start() -> Html {
         (text("Add `--accounts`, which also needs the database:"))
         (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
         (text("Open the link that it writes in the terminal, and create the first account. It is an \
-            administrator, and has the page `/people` to add the others. Everybody shares the tasks."))
+            administrator, and has the page `/people` to add the others. Everybody shares the tasks.\n\n\
+            Each one chooses a password with a link. To send it by email, fill in the `SMTP_*` settings in \
+            `.env`. Without them, the page shows it for you to deliver."))
         h2 { "What it has created" }
         (text("Without a database, a usual Rust project. This is what it uses:"))
         (code::plain(
-            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.2\"",
+            "[dependencies]\naxum = \"0.8\"\nmaud = { version = \"0.28\", features = [\"axum\"] }\nserde = { version = \"1\", features = [\"derive\"] }\ntokio = { version = \"1\", features = [\"macros\", \"rt-multi-thread\"] }\nzingy = \"0.3\"",
             "Cargo.toml",
         ))
         (text("And this is the whole application, in `src/main.rs`. `page` answers with the whole page, and \
@@ -320,7 +328,8 @@ fn accounts() -> Html {
         (code::plain("cargo zingy new tasks --database postgres --accounts", "Terminal"))
         (text("It creates a project that already has them, with a page in `src/people.rs` where administrators \
             add people, give them their links and deactivate them. In `.env`, `ADDRESS` is where people open the \
-            application, for the links to choose a password."))
+            application, for the links to choose a password, and the `SMTP_*` settings are your mail server, to \
+            send them by email."))
         h2 { "In your application" }
         (text("These are parts of an example that you can run:"))
         (part("async fn main("))
@@ -341,6 +350,16 @@ fn accounts() -> Html {
         (text("You decide how. `create` adds someone without a password, and `password_link` gives the link to \
             choose it, which is also the way back for whoever has forgotten theirs:"))
         (part("async fn add_person("))
+        h2 { "Sending the links by email" }
+        (text("With `emails`, whoever has forgotten their password asks for a link in `/forgot`, without waiting \
+            for anybody. It needs the features `mail` and `jobs`:"))
+        (code::rust("let jobs = Jobs::new(db.clone());\nlet accounts = accounts(db).emails(&jobs, Mailer::new(&settings)?);\njobs.prepare().await?;\nlet running = jobs.start();\n// … serve your application, and at the end:\nrunning.stop().await;"))
+        p {
+            (inline("Call `emails` before `start`. When you add someone, `send_password_link` sends theirs, instead of \
+                showing the one of `password_link`. "))
+            a href="/docs/emails" { "Emails" } " explains the settings."
+        }
+        h2 { "Changing an account" }
         (text("`update` changes the name, the email, the role or whether they can sign in. It doesn't leave \
             the application without anybody who manages it, and [`Saved`] says what happened."))
         h2 { "Its pages" }
@@ -348,6 +367,7 @@ fn accounts() -> Html {
             .row([html! { code { "/login" } " " code { "/logout" } }, html! { "Sign in and out" }])
             .row([html! { code { "/setup" } }, html! { "Create the first account, with its link" }])
             .row([html! { code { "/password" } }, html! { "Choose a password, with its link" }])
+            .row([html! { code { "/forgot" } }, html! { "Ask for that link by email, only with " code { "emails" } }])
             .row([html! { code { "/account" } }, html! { "Change the password, and close the other sessions" }]))
         p {}
         (text("Their texts are in [`AccountTexts`], to have them in your language."))
@@ -374,6 +394,47 @@ fn jobs() -> Html {
         h2 { "It can be done twice" }
         (text("If the application closes in the middle, the job is done again from the start. Write each one so \
             that doing it twice does no harm: \"set the state to paid\" instead of \"add 10 to the balance\"."))
+    }
+}
+
+fn emails() -> Html {
+    let example = include_str!("../../examples/src/bin/emails.rs");
+    let part = |start| code::rust(&code::item(example, start).expect("it is in the example"));
+    html! {
+        (text("[`Mailer`] sends emails through your mail server: the one of your company or of your provider. Turn \
+            on the feature `mail`. On Linux, it needs the headers of OpenSSL: `libssl-dev` and `pkg-config` in \
+            Debian and Ubuntu. These are parts of an example that sends one, to check the settings:"))
+        (part("async fn main("))
+        (part("fn welcome("))
+        (text("An [`Email`] always has a text. With `html`, it also has format, for the programs that show it. There \
+            are no style sheets in an email, so keep it simple."))
+        h2 { "The settings" }
+        (text("[`MailSettings`] reads them from the environment, and it is `None` without `SMTP_HOST`: that way, the \
+            application can also work without emails."))
+        (Table::new(["Variable", "What it is"])
+            .row([html! { code { "SMTP_HOST" } }, html! { "The address of the server" }])
+            .row([html! { code { "SMTP_SECURITY" } }, html! { code { "starttls" } ", if it isn't set; " code { "tls" } "; or " code { "none" } ", only for this computer or a trusted network" }])
+            .row([html! { code { "SMTP_PORT" } }, html! { "If it isn't the usual one: 587, 465 or 25" }])
+            .row([html! { code { "SMTP_USER" } " " code { "SMTP_PASSWORD" } }, html! { "If the server asks for them. They need encryption" }])
+            .row([html! { code { "SMTP_FROM" } }, html! { "Who they come from, such as " code { "Tasks <tasks@example.com>" } }]))
+        p {}
+        h2 { "In the background" }
+        (text("`send` waits for the server and tries only once. In a page, it is better to add the email to your \
+            [`Jobs`], which keep it in your database and try again if the server fails:"))
+        (code::rust("let jobs = Jobs::new(db).on(\"email\", mailer.job());\n\n// And in a page:\njobs.add(\"email\", &welcome(&person.email, &person.name, address)).await?;"))
+        p { "The chapter " a href="/docs/jobs" { "Work in the background" } " has the rest. Rarely, an email can arrive twice." }
+        h2 { "Testing them" }
+        (text("Never with the real server. In a test, a small one of your own shows what would have been sent. It \
+            needs `tokio` with the feature `io-util`, in `[dev-dependencies]`:"))
+        (part("async fn sends_it("))
+        (part("async fn mail_server("))
+        h2 { "What not to put in them" }
+        ul {
+            li { "Passwords. Send a link that works once, as " a href="/docs/accounts" { "Accounts" } " does." }
+            li { "Private data. Emails are copied and forwarded: say that there is something new, with a link to a page that asks who they are." }
+            li { "What other people write, in emails to anybody: someone would use yours to send theirs." }
+        }
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/emails.rs" } { "The whole example" } "." }
     }
 }
 

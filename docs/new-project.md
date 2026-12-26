@@ -1,6 +1,6 @@
 # Starting a project
 
-To try things out, or for an application that has little to do with the demo. If it needs emails or
+To try things out, or for an application that has little to do with the demo. If it needs
 attached files, it is quicker to copy the demo and remove what is left over.
 
 ```sh
@@ -39,6 +39,9 @@ which is an administrator. The page to add the others is in `src/people.rs`, and
 open, in `routes`, in `src/main.rs`. Before others use it, write in `ADDRESS`, in `.env`, where they
 open it: the links to choose a password begin with it.
 
+Those links go by email if the `SMTP_*` settings of `.env` have a mail server. Otherwise, the page
+shows each one to the administrator, who delivers it.
+
 ## Without the command
 
 1. Create it:
@@ -55,7 +58,7 @@ open it: the links to choose a password begin with it.
    maud = { version = "0.28", features = ["axum"] }
    serde = { version = "1", features = ["derive"] }
    tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
-   zingy = "0.2"
+   zingy = "0.3"
    ```
 
 3. Replace its `src/main.rs` with

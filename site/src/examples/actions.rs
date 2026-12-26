@@ -31,7 +31,7 @@ pub fn shortcuts() -> Html {
         (Shortcuts::new()
             .link("g", "All the components", "/components")
             .click("t", "Light or dark", ".theme")
-            .focus("c", "City", "#shortcut-city"))
+            .focus("c", "City", "[name=city]"))
         (Field::new("city", "City").id("shortcut-city").hint("Press C to come here."))
     }
 }

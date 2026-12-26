@@ -4,7 +4,7 @@ use crate::{
     AppState,
     data::{Role, User, WorkRequest},
 };
-use zingy::WebError;
+use zingy::{Email, WebError};
 
 /// Tells whoever can handle it that there is a new request.
 pub async fn created(state: &AppState, actor: &User, id: i32) {
@@ -43,26 +43,26 @@ async fn notify(
     text: impl Fn(&WorkRequest) -> String,
     to: impl Fn(&User, &WorkRequest) -> bool,
 ) {
-    let Some(mailer) = &state.mailer else { return };
-    let data = async {
-        let request = state.db.get_request(id).await?;
-        Ok::<_, WebError>((request, state.db.list_users().await?))
+    let Some(outbox) = &state.outbox else { return };
+    let added = async {
+        let r = state.db.get_request(id).await?;
+        let users = state.db.list_users().await?;
+        let subject = format!("#{id} {}: {what}", r.title);
+        let text = format!(
+            "{what} by {}\n\n{}\n\n{}/requests/{id}\n",
+            actor.name,
+            text(&r),
+            state.public_url
+        );
+        for user in users
+            .iter()
+            .filter(|u| u.active && u.id != actor.id && to(u, &r))
+        {
+            outbox.add(Email::new(&user.email, &subject, &text)).await?;
+        }
+        Ok::<_, WebError>(())
     };
-    let (r, users) = match data.await {
-        Ok(data) => data,
-        Err(error) => return tracing::error!("emails about request {id} not sent: {error}"),
-    };
-    let subject = format!("#{id} {}: {what}", r.title);
-    let text = format!(
-        "{what} by {}\n\n{}\n\n{}/requests/{id}\n",
-        actor.name,
-        text(&r),
-        state.public_url
-    );
-    for user in users
-        .iter()
-        .filter(|u| u.active && u.id != actor.id && to(u, &r))
-    {
-        mailer.send(&user.email, &subject, &text);
+    if let Err(error) = added.await {
+        tracing::error!("emails about request {id} not sent: {error}");
     }
 }

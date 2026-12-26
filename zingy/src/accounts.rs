@@ -1,5 +1,7 @@
 //! Who can sign in to your application, kept in its database. See [`Accounts`].
 
+#[cfg(all(feature = "mail", feature = "jobs"))]
+mod emails;
 mod pages;
 mod store;
 #[cfg(test)]
@@ -22,7 +24,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use maud::html;
-use std::{sync::Arc, time::Duration};
+use std::{pin::Pin, sync::Arc, time::Duration};
 
 /// How long the links to choose a password work.
 const LINK: Duration = Duration::from_secs(24 * 60 * 60);
@@ -61,7 +63,37 @@ const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 /// # Its pages
 ///
 /// [`Self::routes`] has `/login`, `/logout`, `/setup`, `/password` and `/account`. They use your
-/// [`Site`], and [`Self::texts`] changes what they say.
+/// [`Site`], and [`Self::texts`] changes what they say. Sending emails adds `/forgot`.
+///
+/// # Its emails
+///
+/// Without them, you give each person their [`Self::password_link`]. With the features `mail` and
+/// `jobs`, `emails` sends the links: the page to sign in has another one, `/forgot`, for whoever
+/// has forgotten their password, and `send_password_link` invites someone, or helps them.
+///
+#[cfg_attr(all(feature = "mail", feature = "jobs"), doc = "```no_run")]
+#[cfg_attr(not(all(feature = "mail", feature = "jobs")), doc = "```ignore")]
+/// # use zingy::{Accounts, Database, Jobs, Mailer, Site, WebError};
+/// # async fn run(db: Database, site: Site, mailer: Mailer) -> Result<(), WebError> {
+/// let jobs = Jobs::new(db.clone());
+/// let accounts = Accounts::new(db, site, "https://tasks.example.com").emails(&jobs, mailer);
+/// accounts.prepare().await?;
+/// jobs.prepare().await?;
+/// let running = jobs.start();
+/// if let Some(eva) = accounts.create("Eva", "eva@example.com", "editor").await? {
+///     accounts.send_password_link(eva.id).await?;
+/// }
+/// // … serve the application, and then:
+/// running.stop().await;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// The links begin with the address given to [`Self::new`], and never with what the request says,
+/// which anyone can write. So if that address is wrong, the links don't work.
+///
+/// `/forgot` answers the same whether the email has an account or not. Every 15 minutes, up to 3
+/// emails are sent to each one that is typed, and up to 30 are asked for from each address.
 ///
 /// # Its tables
 ///
@@ -80,7 +112,8 @@ const LINK: Duration = Duration::from_secs(24 * 60 * 60);
 ///
 /// The limits use the address of [`ClientIp`](crate::client::ClientIp), which only believes a proxy
 /// on the same computer. Behind one on another, or in another container, everybody has the address
-/// of the proxy, and 100 attempts in 15 minutes stop anyone else from signing in for a while.
+/// of the proxy, and 100 attempts in 15 minutes stop anyone else from signing in for a while. The
+/// same happens in `/forgot` with 30.
 ///
 /// The session cookie needs HTTPS, except in `localhost`.
 #[derive(Clone)]
@@ -98,6 +131,19 @@ struct Settings {
     session: Duration,
     manager: String,
     limits: Limits,
+    emails: Option<Arc<dyn Emails>>,
+}
+
+/// What sends the links by email. Only the features `mail` and `jobs` have one: like this, the
+/// rest doesn't need to know about them.
+trait Emails: Send + Sync {
+    /// Adds the job that sends a link to an account, given its id or an email that may have none.
+    fn add(
+        &self,
+        to: serde_json::Value,
+    ) -> Pin<Box<dyn Future<Output = Result<(), WebError>> + Send + '_>>;
+
+    fn set_texts(&self, texts: &AccountTexts);
 }
 
 /// How many times each thing can be tried every 15 minutes.
@@ -110,6 +156,11 @@ struct Limits {
     /// Per address, for attacks on many accounts. High, because a whole office can share one.
     address: Attempts,
     change: Attempts,
+    /// Links asked for, per address. Apart from the others: asking for them doesn't stop anyone
+    /// from signing in.
+    forgot: Attempts,
+    /// Links asked for, per email: few reach someone who has not asked for them.
+    forgot_email: Attempts,
 }
 
 impl Limits {
@@ -120,6 +171,8 @@ impl Limits {
             account: limit(50),
             address: limit(100),
             change: limit(10),
+            forgot: limit(30),
+            forgot_email: limit(3),
         }
     }
 
@@ -199,6 +252,7 @@ impl Accounts {
             session: Duration::from_secs(12 * 60 * 60),
             manager: "admin".into(),
             limits: Limits::new(),
+            emails: None,
         }))
     }
 
@@ -224,9 +278,14 @@ impl Accounts {
         self.set(|settings| settings.adapt = Arc::new(change))
     }
 
-    /// What its pages say, such as in another language.
+    /// What its pages and its emails say, such as in another language.
     pub fn texts(self, texts: AccountTexts) -> Self {
-        self.set(|settings| settings.texts = texts)
+        self.set(|settings| {
+            if let Some(emails) = &settings.emails {
+                emails.set_texts(&texts);
+            }
+            settings.texts = texts;
+        })
     }
 
     /// How long a session lasts, even if it is being used. Defaults to 12 hours.
@@ -238,6 +297,43 @@ impl Accounts {
     /// Defaults to `admin`.
     pub fn manager_role(self, role: impl Into<String>) -> Self {
         self.set(|settings| settings.manager = role.into())
+    }
+
+    /// Sends the links to choose a password by email, and adds the page for whoever has forgotten
+    /// theirs. Call it before [`Self::routes`] and [`Jobs::start`](crate::Jobs::start). The other
+    /// settings can come before or after.
+    ///
+    /// The emails are jobs called `zingy password`: don't use that name for yours. They only keep
+    /// the id of the account, or the email that was typed. The link is created when it is sent.
+    ///
+    /// # Panics
+    ///
+    /// If those jobs already have a function, such as when it is called twice.
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    pub fn emails(self, jobs: &crate::Jobs, mailer: crate::Mailer) -> Self {
+        let sender = emails::Sender::new(&self, jobs, mailer);
+        self.set(|settings| settings.emails = Some(Arc::new(sender)))
+    }
+
+    /// Whether it sends the links by email, because `emails` was called.
+    pub fn sends_emails(&self) -> bool {
+        self.0.emails.is_some()
+    }
+
+    /// Sends a [`Self::password_link`] to the email of the account, in the background: an
+    /// invitation if it has no password yet, or else a link to change it. It is
+    /// [`WebError::NotFound`] if the account isn't there, or isn't active, and
+    /// [`WebError::Internal`] without [`Self::emails`].
+    #[cfg(all(feature = "mail", feature = "jobs"))]
+    pub async fn send_password_link(&self, id: i64) -> Result<(), WebError> {
+        let Some(emails) = &self.0.emails else {
+            let error = "call `Accounts::emails` to send links";
+            return Err(WebError::Internal(error.into()));
+        };
+        if !self.get(id).await?.active {
+            return Err(WebError::NotFound);
+        }
+        emails.add(id.into()).await
     }
 
     /// Creates its tables, or updates them. Call it when the application starts.
@@ -324,8 +420,9 @@ impl Accounts {
         account.ok_or(WebError::NotFound)
     }
 
-    /// Creates an account without a password: give them a [`Self::password_link`]. It is `None`
-    /// if the email is taken, even if it is written with other capitals.
+    /// Creates an account without a password: give them a [`Self::password_link`], or send it
+    /// with `send_password_link`. It is `None` if the email is taken, even if it is written with
+    /// other capitals.
     ///
     /// Check first what someone has typed, as with [`Fields`](crate::Fields): the name has up to
     /// 80 characters and the role up to 50, and the email has to pass
@@ -362,15 +459,23 @@ impl Accounts {
 
     /// A link for someone to choose their password, the first one or a new one. It works once,
     /// for 24 hours, and the previous one stops working. Whoever has it can sign in as them, so
-    /// send it only to their email, or give it to them in person.
+    /// send it only to their email, as `send_password_link` does, or give it to them in person.
     ///
     /// If the account isn't there, or isn't active, it is [`WebError::NotFound`].
     pub async fn password_link(&self, id: i64) -> Result<String, WebError> {
+        let token = self.new_link(id).await?.ok_or(WebError::NotFound)?;
+        Ok(self.link(&token))
+    }
+
+    /// The secret of a new link, or `None` if the account isn't there or isn't active.
+    async fn new_link(&self, id: i64) -> Result<Option<String>, WebError> {
         let token = random_token()?;
-        if !store::create_password_link(&self.0.db, id, &hex(&token), LINK).await? {
-            return Err(WebError::NotFound);
-        }
-        Ok(format!("{}/password?token={token}", self.0.address))
+        let created = store::create_password_link(&self.0.db, id, &hex(&token), LINK).await?;
+        Ok(created.then_some(token))
+    }
+
+    fn link(&self, token: &str) -> String {
+        format!("{}/password?token={token}", self.0.address)
     }
 
     /// Opens a session without a password, and returns the `Set-Cookie` header for their
