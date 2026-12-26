@@ -78,5 +78,5 @@ async fn invite(State(accounts): State<Accounts>) -> Result<Html, WebError> {
         .await?
         .ok_or(WebError::NotFound)?;
     let link = accounts.password_link(person.id).await?;
-    Ok(html! { (link) })
+    Ok(html! { (maud::DOCTYPE) (link) })
 }

@@ -11,6 +11,8 @@ export const watch = (page) => {
     if (!["error", "warning"].includes(message.type())) return;
     // Firefox, about what Playwright itself does.
     if (message.text().includes("debugger eval code")) return;
+    // Only advice of Firefox. The tour follows what it shows while the page moves: it is for that.
+    if (message.text().includes("scroll-linked positioning effect")) return;
     problems.push(`${page.url()}: ${message.text()} (${message.location().url})`);
   });
   return problems;
