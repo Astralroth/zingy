@@ -2,6 +2,11 @@
 
 ## Next
 
+- With the high contrast of Windows, the current page, the selected tab, the option chosen with the arrows, unread notices and what is loading can be told apart.
+- Screen readers also get the messages that appear while a window is open.
+- Closing a window that came back with errors gives the focus back to the button that opened it, and closing an `Alert` no longer loses it.
+- Whoever asks the browser for larger letters gets them in all the text. If your application sets a size above 16px on `html`, its text grows too.
+- The switch doesn't slide for whoever asks for less movement, and the hours of `Schedule` aren't cut with more space between letters.
 - The scripts and styles are sent compressed to the browsers that accept it, without needing a proxy: 62 KB instead of 234.
 - Everything that Zingy says in Spanish, with `zingy::set_language(Language::Spanish)` at the start of `main`: components, errors, the pages and emails of the accounts, Excel files and dates. Without it, nothing changes.
 - Colors, typeface, text size, spacing, page width and corners change from one short file: copy `examples/theme.css` and add it with `Site::stylesheet`. Without it, everything looks as before.

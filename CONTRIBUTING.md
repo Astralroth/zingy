@@ -41,6 +41,15 @@ npm test -- --headed --workers 1   # to see it
 It uses the ports 3040 and 3041, and the data only exists in memory. With another Chromium, put
 its path in `BROWSER_PATH`.
 
+With `TEST_PG_PASSWORD`, it also checks the pages of `zingy::Accounts`, on port 3042 and in a
+PostgreSQL on this computer: it deletes and creates the database `zingy_browser_accounts`. Without
+it, they aren't checked.
+
+Every component page goes through axe in light and dark. Don't exclude a rule: fix the component, or
+prove that axe is wrong and write why. What only a color, a background or a shadow says needs
+something else in `@media (forced-colors: active)`, and its line in `browser/site/seeing.js`. This
+doesn't replace a screen reader.
+
 A new component needs an example in `site/src/examples/` and its line in `site/src/catalog.rs`. The
 site takes the rest from the comments of its source, and a test fails if one is missing. If the
 example asks for something, `site/src/answers.rs` answers it, and its line in `answers` of

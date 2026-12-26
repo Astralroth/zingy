@@ -416,7 +416,7 @@
       localStorage.setItem(`zingy-closed-${alert.dataset.key}`, "");
     } catch {}
     // Its button is gone, and the keyboard would go back to the start.
-    if (alert.matches(".alert")) (alert.closest("dialog") ?? document.querySelector("main")).focus({ preventScroll: true });
+    if (alert.matches(".alert")) (alert.closest("dialog") ?? document.querySelector("main"))?.focus({ preventScroll: true });
   });
 
   // The button has the text of what it will do next.

@@ -32,7 +32,10 @@ What is already written, tested where it will be used.
 - [ ] Emails through a real mail server.
 - [ ] Restore a backup on another computer.
 - [ ] Firefox, Safari and a real phone: signing with a finger, dragging and printing.
-- [ ] A screen reader and Windows high contrast, starting with forms, tables, menus and dialogs.
+- [x] What a machine can check of accessibility: axe on the components and main pages, only the
+      keyboard, emulated high contrast, less movement, zoom and text spacing. Only with Chromium.
+- [ ] A person with a screen reader and with the high contrast of a real Windows, starting with
+      forms, tables, menus and dialogs.
 - [x] Browser tests for what the scripts do, in `browser/`. Only with Chromium so far.
 
 **Done when** the demo runs on a server, someone else has used it for a week and every push is
