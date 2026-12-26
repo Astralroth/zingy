@@ -1,6 +1,7 @@
 use axum::{
     Router,
     body::Bytes,
+    extract::RawQuery,
     http::{HeaderMap, header},
     response::{IntoResponse, Response},
     routing::{MethodRouter, get},
@@ -58,19 +59,32 @@ pub fn routes() -> Router {
 /// It is compressed once, the first time that a browser accepts it, and kept.
 fn asset(content_type: &'static str, content: &'static str) -> MethodRouter {
     let compressed = Arc::new(OnceLock::<Bytes>::new());
-    get(async move |headers: HeaderMap| -> Response {
-        let common = [
-            (header::CONTENT_TYPE, content_type),
-            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
-            // Also without compressing it, or a cache would give that one to everybody.
-            (header::VARY, "Accept-Encoding"),
-        ];
-        if !accepts_gzip(&headers) {
-            return (common, content).into_response();
-        }
-        let body = compressed.get_or_init(|| gzip(content)).clone();
-        (common, [(header::CONTENT_ENCODING, "gzip")], body).into_response()
-    })
+    get(
+        async move |RawQuery(asked): RawQuery, headers: HeaderMap| -> Response {
+            let asked = asked.as_deref().and_then(|query| query.strip_prefix("v="));
+            let common = [
+                (header::CONTENT_TYPE, content_type),
+                (header::CACHE_CONTROL, cache(asked)),
+                // Also without compressing it, or a cache would give that one to everybody.
+                (header::VARY, "Accept-Encoding"),
+            ];
+            if !accepts_gzip(&headers) {
+                return (common, content).into_response();
+            }
+            let body = compressed.get_or_init(|| gzip(content)).clone();
+            (common, [(header::CONTENT_ENCODING, "gzip")], body).into_response()
+        },
+    )
+}
+
+/// While several copies of the application are updated one by one, the page of one can ask another
+/// for its version. What it receives is not that one, so nobody can keep it with that address.
+fn cache(asked: Option<&str>) -> &'static str {
+    if asked.is_some_and(|version| version != VERSION.as_str()) {
+        "no-store"
+    } else {
+        "public, max-age=31536000, immutable"
+    }
 }
 
 fn gzip(content: &str) -> Bytes {
@@ -164,6 +178,24 @@ mod tests {
             assert_eq!(head, headers);
         }
         assert!(total < 70_000, "{total} bytes");
+    }
+
+    #[tokio::test]
+    async fn another_version_is_not_kept() {
+        let version = VERSION.as_str();
+        for (url, content) in ALL {
+            for (query, kept) in [
+                (String::new(), true),
+                (format!("?v={version}"), true),
+                ("?v=another".into(), false),
+            ] {
+                let (headers, body) = ask(Method::GET, &format!("{url}{query}"), None).await;
+                assert_eq!(body, content.as_bytes());
+                let cache = headers[header::CACHE_CONTROL].to_str().unwrap();
+                assert_eq!(cache.contains("immutable"), kept, "{url}{query}: {cache}");
+                assert_eq!(cache == "no-store", !kept);
+            }
+        }
     }
 
     #[test]

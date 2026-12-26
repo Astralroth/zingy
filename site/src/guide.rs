@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 15] = [
+pub const CHAPTERS: [Chapter; 16] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -105,6 +105,12 @@ pub const CHAPTERS: [Chapter; 15] = [
         url: "/docs/security",
         summary: "What is already done, and what your application must do.",
         content: security,
+    },
+    Chapter {
+        title: "Several copies",
+        url: "/docs/copies",
+        summary: "More than one copy of the application at once, and how to update them without a pause.",
+        content: copies,
     },
 ];
 
@@ -269,8 +275,9 @@ fn live() -> Html {
         (text("`Actions::announce` tells only the others, for when the page that made the change is \
             already up to date."))
         h2 { "With several copies" }
-        (text("Each process tells its own pages. If you run several copies of the application behind a \
-            proxy, a change in one doesn't reach the pages of another until they reload."))
+        (text("`Live::new` tells the pages of its own process. With `Live::shared`, a change also reaches \
+            the ones that are open in the other copies, through the database."))
+        p { "See " a href="/docs/copies" { "Several copies" } "." }
     }
 }
 
@@ -598,5 +605,61 @@ fn security() -> Html {
             li { "Pass values to the database as parameters, never inside the text of the query." }
             li { "Be behind a proxy with HTTPS. " a href={ (REPOSITORY) "/tree/main/deploy" } { "There are settings for IIS, nginx and Caddy." } }
         }
+    }
+}
+
+fn copies() -> Html {
+    let shared = |what: &str, how: &str| [html! { (inline(what)) }, html! { (inline(how)) }];
+    html! {
+        (text("One copy is enough for most applications. With two, on one computer or on several, one goes on \
+            while the other is updated or fails. They need the same database, and a proxy in front that shares \
+            the requests out between them."))
+        h2 { "What to turn on" }
+        (text("Two things are kept in the memory of each copy unless you ask for them in the database, where all \
+            the copies find them. Each one makes its own table when you call its `prepare`:"))
+        (code::rust("let accounts = Accounts::new(db.clone(), site, address).share_limits();\naccounts.prepare().await?;\nlet live = Live::shared(db);\nlive.prepare().await?;"))
+        ul {
+            li { (inline("[`Live`]: what someone changes reaches the pages of the other copies in about a \
+                second. While a copy has pages open, it asks the database one small question each second, \
+                the same for one page as for a thousand.")) }
+            li { (inline("The limits on attempts of [`Accounts`]. Without it, whoever is guessing a password has \
+                as many attempts in each copy. For your own limits, use `SharedAttempts` instead of \
+                [`Attempts`]. If the database doesn't answer, nobody can try.")) }
+        }
+        p { a href={ (REPOSITORY) "/blob/main/examples/src/bin/copies.rs" } { "copies.rs, in the examples" } ", has both in a whole application." }
+        h2 { "What is shared, and what isn't" }
+        (Table::new(["What", "With several copies"])
+            .row(shared("Accounts, sessions and links", "In the database. Whoever signs in with one copy has signed in with all."))
+            .row(shared("The link of the first account", "Each copy that starts makes a new one, and only the last one works. Start one first, or use the last one that they write."))
+            .row(shared("[`Jobs`] and the emails they send", "In the database. Each job is done by one copy, and what is repeated isn't repeated in each one."))
+            .row(shared("[`Migrations`]", "One copy applies them while the others wait."))
+            .row(shared("`Live::new` and `Attempts::new`", "In the memory of each copy."))
+            .row(shared("How many passwords are checked at once", "Four in each copy: it protects the memory of its own process."))
+            .row(shared("What your application keeps in a `static`, in its state or in a file", "Only in that copy. Keep it in the database, or in a folder that all of them can reach."))
+            .row(shared("Tasks of yours with `tokio::spawn` and a pause", "Each copy does them. Use `Jobs::every`, or mark in the database what is already done."))
+        )
+        p {}
+        h2 { "The proxy" }
+        (text("Each request can go to any copy, also the ones of the same person: they don't need to be sticky. \
+            The page that listens for changes keeps one request open. If its copy closes, the browser asks \
+            again, reaches another one, and reloads only what has changed meanwhile.\n\nIf a \
+            copy is closed, the proxy has to try another. nginx does it by itself with the servers of an \
+            `upstream`. Caddy only with `lb_try_duration 5s` inside its `reverse_proxy`: without it, some \
+            requests fail, and the pages take a minute to listen again. Neither repeats what changes \
+            something if a copy had already received it.\n\nThe limits on attempts count the address of whoever asks, and [`ClientIp`] only \
+            believes a proxy on the same computer. With the proxy on another one, everybody has its address and \
+            shares the limit: put a proxy on each computer, next to its copies, that receives the address."))
+        h2 { "Updating without a pause" }
+        ol {
+            li { "Close one copy, as systemd or Docker do: it finishes what it is answering, and the pages that listened go to another one." }
+            li { "Start its new version. It applies its migrations before it answers." }
+            li { "When it answers, do the same with the next one." }
+        }
+        p {}
+        (text("Meanwhile, the previous version works with the tables of the new one. So a migration can add a \
+            table, or a column that can be empty or has a default value, but not remove or rename what the \
+            previous version uses. Do that in the next update, when nobody uses it. The same goes for what a \
+            job keeps: a copy leaves alone the jobs whose name it doesn't know, but one that it knows and can't \
+            read fails at once."))
     }
 }

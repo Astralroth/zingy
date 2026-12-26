@@ -1,3 +1,11 @@
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod shared;
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+use crate::{Database, WebError};
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+use shared::{Shared, Timing};
+
 use crate::hx::Announced;
 use axum::{
     Router,
@@ -21,6 +29,9 @@ use tokio::{sync::watch, time::Instant};
 /// How long a page can listen before asking again, which checks its session.
 const LIFE: Duration = Duration::from_secs(10 * 60);
 
+/// When each event last happened, as a number that is another each time.
+type Events = BTreeMap<String, u64>;
+
 /// Tells whoever made the change what was announced, and with which number: their page is
 /// already up to date.
 const ANNOUNCED: HeaderName = HeaderName::from_static("zingy-announced");
@@ -35,14 +46,19 @@ pub(crate) fn close() {
 /// Makes the pages that other people have open reload what someone changes.
 ///
 /// Only the names of the events travel: each page asks again for what it shows, with its
-/// own permissions. It reaches whoever uses this same process, not other copies of the
-/// application.
+/// own permissions. It reaches whoever uses this same process. To reach the other copies of the
+/// application too, create it with `Live::shared`, which needs the feature of your database.
 ///
 /// 1. Keep one in the state, and wrap the routes with [`Self::announcing`].
 /// 2. Add a route that answers [`Self::listen`], only for people who have signed in.
 /// 3. Tell the pages its address with [`Site::live`](crate::Site::live).
 #[derive(Clone, Debug)]
-pub struct Live(watch::Sender<BTreeMap<String, u64>>);
+pub struct Live {
+    /// `None` while it isn't known, which only happens with the ones that are shared.
+    events: watch::Sender<Option<Events>>,
+    #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+    shared: Option<Shared>,
+}
 
 impl Default for Live {
     fn default() -> Self {
@@ -52,21 +68,39 @@ impl Default for Live {
 
 impl Live {
     pub fn new() -> Self {
-        Self(watch::Sender::new(BTreeMap::new()))
+        Self {
+            events: watch::Sender::new(Some(Events::new())),
+            #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+            shared: None,
+        }
     }
 
     /// Fires an event in every page. The ones in [`Actions`](crate::Actions) don't need it.
     pub fn announce(&self, event: &str) {
+        #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+        if let Some(shared) = &self.shared {
+            return shared.announce(event);
+        }
         self.next(event);
     }
 
-    /// The same, and returns its number.
+    /// Announces several and returns the number of each one, or none if they aren't known.
+    async fn numbers(&self, events: &[String]) -> Vec<u64> {
+        #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+        if let Some(shared) = &self.shared {
+            return shared.numbers(events).await;
+        }
+        events.iter().map(|event| self.next(event)).collect()
+    }
+
+    /// Announces it only here, and returns its number.
     fn next(&self, event: &str) -> u64 {
         let mut number = 0;
-        self.0.send_modify(|events| {
+        self.events.send_modify(|events| {
             // Never the same number again, not even after starting again.
             let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
             let now = now.unwrap_or_default().as_millis() as u64;
+            let events = events.get_or_insert_default();
             let last = events.entry(event.into()).or_default();
             *last = now.max(*last + 1);
             number = *last;
@@ -82,19 +116,27 @@ impl Live {
     /// Keeps the response open and sends when each event last happened, at the start and
     /// after each change. That way, whoever was away knows what they missed.
     pub fn listen(&self) -> Response {
-        let mut events = self.0.subscribe();
+        let mut events = self.events.subscribe();
         events.mark_changed();
+        #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+        if let Some(shared) = &self.shared {
+            shared.start();
+        }
         let end = Instant::now() + LIFE;
         let next = move |(mut events, mut closing): (
-            watch::Receiver<BTreeMap<String, u64>>,
+            watch::Receiver<Option<Events>>,
             watch::Receiver<bool>,
         )| async move {
-            tokio::select! {
-                changed = events.changed() => changed.ok()?,
-                _ = closing.wait_for(|closing| *closing) => return None,
-                () = tokio::time::sleep_until(end) => return None,
-            }
-            let data = serde_json::json!(*events.borrow_and_update()).to_string();
+            let data = loop {
+                tokio::select! {
+                    changed = events.changed() => changed.ok()?,
+                    _ = closing.wait_for(|closing| *closing) => return None,
+                    () = tokio::time::sleep_until(end) => return None,
+                }
+                if let Some(events) = &*events.borrow_and_update() {
+                    break serde_json::json!(events).to_string();
+                }
+            };
             Some((
                 Ok::<_, Infallible>(Event::default().data(data)),
                 (events, closing),
@@ -108,14 +150,81 @@ impl Live {
     }
 }
 
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+impl Live {
+    /// Like [`Self::new`], but it also reaches the pages open in the other copies of the
+    /// application, through the database that they share.
+    ///
+    /// ```no_run
+    /// use axum::{Router, routing::get};
+    /// use zingy::{Database, Live};
+    ///
+    /// async fn run(db: Database, routes: Router) -> Result<(), Box<dyn std::error::Error>> {
+    ///     let live = Live::shared(db);
+    ///     live.prepare().await?;
+    ///     let listening = live.clone();
+    ///     // Only for people who have signed in.
+    ///     let routes = routes.route("/live", get(async move || listening.listen()));
+    ///     let served = zingy::serve(live.announcing(routes), "127.0.0.1:3000").await;
+    ///     // What was announced last, for the other copies.
+    ///     live.finish().await;
+    ///     Ok(served?)
+    /// }
+    /// ```
+    ///
+    /// The pages of the same copy know at once, and the others in about a second. While it has
+    /// pages listening, however many, each copy reads a small table every second. Without any, it
+    /// asks for nothing.
+    ///
+    /// The table has a row for each event, so use a few fixed names, such as `orders-changed`,
+    /// and not one for each order. They have up to 200 characters, without spaces.
+    ///
+    /// The routes of [`Self::announcing`] save what they announce before answering. If the database
+    /// fails just then, they answer all the same, and it is announced when the database is back.
+    ///
+    /// Announce a change after saving it, and not inside its transaction: the pages would ask
+    /// too soon. For a change that must be announced even if the application fails just after
+    /// saving it, add in the same transaction a job of `Jobs` that announces it.
+    pub fn shared(db: Database) -> Self {
+        Self::with(db, Timing::default())
+    }
+
+    fn with(db: Database, timing: Timing) -> Self {
+        let events = watch::Sender::new(None);
+        Self {
+            shared: Some(Shared::new(db, events.clone(), timing)),
+            events,
+        }
+    }
+
+    /// Creates the table `zingy_live`, if it isn't there. Call it when the application starts.
+    /// Without [`Self::shared`] it does nothing.
+    pub async fn prepare(&self) -> Result<(), WebError> {
+        match &self.shared {
+            Some(shared) => shared.prepare().await,
+            None => Ok(()),
+        }
+    }
+
+    /// Waits until what has been announced is saved for the other copies, for 5 seconds at most.
+    /// Call it before closing, if something in the background uses [`Self::announce`].
+    pub async fn finish(&self) {
+        if let Some(shared) = &self.shared {
+            shared.finish().await;
+        }
+    }
+}
+
 async fn announce(State(live): State<Live>, request: Request, next: Next) -> Response {
     let mut response = next.run(request).await;
     if let Some(Announced(events)) = response.extensions_mut().remove() {
-        let numbers: Vec<_> = events
-            .iter()
-            .map(|event| format!("{event}={}", live.next(event)))
+        let numbers = events.iter().zip(live.numbers(&events).await);
+        let numbers: Vec<_> = numbers
+            .map(|(event, number)| format!("{event}={number}"))
             .collect();
-        if let Ok(value) = HeaderValue::from_str(&numbers.join(" ")) {
+        if !numbers.is_empty()
+            && let Ok(value) = HeaderValue::from_str(&numbers.join(" "))
+        {
             response.headers_mut().insert(ANNOUNCED, value);
         }
     }

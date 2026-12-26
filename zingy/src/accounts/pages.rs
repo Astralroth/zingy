@@ -504,7 +504,7 @@ async fn login(
         Ok((status, accounts.login_form(&fields)).into_response())
     };
     let (key, address, limits) = (email.to_lowercase(), client.key(), &accounts.0.limits);
-    if !limits.allow(&key, &address) {
+    if !limits.allow(&key, &address).await? {
         tracing::warn!("sign-in blocked from {address}: too many attempts");
         return failed(StatusCode::TOO_MANY_REQUESTS, &texts.too_many);
     }
@@ -517,7 +517,7 @@ async fn login(
     if let Some(account) = account.filter(|account| correct && account.active)
         && let Some(entered) = accounts.enter(&headers, &account, &next).await?
     {
-        limits.clear(&key, &address);
+        limits.clear(&key, &address).await;
         return Ok(entered);
     }
     tracing::warn!("sign-in failed from {address}: {who}");
@@ -561,7 +561,7 @@ async fn forgot(
         Err(fields) => return Ok(answer(fields.status(), accounts.forgot_form(&fields))),
     };
     let (address, limits) = (client.key(), &accounts.0.limits);
-    if !limits.forgot.allow(&address) {
+    if !limits.forgot.allow(&address).await? {
         tracing::warn!("links to choose a password blocked for {address}: too many attempts");
         fields.alert(Alert::new(&texts.too_many, Tone::Danger));
         let form = accounts.forgot_form(&fields);
@@ -569,11 +569,11 @@ async fn forgot(
     }
     // With too many for one email, the answer is the same: someone else may have asked for them.
     let key = email.to_lowercase();
-    if limits.forgot_email.allow(&key) {
+    if limits.forgot_email.allow(&key).await? {
         let emails = accounts.0.emails.as_ref().ok_or(WebError::NotFound)?;
         if let Err(error) = emails.add(email.into()).await {
             // Nothing will be sent, so the next time can't say that it was.
-            limits.forgot_email.clear(&key);
+            limits.forgot_email.clear(&key).await;
             return Err(error);
         }
     }
@@ -664,7 +664,9 @@ async fn choose_password(
     };
     tracing::info!("{} chose a password with a link", account.actor().0);
     let limits = &accounts.0.limits;
-    limits.clear(&account.email.to_lowercase(), &client.key());
+    limits
+        .clear(&account.email.to_lowercase(), &client.key())
+        .await;
     let entered = accounts.enter(&headers, &account, "/").await?;
     Ok(entered.unwrap_or_else(old))
 }
@@ -736,7 +738,7 @@ async fn change_password(
     };
     // Whoever finds a session open can't keep guessing the password.
     let (key, limit) = (account.id.to_string(), &accounts.0.limits.change);
-    if !limit.allow(&key) {
+    if !limit.allow(&key).await? {
         return failed(StatusCode::TOO_MANY_REQUESTS, &texts.too_many);
     }
     let hash = store::find(db, &account.email).await?.map(|(_, hash)| hash);
@@ -747,7 +749,7 @@ async fn change_password(
     let Some(account) = store::set_password(db, &account, &hash, None).await? else {
         return failed(StatusCode::UNPROCESSABLE_ENTITY, &texts.changed_meanwhile);
     };
-    limit.clear(&key);
+    limit.clear(&key).await;
     tracing::info!("{} changed their password", account.actor().0);
     let cookie = again(&accounts, &account).await?;
     let toast = Actions::new().toast(Tone::Success, &texts.password_changed);

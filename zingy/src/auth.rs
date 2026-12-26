@@ -1,6 +1,12 @@
 //! Building blocks for signing in: passwords, session cookies and a limit on
 //! attempts. Where users and sessions are stored is up to the application.
 
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+mod shared;
+
+#[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlserver"))]
+pub use shared::SharedAttempts;
+
 use argon2::{
     Argon2,
     password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash},
@@ -135,7 +141,8 @@ pub fn redirect(request: &HeaderMap, url: &str) -> Response {
 }
 
 /// Limits how many times something can be tried, such as signing in to an
-/// account. It is kept in memory: each copy of the application has its own.
+/// account. It is kept in memory: each copy of the application has its own. With the feature of
+/// your database, `SharedAttempts` counts the ones of all the copies together.
 #[derive(Clone)]
 pub struct Attempts {
     max: u32,

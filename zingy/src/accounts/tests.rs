@@ -103,6 +103,7 @@ mod with_a_database {
         gives_one_link_at_a_time(&db).await;
         signs_in_and_out(&db).await;
         limits_the_attempts(&db).await;
+        shares_the_limits(&db).await;
         chooses_a_password_with_a_link(&db).await;
         keeps_the_link_until_it_is_used(&db).await;
         changes_the_password(&db).await;
@@ -369,6 +370,33 @@ mod with_a_database {
         }
         // Not even with the right one.
         assert_eq!(enter(&app, "ANA@example.com", PASSWORD).await, 429);
+        clean(db).await;
+    }
+
+    /// Two copies behind a proxy, which sends each request to the other one.
+    async fn shares_the_limits(db: &Database) {
+        let copies = [copy(db), copy(db)].map(Accounts::share_limits);
+        copies[0].prepare().await.unwrap();
+        someone(&copies[0], "ana@example.com", "editor").await;
+        let apps = copies.each_ref().map(app);
+        // Signing in forgets the ones before, also in the other.
+        for _ in 0..2 {
+            for n in 0..9 {
+                assert_eq!(enter(&apps[n % 2], "ana@example.com", "wrong").await, 422);
+            }
+            assert_eq!(enter(&apps[1], "ana@example.com", PASSWORD).await, 200);
+        }
+        for n in 0..10 {
+            assert_eq!(enter(&apps[n % 2], "ana@example.com", "wrong").await, 422);
+        }
+        for app in &apps {
+            assert_eq!(enter(app, "ANA@example.com", PASSWORD).await, 429);
+        }
+
+        // Without knowing how many there have been, nobody enters.
+        run(db, "DROP TABLE zingy_attempts").await;
+        assert_eq!(enter(&apps[0], "eva@example.com", PASSWORD).await, 500);
+        run(db, "DELETE FROM zingy_migrations WHERE owner = 'attempts'").await;
         clean(db).await;
     }
 
