@@ -24,7 +24,8 @@ not optional: without it, browsers don't keep the session.
      `CREATE DATABASE zingy OWNER zingy ENCODING 'UTF8' TEMPLATE template0`. In MySQL, with
      `DB_ENGINE=mysql`, see [below](#mysql).
    - Without `SAMPLE_DATA`, so that there are no made-up customers.
-3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux.
+3. Start it on its own: `install-windows.ps1` on Windows, `zingy.service` on Linux. In Windows, the
+   program needs a folder of its own, such as `C:\zingy`: only administrators can change it from then on.
 4. Set up one proxy, on the same computer:
 
    | Proxy | Files | Certificate |
