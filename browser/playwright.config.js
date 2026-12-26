@@ -52,8 +52,9 @@ const hasPostgres = Boolean(process.env.TEST_PG_PASSWORD);
 
 export default defineConfig({
   testMatch: "*.js",
-  // WebKit is the slowest one, above all looking for problems of access.
-  timeout: isSafari ? 90_000 : 30_000,
+  // The others are slower, above all looking for problems of access: in the computers of GitHub, each
+  // part takes them a minute and a half.
+  timeout: browser === "chromium" ? 30_000 : 90_000,
   forbidOnly: Boolean(process.env.CI),
   workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI ? [["github"], ["list"], ["html", { open: "never" }]] : "list",
