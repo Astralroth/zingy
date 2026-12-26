@@ -341,7 +341,8 @@
   }, true);
   const closeMenus = (e) => {
     for (const menu of document.querySelectorAll(".menu:popover-open")) {
-      if (!menu.contains(e.target)) menu.hidePopover();
+      // When the window changes its size, or a phone is turned, the target is the window.
+      if (e.target === window || !menu.contains(e.target)) menu.hidePopover();
     }
   };
   document.addEventListener("scroll", closeMenus, true);
@@ -393,9 +394,12 @@
   });
   addEventListener("afterprint", () => document.querySelectorAll("time[data-relative]").forEach(showTime));
 
+  const countText = (field) => {
+    const counter = field.parentElement.querySelector(".counter");
+    if (counter) counter.textContent = `${field.value.length} / ${field.maxLength}`;
+  };
   document.addEventListener("input", (e) => {
-    const counter = e.target.matches("textarea[maxlength]") && e.target.parentElement.querySelector(".counter");
-    if (counter) counter.textContent = `${e.target.value.length} / ${e.target.maxLength}`;
+    if (e.target.matches("textarea[maxlength]")) countText(e.target);
   });
 
   // Alert::closable, and Checklist. Without storage, it appears again on the next page.
@@ -471,12 +475,14 @@
     if (form && form.lastElementChild.hidden) form.firstElementChild.focus();
   });
 
-  document.addEventListener("change", (e) => {
-    const range = e.target.closest?.(".range");
-    if (!range) return;
+  const limitRange = (range) => {
     const [from, to] = range.querySelectorAll("input");
     from.max = to.value;
     to.min = from.value;
+  };
+  document.addEventListener("change", (e) => {
+    const range = e.target.closest?.(".range");
+    if (range) limitRange(range);
   });
 
   // PictureLink. With Ctrl or another button, it is a link like any other.
@@ -538,11 +544,20 @@
     }
   }
 
+  const describeSlider = (input) => {
+    const text = input.value + input.dataset.unit;
+    input.parentElement.querySelector("output").textContent = text;
+    input.setAttribute("aria-valuetext", text);
+  };
   document.addEventListener("input", (e) => {
-    if (!e.target.matches(".slider input")) return;
-    const text = e.target.value + e.target.dataset.unit;
-    e.target.parentElement.querySelector("output").textContent = text;
-    e.target.setAttribute("aria-valuetext", text);
+    if (e.target.matches(".slider input")) describeSlider(e.target);
+  });
+  // After going back to a page or reloading it, the browser fills in the fields as they were left,
+  // without an event.
+  addEventListener("pageshow", () => {
+    document.querySelectorAll("textarea[maxlength]").forEach(countText);
+    document.querySelectorAll(".range").forEach(limitRange);
+    document.querySelectorAll(".slider input").forEach(describeSlider);
   });
 
   // Table::column_choice. By name, because their order can change in another version.

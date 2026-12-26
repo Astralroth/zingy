@@ -90,7 +90,8 @@ test("a shortcut goes to a field, without writing in it", async ({ page }) => {
   await expect(city).toHaveValue("");
 });
 
-test("copies the text and says so", async ({ page, context }) => {
+test("copies the text and says so", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium can be given permission to read what was copied");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   const part = await example(page, "copy-text");
   await part.getByRole("button", { name: "Copy" }).click();

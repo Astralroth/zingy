@@ -136,6 +136,8 @@ dialog.picture { width: auto; max-width: calc(100vw - 2rem); max-height: calc(10
 .picture .button { position: absolute; top: .5rem; right: .5rem; }
 /* Older browsers don't give the variables to it. */
 dialog::backdrop { background: var(--backdrop, rgb(0 0 0 / .5)); }
+/* A finger would move the page behind. With a mouse, its scrollbar would come and go. */
+@media screen and (pointer: coarse) { :root:has(dialog:modal) { overflow: hidden; } }
 dialog > header { display: flex; align-items: center; justify-content: space-between; margin-bottom: calc(1rem * var(--density)); }
 dialog > header h2 { margin: 0; }
 
@@ -1089,6 +1091,13 @@ main:focus { outline: none; }
   .skip, .topbar, .toolbar, .views, .button, .pagination, .selection, .choice, [role=tablist], #toasts { display: none !important; }
   main { max-width: none; padding: 0; }
   .table { overflow: visible; }
-  tr, .stats > *, .timeline li { break-inside: avoid; }
-  h2 { break-after: avoid; }
+  tr, .stats > *, .timeline li, .field, .repeated-row, .board li { break-inside: avoid; }
+  :is(h2, h3) { break-inside: avoid; break-after: avoid; }
+  :is(.columns-chart, .line-chart, .stacked-columns, .scatter, .donut, .gauge, .heatmap, .treemap, .key-figures > li, .schedule) { break-inside: avoid; }
+  /* Browsers leave out what is behind a text, and here it says something. */
+  .heatmap, .joined label, .steps li, .checkbox input[role=switch], .pivot td { print-color-adjust: exact; }
+  /* What can only be pressed. */
+  .close-alert, .chosen button, .help { display: none; }
+  /* Chromium draws them in the first page, over something else. */
+  .schedule .lines { display: none; }
 }
