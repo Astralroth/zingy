@@ -51,7 +51,7 @@ Never the one people use: it leaves everybody else waiting, and it adds customer
 
 ## Results
 
-On 26 December 2026, with the version after 0.4.0, in a virtual machine of a cloud with 4 cores (Intel
+On 26 December 2026, with version 0.5.0 before publishing it, in a virtual machine of a cloud with 4 cores (Intel
 Xeon at 2.30 GHz) and 15 GB. It was quiet before starting: a load of 0.19 and 0.15. The tool, the
 application and the database shared those 4 cores, without a proxy, and the demo has few customers.
 Use them to compare one version with the next, not to choose a server.
