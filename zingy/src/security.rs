@@ -16,7 +16,8 @@ pub async fn protect(request: Request, next: Next) -> Response {
     let mut response = if safe || same_origin(request.headers()) {
         next.run(request).await
     } else {
-        (StatusCode::FORBIDDEN, "Cross-site request").into_response()
+        let text = crate::language::say("Cross-site request", "Solicitud de otro sitio");
+        (StatusCode::FORBIDDEN, text).into_response()
     };
 
     let headers = response.headers_mut();

@@ -4,7 +4,7 @@
 use axum::{
     Form, Router,
     extract::Path,
-    http::StatusCode,
+    http::{StatusCode, header},
     middleware,
     response::{IntoResponse, Response},
     routing::get,
@@ -164,7 +164,13 @@ fn live_site() -> Site {
 }
 
 fn own_look() -> Site {
-    Site::new("Orders").stylesheet("/app.css")
+    Site::new("Orders").stylesheet("/theme.css")
+}
+
+fn own_theme(routes: Router) -> Router {
+    let css = [(header::CONTENT_TYPE, "text/css; charset=utf-8")];
+    let theme = include_str!("../../zingy/examples/theme.css");
+    routes.route("/theme.css", get(async move || (css, theme)))
 }
 
 fn in_french() -> Site {

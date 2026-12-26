@@ -370,7 +370,8 @@ pub fn inline(text: &str) -> Html {
 pub fn reference(entry: &Entry, with_docs: bool) -> Html {
     html! {
         section.api {
-            h2 id=(slug(&entry.name)) { code { (entry.path) (entry.name) } }
+            // An example in the same page can have the plain name.
+            h2 id={ "api-" (slug(&entry.name)) } { code { (entry.path) (entry.name) } }
             @if with_docs { (docs(&entry.docs)) }
             @if let Some(needs) = entry.needs { p { (inline(needs)) } }
             @if let Some(definition) = &entry.definition { (code::rust(definition)) }

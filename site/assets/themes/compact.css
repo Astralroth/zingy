@@ -1,0 +1,15 @@
+/* More on the screen, with square corners. */
+:root {
+  --background: light-dark(#eef1f2, #101415);
+  --surface: light-dark(#fff, #191f21);
+  --primary: light-dark(#005f6b, #74d0dc);
+  --on-primary: light-dark(#fff, #00282e);
+  --checkbox: var(--primary);
+  --shadow: 0 2px 6px rgb(0 0 0 / .3);
+  --text-size: .9375;
+  --density: .7;
+  --page-width: 80rem;
+  --radius: 0px;
+  --radius-small: 0px;
+  --radius-large: 0px;
+}

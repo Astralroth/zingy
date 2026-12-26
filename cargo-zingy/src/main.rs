@@ -10,6 +10,9 @@ use std::{
 /// The same as `zingy/examples/tasks.rs`. A copy, because a package only takes its own files.
 const APPLICATION: &str = include_str!("../template/main.rs");
 
+/// The look, for all of them. A copy of `zingy/examples/theme.css`.
+const THEME: &str = include_str!("../template/theme.css");
+
 const DEPENDENCIES: &str = r#"axum = "0.8"
 maud = { version = "0.28", features = ["axum"] }
 serde = { version = "1", features = ["derive"] }
@@ -179,6 +182,7 @@ fn create(wanted: Wanted) -> io::Result<bool> {
     fs::write(manifest, with_dependencies(&content, wanted))?;
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     fs::write(path.join("src/main.rs"), application(&name, wanted))?;
+    fs::write(path.join("src/theme.css"), lines(THEME))?;
     if let Some(database) = database {
         fs::write(path.join("src/tasks.rs"), lines(database.queries))?;
         let settings = settings(&name, database, accounts);
@@ -323,7 +327,7 @@ mod tests {
     fn puts_the_name_in_the_page() {
         let code = application("my-shop", with(None, false));
         assert!(code.starts_with("//! A list") && code.contains("\n\nuse axum::{"));
-        assert!(code.contains("Site::new(\"My shop\").page(\"Tasks\""));
+        assert!(code.contains("Site::new(\"My shop\")\n        .stylesheet(\"/theme.css\""));
     }
 
     /// What it creates is the example that is built and tested with the library.
@@ -334,6 +338,11 @@ mod tests {
             lines(APPLICATION),
             lines(example),
             "copy zingy/examples/tasks.rs to template/main.rs"
+        );
+        assert_eq!(
+            lines(THEME),
+            lines(include_str!("../../zingy/examples/theme.css")),
+            "copy zingy/examples/theme.css to template/theme.css"
         );
         let library = include_str!("../../zingy/Cargo.toml");
         let version = library.split("version = \"").nth(1).unwrap();

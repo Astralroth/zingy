@@ -2,7 +2,7 @@
 
 use crate::{
     api::{inline, slug},
-    catalog, code, page, snippets,
+    catalog, code, page, snippets, themes,
 };
 use zingy::prelude::*;
 
@@ -15,7 +15,7 @@ pub struct Chapter {
     content: fn() -> Html,
 }
 
-pub const CHAPTERS: [Chapter; 14] = [
+pub const CHAPTERS: [Chapter; 15] = [
     Chapter {
         title: "What Zingy is",
         url: "/docs",
@@ -83,9 +83,15 @@ pub const CHAPTERS: [Chapter; 14] = [
         content: tests,
     },
     Chapter {
-        title: "Colors and styles",
+        title: "Colors and typeface",
+        url: "/docs/theme",
+        summary: "Your colors, letters and spacing, in one short file.",
+        content: theme,
+    },
+    Chapter {
+        title: "Styles and light or dark",
         url: "/docs/appearance",
-        summary: "Your colors, your styles, and light and dark.",
+        summary: "Your own styles, and light and dark.",
         content: appearance,
     },
     Chapter {
@@ -509,23 +515,40 @@ fn tests() -> Html {
     }
 }
 
+fn theme() -> Html {
+    html! {
+        (text("The look is in about thirty CSS variables. To change it, write other values in a style sheet \
+            of yours. Try these two:"))
+        (page::example(themes::chooser()))
+        h2 { "Your file" }
+        (text("Projects made with `cargo zingy new` already have it, in `src/theme.css`. In another one, copy \
+            the one at the end of this page and add it to your [`Site`]:"))
+        (snippet("fn own_look("))
+        (snippet("fn own_theme("))
+        (text("It goes after the styles of Zingy, so it always wins, also in the pages of [`Accounts`]. Its \
+            address must be open to whoever hasn't signed in: add its route after `protect`."))
+        h2 { "Light and dark" }
+        (text("Give each color its two values with `light-dark()`: the page follows the system, or what each \
+            person chooses with [`ThemeButton`]. With only one value, it is the same in both."))
+        h2 { "Letters" }
+        (text("`--font-text`, `--font-headings` and `--font-code` are lists of typefaces, as in `font-family`. \
+            A typeface of your own must come from your server, with `@font-face`: the page loads nothing \
+            from others."))
+        h2 { "Two examples" }
+        (code::plain(themes::WARM, "Warm"))
+        (code::plain(themes::COMPACT, "Compact"))
+        h2 { "Check that it can be read" }
+        (text("The colors of Zingy, and the ones of these two, meet WCAG AA in light and in dark: 4.5 for \
+            texts, and 3 for the edge of the fields and the focus. After changing them, check yours. The \
+            ones of the charts must also be told apart with color blindness."))
+        h2 { "All of them" }
+        (code::plain(include_str!("../../zingy/examples/theme.css"), "theme.css"))
+    }
+}
+
 fn appearance() -> Html {
     html! {
-        h2 { "Your colors" }
-        (text("The colors are CSS variables, each with its value for light and for dark. Write the ones you \
-            want to change in a style sheet of yours, and add it:"))
-        (code::plain(":root {\n  --primary: light-dark(#7a2e8e, #d9a3ea);\n  --on-primary: light-dark(#fff, #2c0f35);\n  --radius: 4px;\n}", "app.css"))
-        (snippet("fn own_look("))
-        (Table::new(["Variable", "What it is for"])
-            .row([html! { code { "--background" } " " code { "--surface" } }, html! { "The page, and the cards on it" }])
-            .row([html! { code { "--text" } " " code { "--muted" } }, html! { "What is read, and what matters less" }])
-            .row([html! { code { "--border" } " " code { "--field-border" } }, html! { "Lines, and the edge of the fields" }])
-            .row([html! { code { "--primary" } " " code { "--on-primary" } }, html! { "Links and the main button, and the text on it" }])
-            .row([html! { code { "--success" } " " code { "--warning" } " " code { "--danger" } }, html! { "The tones" }])
-            .row([html! { code { "--series-1" } " … " code { "--series-5" } }, html! { "The parts of the charts" }])
-            .row([html! { code { "--radius" } }, html! { "How round the corners are" }]))
-        p {}
-        (text("If you change the ones of the charts, check that they can still be told apart with color blindness."))
+        p { "To change the colors, the letters and the spacing, see " a href="/docs/theme" { "Colors and typeface" } "." }
         h2 { "Your styles" }
         (text("The page doesn't accept styles or scripts written inside the HTML, so `style=\"…\"` does \
             nothing. Add a class and write it in your style sheet."))

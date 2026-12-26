@@ -22,6 +22,7 @@ fn creates_an_application_once() {
     assert!(read("Cargo.toml").contains("name = \"my-shop\""));
     assert!(read("Cargo.toml").contains("zingy = "));
     assert!(read("src/main.rs").contains("My shop"));
+    assert!(read("src/theme.css").contains("--primary: "));
 
     // What is already there stays as it is.
     fs::write(folder.join("my-shop/src/main.rs"), "mine").unwrap();
@@ -48,6 +49,7 @@ fn creates_an_application_once() {
     let read = |file: &str| fs::read_to_string(folder.join("kept").join(file)).unwrap();
     assert!(read("src/main.rs").contains("mod tasks;") && read("src/tasks.rs").contains("PgPool"));
     assert!(read(".env").contains("/kept'"));
+    assert!(read("src/theme.css").contains("--primary: "));
     // The password never goes to Git.
     assert!(read(".gitignore").lines().any(|line| line == "/.env"));
     assert!(!folder.join("kept/src/people.rs").exists() && !read(".env").contains("ADDRESS"));
@@ -60,6 +62,7 @@ fn creates_an_application_once() {
     let read = |file: &str| fs::read_to_string(folder.join("shared").join(file)).unwrap();
     assert!(read("src/main.rs").contains("mod people;") && read("src/main.rs").contains("Shared"));
     assert!(read("src/people.rs").contains("pub async fn page("));
+    assert!(read("src/theme.css").contains("--primary: "));
     assert!(read("src/tasks.rs").contains("pub struct Tasks(pub MySqlPool)"));
     assert!(
         read("Cargo.toml").contains("features = [\"accounts\", \"jobs\", \"mail\", \"mysql\"]")

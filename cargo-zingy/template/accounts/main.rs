@@ -9,7 +9,7 @@ mod tasks;
 use axum::{
     Form, Router,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
 };
@@ -74,8 +74,16 @@ async fn finish(State(app): State<App>, Path(id): Path<i32>) -> Result<Html, Web
     view(&app.tasks, None).await
 }
 
+/// Your colors, typeface and spacing.
+async fn theme() -> impl IntoResponse {
+    let css = [(header::CONTENT_TYPE, "text/css; charset=utf-8")];
+    (css, include_str!("theme.css"))
+}
+
 fn accounts(db: Database) -> Accounts {
-    let site = Site::new("Tasks").link("Tasks", "/");
+    let site = Site::new("Tasks")
+        .stylesheet("/theme.css")
+        .link("Tasks", "/");
     // For the links to choose a password.
     let address = std::env::var("ADDRESS").unwrap_or_else(|_| "http://localhost:3000".into());
     Accounts::new(db, site, address).adapt(|site, me| match me.role.as_str() {
@@ -97,6 +105,8 @@ fn routes(app: App) -> Router {
     app.accounts
         .protect(own)
         .merge(app.accounts.routes())
+        // Also for the page to sign in.
+        .route("/theme.css", get(theme))
         .with_state(app)
 }
 
