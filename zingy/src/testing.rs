@@ -3,7 +3,7 @@
 //!
 //! ```toml
 //! [dev-dependencies]
-//! zingy = { version = "0.5", features = ["testing"] }
+//! zingy = { version = "0.6", features = ["testing"] }
 //! ```
 //!
 //! ```

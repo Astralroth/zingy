@@ -1,9 +1,12 @@
 # Changes
 
-## Not published yet
+## 0.6.0
+
+To upgrade, write `zingy = "0.6"` in `Cargo.toml`. No name has been removed. Two things can need a change of yours, both below: if you write the texts or `MailSettings` with braces, and if you have a `match` on `WebError`, `Tone` or `ComparedValue`. The database stays the same.
 
 - The types with texts (`AccountTexts`, `SecondStepTexts`, `FormTexts` and `ErrorTexts`) and `MailSettings` can no longer be written with braces. Begin with the usual ones and change yours, and from now on a new text won't need a change of yours: `let mut texts = AccountTexts::default(); texts.sign_in = "Log in".into();`. For `MailSettings`, `from_env` or `read`.
 - A `match` on `WebError`, `Tone` or `ComparedValue` needs a `_`, for the ones that may come.
+- What the versions 1.x will promise is written in `docs/versions.md`.
 
 ## 0.5.0
 
